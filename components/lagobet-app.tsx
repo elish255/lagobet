@@ -17,8 +17,10 @@ type EventRow = {
   odds_away: number
 }
 type Selection = { event: EventRow; selection: 'home' | 'draw' | 'away' }
+type FeedStatus = 'ready' | 'missing_key' | 'unavailable' | 'empty'
 type Props = {
   events: EventRow[]
+  feedStatus: FeedStatus
   user: { id: string; email: string } | null
   walletBalance: number | null
   bettingEligible: boolean
@@ -26,7 +28,7 @@ type Props = {
 
 const money = (value: number) => `TZS ${value.toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
 
-export default function LagobetApp({ events, user, walletBalance, bettingEligible }: Props) {
+export default function LagobetApp({ events, feedStatus, user, walletBalance, bettingEligible }: Props) {
   const [activeTab, setActiveTab] = useState<'all' | 'live'>('all')
   const [selections, setSelections] = useState<Selection[]>([])
   const [stake, setStake] = useState('1000')
@@ -135,7 +137,7 @@ export default function LagobetApp({ events, user, walletBalance, bettingEligibl
           <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 id="matches-heading" className="text-2xl font-black">Mechi zinazopatikana</h2>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Odds huonyeshwa kutoka kwenye mechi zilizopakiwa kwenye mfumo.</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Ratiba na odds za 1X2 hupakiwa kutoka API-Football. Data huhifadhiwa kwenye cache kwa hadi saa moja ili kuheshimu kiwango cha API.</p>
             </div>
             <div className="flex gap-2" role="group" aria-label="Chuja mechi">
               <button onClick={() => setActiveTab('all')} aria-pressed={activeTab === 'all'} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${activeTab === 'all' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>Mechi zote</button>
@@ -146,8 +148,8 @@ export default function LagobetApp({ events, user, walletBalance, bettingEligibl
           {shownEvents.length === 0 ? (
             <div className="rounded-xl border border-border bg-card px-5 py-10 text-center">
               <CalendarDays size={30} className="mx-auto text-muted-foreground" />
-              <h3 className="mt-4 text-lg font-bold">Hakuna mechi zilizopakiwa</h3>
-              <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">Mechi na odds zitajitokeza baada ya kuunganishwa kwa chanzo cha data kilichoidhinishwa. Hatuonyeshi ratiba au odds za kubuni.</p>
+              <h3 className="mt-4 text-lg font-bold">{feedStatus === 'missing_key' ? 'Unganisha API-Football' : feedStatus === 'unavailable' ? 'Feed haipatikani kwa sasa' : 'Hakuna mechi zenye odds kwa sasa'}</h3>
+              <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{feedStatus === 'missing_key' ? 'Weka API_FOOTBALL_KEY kwenye Project Settings → Vars ili kupakia mechi na odds kutoka API-Football.' : feedStatus === 'unavailable' ? 'Imeshindikana kupata ratiba na odds. Hakiki API key na kiwango cha akaunti ya API-Football, kisha jaribu tena baadaye.' : 'API-Football haijarudisha mechi zenye odds za 1X2 kwa sasa. Hatuonyeshi ratiba au odds za kubuni.'}</p>
             </div>
           ) : (
             <div className="space-y-3">

@@ -1,17 +1,12 @@
 import LagobetApp from '@/components/lagobet-app'
+import { getFootballEvents } from '@/lib/server/api-football'
 import { createClient } from '@/lib/supabase/server'
 
 export default async function Home() {
   const supabase = await createClient()
-  const [{ data: authData }, { data: events }] = await Promise.all([
+  const [{ data: authData }, feed] = await Promise.all([
     supabase.auth.getUser(),
-    supabase
-      .from('lagobet_events')
-      .select('id, competition, home_team, away_team, starts_at, status, odds_home, odds_draw, odds_away')
-      .eq('is_active', true)
-      .in('status', ['open', 'live'])
-      .order('starts_at', { ascending: true })
-      .limit(60),
+    getFootballEvents(),
   ])
 
   const user = authData.user
@@ -29,7 +24,8 @@ export default async function Home() {
 
   return (
     <LagobetApp
-      events={events ?? []}
+      events={feed.events}
+      feedStatus={feed.status}
       user={user ? { id: user.id, email: user.email ?? '' } : null}
       walletBalance={walletBalance}
       bettingEligible={bettingEligible}
