@@ -6,7 +6,7 @@ import SportsCarousel from '@/components/sports-carousel'
 import { useRouter } from 'next/navigation'
 import { Activity, CalendarDays, CircleHelp, Clock3, ClipboardList, House, Menu, ShieldCheck, Ticket, Trophy, UserRound, X } from 'lucide-react'
 
-type SportKey = 'football' | 'afl' | 'baseball' | 'basketball' | 'formula1' | 'handball' | 'hockey' | 'mma' | 'nba' | 'nfl' | 'rugby' | 'volleyball'
+type SportKey = 'football' | 'afl' | 'baseball' | 'basketball' | 'cricket' | 'formula1' | 'golf' | 'handball' | 'hockey' | 'mma' | 'nba' | 'nfl' | 'rugby' | 'tennis' | 'volleyball'
 type EventRow = {
   id: string
   sport: SportKey
@@ -55,13 +55,16 @@ const sports: { key: SportKey; label: string }[] = [
   { key: 'afl', label: 'AFL' },
   { key: 'baseball', label: 'Baseball' },
   { key: 'basketball', label: 'Basketball' },
+  { key: 'cricket', label: 'Cricket' },
   { key: 'formula1', label: 'Formula 1' },
+  { key: 'golf', label: 'Golf' },
   { key: 'handball', label: 'Handball' },
   { key: 'hockey', label: 'Hockey' },
   { key: 'mma', label: 'MMA' },
   { key: 'nba', label: 'NBA' },
   { key: 'nfl', label: 'NFL' },
   { key: 'rugby', label: 'Rugby' },
+  { key: 'tennis', label: 'Tennis' },
   { key: 'volleyball', label: 'Volleyball' },
 ]
 
@@ -185,7 +188,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                 <h2 id="matches-heading" className="text-2xl font-black">{sportFilter === 'all' ? 'Ratiba za michezo' : `Mechi za ${sports.find((sport) => sport.key === sportFilter)?.label ?? 'mchezo'}`}</h2>
                 <span className="rounded-full border border-border bg-card px-3 py-1 text-sm font-bold text-muted-foreground" aria-live="polite">{shownEvents.length} mechi</span>
               </div>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Ratiba za soka na odds halisi kutoka Sportmonks. Mechi zisizo na odds halisi huonyeshwa kama ratiba tu, si chaguo la dau.</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Ratiba na odds halisi kutoka The Odds API kwa michezo inayopatikana. Odds zinazoonyeshwa ni za soko la mshindi wa mechi.</p>
             </div>
             <div className="flex gap-2" role="group" aria-label="Chuja mechi">
               <button onClick={() => setActiveTab('all')} aria-pressed={activeTab === 'all'} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${activeTab === 'all' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>Mechi zote <span className="ml-1 opacity-75">{sportEvents.length}</span></button>
@@ -196,8 +199,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
           {shownEvents.length === 0 ? (
             <div className="rounded-xl border border-border bg-card px-5 py-10 text-center">
               <CalendarDays size={30} className="mx-auto text-muted-foreground" />
-              <h3 className="mt-4 text-lg font-bold">{activeTab === 'live' ? 'Hakuna mechi za live kwa sasa' : activeFeedStatus === 'limited' ? 'Ratiba ya Formula 1 haipatikani kwenye mpango huu' : activeFeedStatus === 'missing_key' ? 'Unganisha Sportmonks' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Feed haipatikani kwa sasa' : 'Hakuna mechi kwenye ratiba kwa sasa'}</h3>
-              <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{sportFilter === 'formula1' && activeFeedStatus === 'limited' ? 'Mpango wa API-Sports uliounganishwa unaruhusu data ya Formula 1 ya misimu ya 2022–2024 pekee, si ratiba zijazo. Hatuonyeshi mbio za zamani kama zijazo.' : activeFeedStatus === 'missing_key' ? 'Weka SPORTMONKS_API_TOKEN ili kupakia ratiba na odds za soka kutoka Sportmonks.' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Imeshindikana kupata ratiba kutoka kwa mtoa data. Hakiki tokeni na mpango wa Sportmonks, kisha ujaribu tena.' : activeTab === 'live' ? 'Hakuna mechi inayoendelea kwenye mchezo huu kwa sasa.' : 'Hakuna mechi zijazo zilizorudishwa na API katika kipindi hiki. Hatutengenezi ratiba za kubuni.'}</p>
+              <h3 className="mt-4 text-lg font-bold">{activeTab === 'live' ? 'Hakuna mechi za live kwa sasa' : activeFeedStatus === 'limited' ? 'Ratiba ya Formula 1 haipatikani kwenye mpango huu' : activeFeedStatus === 'missing_key' ? 'Unganisha The Odds API' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Feed haipatikani kwa sasa' : 'Hakuna mechi kwenye ratiba kwa sasa'}</h3>
+              <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{sportFilter === 'formula1' && activeFeedStatus === 'limited' ? 'Formula 1 haipatikani kwenye orodha ya michezo inayotolewa na The Odds API kwa sasa.' : activeFeedStatus === 'missing_key' ? 'ODDS_API_KEY haipo. Weka API key ya The Odds API ili kupakia ratiba na odds.' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Imeshindikana kupata ratiba kutoka kwa mtoa data. Hakiki ODDS_API_KEY, sports zinazopatikana kwenye mpango wako, na region ya EU, kisha ujaribu tena.' : activeTab === 'live' ? 'Hakuna mechi inayoendelea kwenye mchezo huu kwa sasa.' : 'Hakuna mechi zijazo zilizorudishwa na API katika kipindi hiki. Hatutengenezi ratiba za kubuni.'}</p>
             </div>
           ) : (
             <div className="space-y-3">
