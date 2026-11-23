@@ -141,7 +141,7 @@ export default function AuthForm({
         <h1 id="auth-heading" className="mt-7 text-balance text-3xl font-black">{title}</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           {isLogin ? 'Ingia kwa namba ya simu na nenosiri ili kufungua akaunti yako.'
-            : isSignup ? 'Jisajili kwa namba ya Tanzania na nenosiri. Hakuna OTP ya usajili; uthibitisho wa umri na KYC unahitajika kabla ya kucheza.'
+            : isSignup ? 'Jisajili kwa namba ya Tanzania na nenosiri. Huduma hii ni kwa watu wenye miaka 18 na zaidi.'
               : view === 'forgot' ? 'Weka namba uliyosajili nayo. Ikiwa akaunti ipo, tutatuma OTP kwa SMS.'
                 : 'Weka OTP ya SMS na nenosiri jipya. OTP inaisha baada ya dakika 10.'}
         </p>
@@ -180,7 +180,7 @@ export default function AuthForm({
 
           {isSignup && <label className="flex items-start gap-3 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">
             <input type="checkbox" checked={adultConfirmed} onChange={(event) => setAdultConfirmed(event.target.checked)} className="mt-1 size-4 accent-primary" />
-            <span>Nathibitisha kuwa nina umri wa miaka 18 au zaidi. Hii si mbadala wa uthibitisho rasmi wa umri.</span>
+            <span>Nathibitisha kuwa nina umri wa miaka 18 au zaidi.</span>
           </label>}
 
           {message && <p role="status" aria-live="polite" className="rounded-lg border border-border bg-background px-3 py-2 text-sm leading-relaxed">{message}</p>}

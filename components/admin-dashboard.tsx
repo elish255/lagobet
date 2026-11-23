@@ -14,8 +14,6 @@ export type AdminUser = {
   username: string
   displayName: string
   createdAt: string
-  kycStatus: string
-  ageVerified: boolean
   balance: number
   bannedUntil: string | null
 }

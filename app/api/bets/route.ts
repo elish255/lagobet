@@ -53,7 +53,6 @@ export async function POST(request: NextRequest) {
   if (error) {
     const message = error.message.toLowerCase()
     if (message.includes('insufficient balance')) return NextResponse.json({ error: 'Salio halitoshi kwa dau hili.' }, { status: 409 })
-    if (message.includes('verification required')) return NextResponse.json({ error: 'Uthibitisho wa umri na utambulisho unahitajika kabla ya kuweka dau.' }, { status: 403 })
     if (message.includes('no longer available')) return NextResponse.json({ error: 'Mechi hii haipatikani tena.' }, { status: 409 })
     if (message.includes('stake outside') || message.includes('invalid') || message.includes('duplicate') || message.includes('select between')) {
       return NextResponse.json({ error: 'Dau au chaguo hazikukubaliwa. Hakiki taarifa kisha ujaribu tena.' }, { status: 400 })

@@ -24,15 +24,10 @@ export default async function Home() {
 
   const user = authData.user
   let walletBalance: number | null = null
-  let bettingEligible = false
 
   if (user) {
-    const [{ data: wallet }, { data: profile }] = await Promise.all([
-      supabase.from('lagobet_wallets').select('balance_tzs').eq('user_id', user.id).maybeSingle(),
-      supabase.from('lagobet_profiles').select('age_verified, kyc_status').eq('user_id', user.id).maybeSingle(),
-    ])
+    const { data: wallet } = await supabase.from('lagobet_wallets').select('balance_tzs').eq('user_id', user.id).maybeSingle()
     walletBalance = wallet ? Number(wallet.balance_tzs) : null
-    bettingEligible = profile?.age_verified === true && profile.kyc_status === 'approved'
   }
 
   return (
@@ -41,7 +36,6 @@ export default async function Home() {
       feedStatuses={feedStatuses}
       user={user ? { id: user.id, phone: user.phone ?? '' } : null}
       walletBalance={walletBalance}
-      bettingEligible={bettingEligible}
     />
   )
 }

@@ -37,7 +37,6 @@ export async function POST(request: NextRequest) {
   })
   if (requestError || !withdrawalId) {
     if (requestError?.message.toLowerCase().includes('insufficient balance')) return NextResponse.json({ error: 'Salio halitoshi kwa ombi hili.' }, { status: 409 })
-    if (requestError?.message.toLowerCase().includes('verification required')) return NextResponse.json({ error: 'Uthibitisho wa umri na KYC unahitajika kabla ya kutoa fedha.' }, { status: 403 })
     return NextResponse.json({ error: 'Ombi la kutoa fedha halikukubaliwa.' }, { status: 400 })
   }
 

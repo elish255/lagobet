@@ -28,7 +28,6 @@ type Props = {
   feedStatuses: Record<SportKey, FeedStatus>
   user: { id: string; phone: string } | null
   walletBalance: number | null
-  bettingEligible: boolean
 }
 
 const money = (value: number) => `TZS ${value.toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
@@ -70,7 +69,7 @@ const sports: { key: SportKey; label: string }[] = [
   { key: 'volleyball', label: 'Volleyball' },
 ]
 
-export default function LagobetApp({ events, feedStatuses, user, walletBalance, bettingEligible }: Props) {
+export default function LagobetApp({ events, feedStatuses, user, walletBalance }: Props) {
   const [activeTab, setActiveTab] = useState<'all' | 'live'>('all')
   const [sportFilter, setSportFilter] = useState<SportKey | 'all'>('all')
   const [selections, setSelections] = useState<Selection[]>([])
@@ -107,10 +106,6 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
   async function placeBet() {
     if (!user) {
       router.push('/auth?mode=login')
-      return
-    }
-    if (!bettingEligible) {
-      notify('Uthibitisho wa umri na utambulisho unahitajika kabla ya kuweka dau.')
       return
     }
     const amount = Number(stake)
@@ -295,11 +290,10 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
               </div>
             </div>
             {user && <p className="mt-3 text-sm text-muted-foreground">Salio la pochi: {walletBalance === null ? 'TZS —' : money(walletBalance)}</p>}
-            {user && !bettingEligible && <p className="mt-3 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">Uthibitisho wa umri na KYC bado unasubiri. Dau halitakubaliwa mpaka akaunti ithibitishwe.</p>}
-            <button onClick={placeBet} disabled={busy || !selections.length || Boolean(user && !bettingEligible)} className="mt-4 min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50">
+            <button onClick={placeBet} disabled={busy || !selections.length} className="mt-4 min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50">
               {busy ? 'Inatumwa…' : user ? 'Weka dau' : 'Ingia kuweka dau'}
             </button>
-            <p className="mt-3 flex items-start gap-2 text-sm leading-relaxed text-muted-foreground"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-primary" /> Ni watu wazima waliothibitishwa pekee wanaoweza kushiriki. Cheza kwa uwajibikaji.</p>
+            <p className="mt-3 flex items-start gap-2 text-sm leading-relaxed text-muted-foreground"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-primary" /> Huduma hii ni ya watu wenye miaka 18 na zaidi. Cheza kwa uwajibikaji.</p>
           </div>
         </aside>
       </main>

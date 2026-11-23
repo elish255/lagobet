@@ -23,7 +23,7 @@ export default async function EllyAdminPage() {
 
   const [authUsersResult, profilesResult, walletsResult, depositsResult, withdrawalsResult, promosResult, auditResult] = await Promise.all([
     admin.auth.admin.listUsers({ page: 1, perPage: 100 }),
-    admin.from('lagobet_profiles').select('user_id, username, display_name, phone, kyc_status, age_verified'),
+    admin.from('lagobet_profiles').select('user_id, username, display_name, phone'),
     admin.from('lagobet_wallets').select('user_id, balance_tzs'),
     admin.from('lagobet_deposits').select('id, user_id, amount_tzs, status, created_at, provider_reference').order('created_at', { ascending: false }).limit(100),
     admin.from('lagobet_withdrawals').select('id, user_id, amount_tzs, status, created_at, phone, provider, recipient_name, provider_reference').order('created_at', { ascending: false }).limit(100),
@@ -45,8 +45,6 @@ export default async function EllyAdminPage() {
       username: profile?.username ?? '',
       displayName: profile?.display_name ?? 'Mchezaji',
       createdAt: authUser.created_at,
-      kycStatus: profile?.kyc_status ?? 'pending',
-      ageVerified: profile?.age_verified === true,
       balance: Number(wallets.get(authUser.id)?.balance_tzs ?? 0),
       bannedUntil: authUser.banned_until ?? null,
     }
