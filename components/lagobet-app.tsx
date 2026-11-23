@@ -40,6 +40,16 @@ const marketCategories = [
   { key: 'goals', label: 'GOALS & TOTALS', ids: [5, 6, 16, 17, 38, 40, 41, 42, 46] },
   { key: 'score', label: 'CORRECT SCORE', ids: [10, 31] },
 ] as const
+
+function matchesMarketCategory(categoryKey: string, market: OddsMarket): boolean {
+  const name = market.market_name.toLowerCase()
+  if (categoryKey === 'result') return /1x2|match result|full.?time result|winner/.test(name) || [1, 2, 3, 13].includes(market.market_id)
+  if (categoryKey === 'double') return /double chance/.test(name) || [12, 20, 33].includes(market.market_id)
+  if (categoryKey === 'goals') return /over.?under|total goals|both teams to score|btts|goal line/.test(name) || [5, 6, 16, 17, 38, 40, 41, 42, 46].includes(market.market_id)
+  if (categoryKey === 'score') return /correct score/.test(name) || [10, 31].includes(market.market_id)
+  if (categoryKey === 'other') return !matchesMarketCategory('result', market) && !matchesMarketCategory('double', market) && !matchesMarketCategory('goals', market) && !matchesMarketCategory('score', market)
+  return true
+}
 const sports: { key: SportKey; label: string }[] = [
   { key: 'football', label: 'Soka' },
   { key: 'afl', label: 'AFL' },
@@ -175,7 +185,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                 <h2 id="matches-heading" className="text-2xl font-black">{sportFilter === 'all' ? 'Ratiba za michezo' : `Mechi za ${sports.find((sport) => sport.key === sportFilter)?.label ?? 'mchezo'}`}</h2>
                 <span className="rounded-full border border-border bg-card px-3 py-1 text-sm font-bold text-muted-foreground" aria-live="polite">{shownEvents.length} mechi</span>
               </div>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Ratiba zinazopatikana kutoka API-Sports. Mechi zisizo na odds halisi huonyeshwa kama ratiba tu, si chaguo la dau. Data huhifadhiwa kwenye cache kwa hadi saa sita.</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Ratiba za soka na odds halisi kutoka Sportmonks. Mechi zisizo na odds halisi huonyeshwa kama ratiba tu, si chaguo la dau.</p>
             </div>
             <div className="flex gap-2" role="group" aria-label="Chuja mechi">
               <button onClick={() => setActiveTab('all')} aria-pressed={activeTab === 'all'} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${activeTab === 'all' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>Mechi zote <span className="ml-1 opacity-75">{sportEvents.length}</span></button>
@@ -186,8 +196,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
           {shownEvents.length === 0 ? (
             <div className="rounded-xl border border-border bg-card px-5 py-10 text-center">
               <CalendarDays size={30} className="mx-auto text-muted-foreground" />
-              <h3 className="mt-4 text-lg font-bold">{activeTab === 'live' ? 'Hakuna mechi za live kwa sasa' : activeFeedStatus === 'limited' ? 'Ratiba ya Formula 1 haipatikani kwenye mpango huu' : activeFeedStatus === 'missing_key' ? 'Unganisha API-Sports' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Feed haipatikani kwa sasa' : 'Hakuna mechi kwenye ratiba kwa sasa'}</h3>
-              <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{sportFilter === 'formula1' && activeFeedStatus === 'limited' ? 'Mpango wa API-Sports uliounganishwa unaruhusu data ya Formula 1 ya misimu ya 2022–2024 pekee, si ratiba zijazo. Hatuonyeshi mbio za zamani kama zijazo.' : activeFeedStatus === 'missing_key' ? 'Weka API_FOOTBALL_KEY ili kupakia ratiba kutoka API-Sports.' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Imeshindikana kupata ratiba kutoka kwa mtoa data. Hakiki hali ya akaunti na mpango wa API-Sports, kisha ujaribu tena.' : activeTab === 'live' ? 'Hakuna mechi inayoendelea kwenye mchezo huu kwa sasa.' : 'Hakuna mechi zijazo zilizorudishwa na API katika kipindi hiki. Hatutengenezi ratiba za kubuni.'}</p>
+              <h3 className="mt-4 text-lg font-bold">{activeTab === 'live' ? 'Hakuna mechi za live kwa sasa' : activeFeedStatus === 'limited' ? 'Ratiba ya Formula 1 haipatikani kwenye mpango huu' : activeFeedStatus === 'missing_key' ? 'Unganisha Sportmonks' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Feed haipatikani kwa sasa' : 'Hakuna mechi kwenye ratiba kwa sasa'}</h3>
+              <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{sportFilter === 'formula1' && activeFeedStatus === 'limited' ? 'Mpango wa API-Sports uliounganishwa unaruhusu data ya Formula 1 ya misimu ya 2022–2024 pekee, si ratiba zijazo. Hatuonyeshi mbio za zamani kama zijazo.' : activeFeedStatus === 'missing_key' ? 'Weka SPORTMONKS_API_TOKEN ili kupakia ratiba na odds za soka kutoka Sportmonks.' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Imeshindikana kupata ratiba kutoka kwa mtoa data. Hakiki tokeni na mpango wa Sportmonks, kisha ujaribu tena.' : activeTab === 'live' ? 'Hakuna mechi inayoendelea kwenye mchezo huu kwa sasa.' : 'Hakuna mechi zijazo zilizorudishwa na API katika kipindi hiki. Hatutengenezi ratiba za kubuni.'}</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -196,8 +206,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                 const availableMarkets: OddsMarket[] = event.odds_markets ?? []
                 const hasBettingOdds = availableMarkets.length > 0
                 const selectedCategory = marketCategories.find((category) => category.key === marketCategory) ?? marketCategories[0]
-                const availableCategories = marketCategories.filter((category) => category.key === 'all' || availableMarkets.some((market) => (category.ids as readonly number[] | null)?.includes(market.market_id)))
-                const visibleMarkets = availableMarkets.filter((market) => !selectedCategory.ids || (selectedCategory.ids as readonly number[]).includes(market.market_id))
+                const availableCategories = marketCategories.filter((category) => category.key === 'all' || availableMarkets.some((market) => matchesMarketCategory(category.key, market)))
+                const visibleMarkets = availableMarkets.filter((market) => matchesMarketCategory(selectedCategory.key, market))
                 const marketGroups = Array.from(visibleMarkets.reduce((groups, market) => {
                   const key = `${market.market_id}:${market.market_name}`
                   groups.set(key, [...(groups.get(key) ?? []), market])

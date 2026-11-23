@@ -1,5 +1,5 @@
 import LagobetApp from '@/components/lagobet-app'
-import { getFootballEvents } from '@/lib/server/api-football'
+import { getFootballEvents } from '@/lib/server/sportmonks'
 import { getOtherSportsEvents } from '@/lib/server/api-sports'
 import { createClient } from '@/lib/supabase/server'
 

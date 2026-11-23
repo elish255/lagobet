@@ -7,7 +7,7 @@ export type Language = 'sw' | 'en'
 
 const translations: Record<string, string> = {
   'Michezo': 'Sports', 'Mechi': 'Matches', 'Michezo yote': 'All sports', 'Ratiba za michezo': 'Sports schedule',
-  'Mechi zote': 'All matches', 'Mechi za live': 'Live matches', 'Ratiba zinazopatikana kutoka API-Sports. Mechi zisizo na odds halisi huonyeshwa kama ratiba tu, si chaguo la dau. Data huhifadhiwa kwenye cache kwa hadi saa sita.': 'Schedules are provided by the sports data feed. Matches without available odds are shown as fixtures only, not as betting options. Data may be cached for up to six hours.',
+  'Mechi zote': 'All matches', 'Mechi za live': 'Live matches', 'Ratiba za soka na odds halisi kutoka Sportmonks. Mechi zisizo na odds halisi huonyeshwa kama ratiba tu, si chaguo la dau.': 'Football fixtures and real odds are provided by Sportmonks. Matches without available odds are shown as fixtures only, not as betting options.',
   'Hakuna mechi za live kwa sasa': 'No live matches right now', 'Hakuna mechi kwenye ratiba kwa sasa': 'No matches currently scheduled',
   'Ratiba tu · odds za mchezo huu bado hazijaunganishwa.': 'Fixture only · odds are not available for this match yet.',
   'Ficha chaguo': 'Hide markets', 'Ona masoko': 'View markets', 'chaguo': 'options', 'Aina za masoko': 'Market categories',
@@ -56,8 +56,8 @@ const translations: Record<string, string> = {
   'Huduma hii ni ya watu wenye miaka 18 na zaidi. Weka mipaka na usicheze kwa fedha unazohitaji kwa matumizi muhimu.': 'This service is for people aged 18 and over. Set limits and never gamble with money needed for essentials.',
   '18+ · Beti kwa kiasi': '18+ · Bet responsibly', 'Haki zote zimehifadhiwa.': 'All rights reserved.', 'Odds na ratiba hutegemea upatikanaji wa provider.': 'Odds and fixtures depend on provider availability.',
   'Home': 'Home', 'Upcoming': 'Upcoming', 'Betslip': 'Betslip', 'My Bets': 'My Bets', 'Me': 'Me', 'Ingia admin': 'Admin sign in',
-  'Ratiba ya Formula 1 haipatikani kwenye mpango huu': 'Formula 1 schedules are not available on this plan', 'Unganisha API-Sports': 'Connect the sports data feed',
-  'Feed haipatikani kwa sasa': 'Feed is currently unavailable', 'Weka API_FOOTBALL_KEY ili kupakia ratiba kutoka API-Sports.': 'Configure the sports data feed to load schedules.',
+  'Ratiba ya Formula 1 haipatikani kwenye mpango huu': 'Formula 1 schedules are not available on this plan', 'Unganisha Sportmonks': 'Connect Sportmonks',
+  'Feed haipatikani kwa sasa': 'Feed is currently unavailable', 'Weka SPORTMONKS_API_TOKEN ili kupakia ratiba na odds za soka kutoka Sportmonks.': 'Configure SPORTMONKS_API_TOKEN to load football schedules and odds from Sportmonks.',
   'Imeshindikana kupata ratiba kwa sasa. Hakiki API key na kiwango cha akaunti ya API-Sports, kisha ujaribu tena baadaye.': 'Could not load schedules. Check the sports data feed configuration and account plan, then try again later.',
   'Hakuna mechi inayoendelea kwenye mchezo huu kwa sasa.': 'There are no live matches in this sport right now.',
   'Mechi zijazo zilizorudishwa na API katika kipindi hiki.': 'Upcoming matches returned for this period.',
