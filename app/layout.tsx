@@ -7,8 +7,8 @@ const geist = Geist({ subsets: ['latin'], variable: '--font-geist-sans' })
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' })
 
 export const metadata: Metadata = {
-  title: 'Lagobet — Michezo, odds na pochi',
-  description: 'Fuatilia mechi, chagua odds, dhibiti pochi yako na uone historia ya akaunti yako kwenye Lagobet.',
+  title: 'Lagobet — Michezo, ratiba na pochi',
+  description: 'Fuatilia ratiba za soka, AFL, baseball, basketball, Formula 1, handball, hockey, MMA, NBA, NFL, rugby na volleyball kwenye Lagobet.',
   generator: 'v0.app',
 }
 

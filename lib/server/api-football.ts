@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 
 export type FootballEvent = {
   id: string
+  sport: 'football'
   competition: string
   home_team: string
   away_team: string
@@ -41,7 +42,7 @@ type ApiFootballFixturesResponse = {
 type OutcomeOdds = { home: number; draw: number | null; away: number }
 
 const API_ROOT = 'https://v3.football.api-sports.io'
-const API_CACHE_SECONDS = 3600
+const API_CACHE_SECONDS = 21600
 const LIVE_STATUSES = new Set(['1H', 'HT', '2H', 'ET', 'P', 'BT', 'LIVE', 'INT', 'SUSP'])
 
 async function deactivateApiEvents() {
@@ -125,7 +126,8 @@ function mapOdds(
     if (!isLive && !['NS', 'TBD'].includes(fixtureStatus ?? '')) return []
 
     return [{
-      id: String(fixtureId),
+      id: `football:${fixtureId}`,
+      sport: 'football',
       competition: item.league?.name ?? fixture?.league?.name ?? 'Soka',
       home_team: home,
       away_team: away,
@@ -148,7 +150,8 @@ function mapScheduledFixture(fixture: ApiFootballFixture): FootballEvent | null 
   if (!Number.isFinite(new Date(startsAt).getTime()) || new Date(startsAt).getTime() <= Date.now()) return null
 
   return {
-    id: String(fixtureId),
+    id: `football:${fixtureId}`,
+    sport: 'football',
     competition: fixture.league?.name ?? 'Soka',
     home_team: home,
     away_team: away,
