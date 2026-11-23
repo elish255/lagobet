@@ -13,9 +13,9 @@ type EventRow = {
   away_team: string
   starts_at: string
   status: 'open' | 'live'
-  odds_home: number
+  odds_home: number | null
   odds_draw: number | null
-  odds_away: number
+  odds_away: number | null
 }
 type Selection = { event: EventRow; selection: 'home' | 'draw' | 'away' }
 type FeedStatus = 'ready' | 'missing_key' | 'unavailable' | 'empty'
@@ -136,7 +136,7 @@ export default function LagobetApp({ events, feedStatus, user, walletBalance, be
                 <h2 id="matches-heading" className="text-2xl font-black">Mechi za soka</h2>
                 <span className="rounded-full border border-border bg-card px-3 py-1 text-sm font-bold text-muted-foreground" aria-live="polite">{shownEvents.length} mechi</span>
               </div>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Ratiba na odds za 1X2 kutoka API-Football. Mechi za leo na kesho huhifadhiwa kwenye cache kwa hadi saa moja. Odds za live zinaonekana lakini dau limezimwa.</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Ratiba ya mechi za siku saba zijazo kutoka API-Football. Mechi zisizo na odds bado huonekana, lakini haziwezi kuchaguliwa hadi odds zipatikane. Data huhifadhiwa kwenye cache kwa hadi saa moja.</p>
             </div>
             <div className="flex gap-2" role="group" aria-label="Chuja mechi">
               <button onClick={() => setActiveTab('all')} aria-pressed={activeTab === 'all'} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${activeTab === 'all' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>Mechi zote <span className="ml-1 opacity-75">{events.length}</span></button>
@@ -147,23 +147,23 @@ export default function LagobetApp({ events, feedStatus, user, walletBalance, be
           {shownEvents.length === 0 ? (
             <div className="rounded-xl border border-border bg-card px-5 py-10 text-center">
               <CalendarDays size={30} className="mx-auto text-muted-foreground" />
-              <h3 className="mt-4 text-lg font-bold">{feedStatus === 'missing_key' ? 'Unganisha API-Football' : feedStatus === 'unavailable' ? 'Feed haipatikani kwa sasa' : 'Hakuna mechi zenye odds kwa sasa'}</h3>
-              <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{feedStatus === 'missing_key' ? 'Weka API_FOOTBALL_KEY kwenye Project Settings → Vars ili kupakia mechi na odds kutoka API-Football.' : feedStatus === 'unavailable' ? 'Imeshindikana kupata ratiba na odds. Hakiki API key na kiwango cha akaunti ya API-Football, kisha jaribu tena baadaye.' : 'API-Football haijarudisha mechi zenye odds za 1X2 kwa sasa. Hatuonyeshi ratiba au odds za kubuni.'}</p>
+              <h3 className="mt-4 text-lg font-bold">{feedStatus === 'missing_key' ? 'Unganisha API-Football' : feedStatus === 'unavailable' ? 'Feed haipatikani kwa sasa' : 'Hakuna mechi kwenye ratiba kwa sasa'}</h3>
+              <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{feedStatus === 'missing_key' ? 'Weka API_FOOTBALL_KEY kwenye Project Settings → Vars ili kupakia mechi na odds kutoka API-Football.' : feedStatus === 'unavailable' ? 'Imeshindikana kupata ratiba na odds. Hakiki API key na kiwango cha akaunti ya API-Football, kisha jaribu tena baadaye.' : 'API-Football haijarudisha mechi kwa kipindi hiki. Hatuonyeshi ratiba au odds za kubuni.'}</p>
             </div>
           ) : (
             <div className="space-y-3">
               {shownEvents.map((event) => {
                 const kickoff = new Date(event.starts_at).toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })
                 const outcomes: { key: Selection['selection']; label: string; odds: number | null }[] = [
-                  { key: 'home', label: event.home_team, odds: Number(event.odds_home) },
+                  { key: 'home', label: event.home_team, odds: event.odds_home === null ? null : Number(event.odds_home) },
                   { key: 'draw', label: 'Sare', odds: event.odds_draw === null ? null : Number(event.odds_draw) },
-                  { key: 'away', label: event.away_team, odds: Number(event.odds_away) },
+                  { key: 'away', label: event.away_team, odds: event.odds_away === null ? null : Number(event.odds_away) },
                 ]
                 return (
                   <article key={event.id} className="rounded-xl border border-border bg-card p-4 sm:p-5">
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
                       <div className="flex items-center gap-2"><Trophy size={16} className="text-primary" /> {event.competition} {event.status === 'live' && <span className="rounded bg-primary/15 px-2 py-1 font-bold text-primary">LIVE</span>}</div>
-                      <div className="flex items-center gap-2"><Clock3 size={15} /> {event.status === 'live' ? 'Inaendelea · dau limezimwa' : kickoff}</div>
+                      <div className="flex items-center gap-2"><Clock3 size={15} /> {event.status === 'live' ? 'Inaendelea · dau limezimwa' : kickoff}{event.odds_home === null || event.odds_away === null ? <span className="rounded bg-muted px-2 py-1 text-xs font-semibold">Odds zinangoja</span> : null}</div>
                     </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_repeat(3,minmax(88px,120px))] sm:items-center">
                       <div className="flex items-center justify-between gap-3 sm:block sm:space-y-2">

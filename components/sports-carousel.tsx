@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import { useEffect, useState } from 'react'
-import { Activity, ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react'
+import { Activity } from 'lucide-react'
 
 const slides = [
   { src: '/images/football-night.png', alt: 'Uwanja wa soka ukiwa na mashabiki wakati wa mchezo wa usiku', title: 'Mechi halisi.', highlight: 'Chaguo lako.', description: 'Fuatilia mechi na odds zinazopatikana kutoka API-Football.' },
@@ -29,12 +29,10 @@ export default function SportsCarousel() {
   }, [paused])
 
   const slide = slides[activeIndex]
-  const previous = () => setActiveIndex((index) => (index + slides.length - 1) % slides.length)
-  const next = () => setActiveIndex((index) => (index + 1) % slides.length)
 
   return (
     <section className="relative isolate flex min-h-[19rem] overflow-hidden rounded-2xl border border-border bg-card sm:min-h-[23rem]" aria-label="Picha za soka Lagobet" aria-roledescription="carousel">
-      <Image key={slide.src} src={slide.src} alt={slide.alt} fill priority={activeIndex === 0} sizes="(max-width: 768px) 100vw, 1200px" className="-z-20 object-cover object-center" />
+      <Image key={slide.src} src={slide.src} alt={slide.alt} fill loading="eager" sizes="(max-width: 768px) 100vw, 1200px" className="-z-20 object-cover object-center" />
       <div className="absolute inset-0 -z-10 bg-gradient-to-r from-background/95 via-background/75 to-background/15" />
       <div className="flex w-full flex-col justify-between gap-8 px-6 py-7 sm:px-10 sm:py-9">
         <div className="max-w-xl">
@@ -46,16 +44,6 @@ export default function SportsCarousel() {
           <a href="#matches" className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-sm font-black text-primary-foreground transition hover:brightness-110">Angalia mechi</a>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2" role="group" aria-label="Chagua picha ya carousel">
-            {slides.map((item, index) => <button key={item.src} type="button" aria-label={`Onyesha picha ${index + 1} kati ya ${slides.length}`} aria-current={activeIndex === index} onClick={() => setActiveIndex(index)} className={`h-2.5 rounded-full transition-all ${activeIndex === index ? 'w-8 bg-primary' : 'w-2.5 bg-foreground/50'}`} />)}
-          </div>
-          <div className="flex items-center gap-2">
-            <button type="button" aria-label="Picha iliyotangulia" onClick={previous} className="grid size-10 place-items-center rounded-lg border border-border bg-background/80"><ArrowLeft size={18} /></button>
-            <button type="button" aria-label="Picha inayofuata" onClick={next} className="grid size-10 place-items-center rounded-lg border border-border bg-background/80"><ArrowRight size={18} /></button>
-            <button type="button" aria-label={paused ? 'Endelea kubadilisha picha' : 'Simamisha kubadilisha picha'} onClick={() => setPaused((value) => !value)} className="grid size-10 place-items-center rounded-lg border border-border bg-background/80">{paused ? <Play size={17} /> : <Pause size={17} />}</button>
-          </div>
-        </div>
       </div>
     </section>
   )

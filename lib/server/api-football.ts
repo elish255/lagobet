@@ -7,9 +7,9 @@ export type FootballEvent = {
   away_team: string
   starts_at: string
   status: 'open' | 'live'
-  odds_home: number
+  odds_home: number | null
   odds_draw: number | null
-  odds_away: number
+  odds_away: number | null
 }
 
 export type FootballFeedStatus = 'ready' | 'missing_key' | 'unavailable' | 'empty'
@@ -138,13 +138,35 @@ function mapOdds(
   })
 }
 
+function mapScheduledFixture(fixture: ApiFootballFixture): FootballEvent | null {
+  const fixtureId = fixture.fixture?.id
+  const home = fixture.teams?.home?.name
+  const away = fixture.teams?.away?.name
+  const startsAt = fixture.fixture?.date
+  const fixtureStatus = fixture.fixture?.status?.short
+  if (!fixtureId || !home || !away || !startsAt || !['NS', 'TBD'].includes(fixtureStatus ?? '')) return null
+  if (!Number.isFinite(new Date(startsAt).getTime()) || new Date(startsAt).getTime() <= Date.now()) return null
+
+  return {
+    id: String(fixtureId),
+    competition: fixture.league?.name ?? 'Soka',
+    home_team: home,
+    away_team: away,
+    starts_at: startsAt,
+    status: 'open',
+    odds_home: null,
+    odds_draw: null,
+    odds_away: null,
+  }
+}
+
 export async function getFootballEvents(): Promise<{ events: FootballEvent[]; status: FootballFeedStatus }> {
   if (!process.env.API_FOOTBALL_KEY) {
     await deactivateApiEvents()
     return { events: [], status: 'missing_key' }
   }
 
-  const dates = [darEsSalaamDate(), darEsSalaamDate(1)]
+  const dates = Array.from({ length: 7 }, (_, offset) => darEsSalaamDate(offset))
   const [upcomingByDate, live, fixturesByDate, liveFixtures] = await Promise.all([
     Promise.all(dates.map((date) => fetchApi<ApiFootballOddsResponse>(`/odds?date=${date}&bet=1&timezone=Africa%2FDar_es_Salaam`))),
     fetchApi<ApiFootballOddsResponse>('/odds/live?bet=1'),
@@ -167,9 +189,16 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
     for (const event of mapOdds(result?.response, fixtureById, 'open')) events.set(event.id, event)
   }
   for (const event of mapOdds(live?.response, fixtureById, 'live')) events.set(event.id, event)
+  for (const fixture of fixturesByDate.flatMap((result) => result?.response ?? [])) {
+    const event = mapScheduledFixture(fixture)
+    if (event && !events.has(event.id)) events.set(event.id, event)
+  }
 
   const sortedEvents = [...events.values()].sort((left, right) => {
     if (left.status !== right.status) return left.status === 'live' ? -1 : 1
+    const leftHasOdds = left.odds_home !== null && left.odds_away !== null
+    const rightHasOdds = right.odds_home !== null && right.odds_away !== null
+    if (leftHasOdds !== rightHasOdds) return leftHasOdds ? -1 : 1
     return new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime()
   })
 
@@ -199,7 +228,7 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
       odds_home: event.odds_home,
       odds_draw: event.odds_draw,
       odds_away: event.odds_away,
-      is_active: event.status === 'open',
+      is_active: event.status === 'open' && event.odds_home !== null && event.odds_away !== null,
       is_demo: false,
       updated_at: now,
     }))
