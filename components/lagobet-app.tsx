@@ -192,13 +192,10 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
             <div className="space-y-3">
               {shownEvents.map((event) => {
                 const kickoff = new Date(event.starts_at).toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })
-                const availableMarkets: OddsMarket[] = event.odds_markets?.length ? event.odds_markets : [
-                  ...(event.odds_home === null ? [] : [{ market_id: 1, market_name: 'Match Winner', outcome: event.home_team, odds: Number(event.odds_home) }]),
-                  ...(event.odds_draw === null ? [] : [{ market_id: 1, market_name: 'Match Winner', outcome: 'Draw', odds: Number(event.odds_draw) }]),
-                  ...(event.odds_away === null ? [] : [{ market_id: 1, market_name: 'Match Winner', outcome: event.away_team, odds: Number(event.odds_away) }]),
-                ]
+                const availableMarkets: OddsMarket[] = event.odds_markets ?? []
                 const hasBettingOdds = availableMarkets.length > 0
                 const selectedCategory = marketCategories.find((category) => category.key === marketCategory) ?? marketCategories[0]
+                const availableCategories = marketCategories.filter((category) => category.key === 'all' || availableMarkets.some((market) => (category.ids as readonly number[] | null)?.includes(market.market_id)))
                 const visibleMarkets = availableMarkets.filter((market) => !selectedCategory.ids || (selectedCategory.ids as readonly number[]).includes(market.market_id))
                 const marketGroups = Array.from(visibleMarkets.reduce((groups, market) => {
                   const key = `${market.market_id}:${market.market_name}`
@@ -237,7 +234,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                           <span className="text-xs text-muted-foreground">{availableMarkets.length} chaguo</span>
                         </div>
                         <div className="mb-4 flex gap-2 overflow-x-auto pb-2" role="group" aria-label="Aina za masoko">
-                          {marketCategories.map((category) => <button key={category.key} onClick={() => setMarketCategory(category.key)} aria-pressed={marketCategory === category.key} className={`min-h-10 shrink-0 rounded-lg px-3 text-xs font-bold ${marketCategory === category.key ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>{category.label}</button>)}
+                          {availableCategories.map((category) => <button key={category.key} onClick={() => setMarketCategory(category.key)} aria-pressed={marketCategory === category.key} className={`min-h-10 shrink-0 rounded-lg px-3 text-xs font-bold ${marketCategory === category.key ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>{category.label}</button>)}
                         </div>
                         {marketGroups.length === 0 ? <p className="py-5 text-center text-sm text-muted-foreground">Hakuna masoko katika kundi hili kwa sasa.</p> : <div className="space-y-4">
                           {marketGroups.map(([groupKey, markets]) => <div key={groupKey}>
@@ -250,7 +247,6 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                             </div>
                           </div>)}
                         </div>}
-                        <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Odds kutoka API-Sports; masoko yasiyorudishwa na mtoa huduma hayaonyeshwi.</p>
                       </section>
                     )}
                   </article>

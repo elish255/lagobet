@@ -105,7 +105,12 @@ function parseOutcomeOdds(bookmakers: ApiFootballBookmaker[] | undefined): Outco
     const market = bookmaker.bets?.find((bet) => bet.id === 1 || bet.name?.toLowerCase() === 'match winner')
     const values = market?.values ?? []
     const oddFor = (outcome: 'home' | 'draw' | 'away') => {
-      const value = values.find((item) => String(item.value ?? '').trim().toLowerCase() === outcome)?.odd
+      const aliases: Record<typeof outcome, string[]> = {
+        home: ['home', '1'],
+        draw: ['draw', 'x'],
+        away: ['away', '2'],
+      }
+      const value = values.find((item) => aliases[outcome].includes(String(item.value ?? '').trim().toLowerCase()))?.odd
       const parsed = Number(value)
       return Number.isFinite(parsed) && parsed > 1 && parsed <= 1000 ? parsed : null
     }
@@ -141,14 +146,15 @@ function mapOdds(
 ) {
   return (response ?? []).flatMap((item): FootballEvent[] => {
     const fixtureId = item.fixture?.id
-    const fixture = fixtureId ? fixtures.get(fixtureId) : undefined
+    const fixture = fixtureId ? fixtures.get(fixtureId) ?? item : undefined
     const home = fixture?.teams?.home?.name
     const away = fixture?.teams?.away?.name
     const startsAt = fixture?.fixture?.date ?? item.fixture?.date
     const fixtureStatus = fixture?.fixture?.status?.short
     const isLive = status === 'live' || LIVE_STATUSES.has(fixtureStatus ?? '')
     const odds = parseOutcomeOdds(item.bookmakers)
-    if (!fixtureId || !home || !away || !startsAt || !odds) return []
+    const oddsMarkets = parseMarketOdds(item.bookmakers)
+    if (!fixtureId || !home || !away || !startsAt || (!odds && oddsMarkets.length === 0)) return []
     if (!isLive && !['NS', 'TBD'].includes(fixtureStatus ?? '')) return []
 
     return [{
@@ -159,10 +165,10 @@ function mapOdds(
       away_team: away,
       starts_at: startsAt,
       status: isLive ? 'live' : 'open',
-      odds_home: odds.home,
-      odds_draw: odds.draw,
-      odds_away: odds.away,
-      odds_markets: parseMarketOdds(item.bookmakers),
+      odds_home: odds?.home ?? null,
+      odds_draw: odds?.draw ?? null,
+      odds_away: odds?.away ?? null,
+      odds_markets: oddsMarkets,
     }]
   })
 }
@@ -227,8 +233,8 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
 
   const sortedEvents = [...events.values()].sort((left, right) => {
     if (left.status !== right.status) return left.status === 'live' ? -1 : 1
-    const leftHasOdds = left.odds_home !== null && left.odds_away !== null
-    const rightHasOdds = right.odds_home !== null && right.odds_away !== null
+    const leftHasOdds = left.odds_markets.length > 0
+    const rightHasOdds = right.odds_markets.length > 0
     if (leftHasOdds !== rightHasOdds) return leftHasOdds ? -1 : 1
     return new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime()
   })
@@ -260,7 +266,7 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
       odds_draw: event.odds_draw,
       odds_away: event.odds_away,
       odds_markets: event.odds_markets,
-      is_active: event.status === 'open' && event.odds_home !== null && event.odds_away !== null,
+      is_active: event.status === 'open' && event.odds_markets.length > 0,
       is_demo: false,
       updated_at: now,
     }))
