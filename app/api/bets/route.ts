@@ -29,10 +29,15 @@ export async function POST(request: NextRequest) {
   }
 
   const cleanSelections = selections.map((selection) => {
-    const row = selection as { event_id?: unknown; selection?: unknown }
-    return { event_id: String(row.event_id ?? ''), selection: String(row.selection ?? '') }
+    const row = selection as { event_id?: unknown; market_id?: unknown; outcome?: unknown; selection?: unknown }
+    const legacySelection = typeof row.selection === 'string' ? row.selection : null
+    return {
+      event_id: String(row.event_id ?? ''),
+      market_id: Number(row.market_id ?? (legacySelection ? 1 : NaN)),
+      outcome: String(row.outcome ?? legacySelection ?? ''),
+    }
   })
-  if (cleanSelections.some((item) => !uuidPattern.test(item.event_id) || !['home', 'draw', 'away'].includes(item.selection))) {
+  if (cleanSelections.some((item) => !uuidPattern.test(item.event_id) || !Number.isInteger(item.market_id) || item.market_id < 1 || item.market_id > 9999 || !item.outcome.trim() || item.outcome.length > 120)) {
     return NextResponse.json({ error: 'Chaguo za mechi si sahihi.' }, { status: 400 })
   }
 

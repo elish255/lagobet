@@ -18,8 +18,10 @@ type EventRow = {
   odds_home: number | null
   odds_draw: number | null
   odds_away: number | null
+  odds_markets?: OddsMarket[]
 }
-type Selection = { event: EventRow; selection: 'home' | 'draw' | 'away' }
+type OddsMarket = { market_id: number; market_name: string; outcome: string; odds: number }
+type Selection = { event: EventRow; market_id: number; market_name: string; outcome: string; odds: number }
 type FeedStatus = 'ready' | 'missing_key' | 'unavailable' | 'empty' | 'limited'
 type Props = {
   events: EventRow[]
@@ -30,6 +32,14 @@ type Props = {
 }
 
 const money = (value: number) => `TZS ${value.toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
+const marketCategories = [
+  { key: 'all', label: 'ALL MARKETS', ids: null as number[] | null },
+  { key: 'result', label: 'MATCH RESULT', ids: [1, 2, 3, 13] },
+  { key: 'double', label: 'DOUBLE CHANCE', ids: [12, 20, 33] },
+  { key: 'other', label: 'OTHER MARKETS', ids: [4, 7, 8, 9, 11, 14, 15, 18, 19, 21, 22, 24, 26, 32, 34, 35, 36, 39, 45, 47, 48, 49, 50, 54, 55, 56, 57, 58, 60, 63, 72, 73, 74, 77, 78, 80, 85, 109, 111, 112, 113] },
+  { key: 'goals', label: 'GOALS & TOTALS', ids: [5, 6, 16, 17, 38, 40, 41, 42, 46] },
+  { key: 'score', label: 'CORRECT SCORE', ids: [10, 31] },
+] as const
 const sports: { key: SportKey; label: string }[] = [
   { key: 'football', label: 'Soka' },
   { key: 'afl', label: 'AFL' },
@@ -54,13 +64,14 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
   const [notice, setNotice] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [expandedEvents, setExpandedEvents] = useState<string[]>([])
+  const [marketCategory, setMarketCategory] = useState<string>('all')
   const requestKey = useRef<string | null>(null)
   const router = useRouter()
 
   const sportEvents = useMemo(() => sportFilter === 'all' ? events : events.filter((event) => event.sport === sportFilter), [events, sportFilter])
   const shownEvents = useMemo(() => activeTab === 'live' ? sportEvents.filter((event) => event.status === 'live') : sportEvents, [activeTab, sportEvents])
   const activeFeedStatus = sportFilter === 'all' ? null : feedStatuses[sportFilter]
-  const totalOdds = selections.reduce((total, item) => total * Number(item.event[`odds_${item.selection}`]), 1)
+  const totalOdds = selections.reduce((total, item) => total * item.odds, 1)
   const possiblePayout = Number(stake || 0) * totalOdds
 
   function notify(message: string) {
@@ -68,12 +79,12 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
     window.setTimeout(() => setNotice(''), 4000)
   }
 
-  function toggleSelection(event: EventRow, selection: Selection['selection']) {
+  function toggleSelection(event: EventRow, market: OddsMarket) {
     requestKey.current = null
     setSelections((current) => {
       const previous = current.find((item) => item.event.id === event.id)
-      if (previous?.selection === selection) return current.filter((item) => item.event.id !== event.id)
-      return [...current.filter((item) => item.event.id !== event.id), { event, selection }]
+      if (previous?.market_id === market.market_id && previous.outcome === market.outcome) return current.filter((item) => item.event.id !== event.id)
+      return [...current.filter((item) => item.event.id !== event.id), { event, ...market }]
     })
   }
 
@@ -100,7 +111,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           stake: amount,
-          selections: selections.map(({ event, selection }) => ({ event_id: event.id, selection })),
+          selections: selections.map(({ event, market_id, outcome }) => ({ event_id: event.id, market_id, outcome })),
           idempotencyKey: requestKey.current,
         }),
       })
@@ -181,12 +192,19 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
             <div className="space-y-3">
               {shownEvents.map((event) => {
                 const kickoff = new Date(event.starts_at).toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })
-                const outcomes: { key: Selection['selection']; label: string; odds: number | null }[] = [
-                  { key: 'home', label: event.home_team, odds: event.odds_home === null ? null : Number(event.odds_home) },
-                  { key: 'draw', label: 'Sare', odds: event.odds_draw === null ? null : Number(event.odds_draw) },
-                  { key: 'away', label: event.away_team, odds: event.odds_away === null ? null : Number(event.odds_away) },
+                const availableMarkets: OddsMarket[] = event.odds_markets?.length ? event.odds_markets : [
+                  ...(event.odds_home === null ? [] : [{ market_id: 1, market_name: 'Match Winner', outcome: event.home_team, odds: Number(event.odds_home) }]),
+                  ...(event.odds_draw === null ? [] : [{ market_id: 1, market_name: 'Match Winner', outcome: 'Draw', odds: Number(event.odds_draw) }]),
+                  ...(event.odds_away === null ? [] : [{ market_id: 1, market_name: 'Match Winner', outcome: event.away_team, odds: Number(event.odds_away) }]),
                 ]
-                const hasBettingOdds = event.odds_home !== null && event.odds_away !== null
+                const hasBettingOdds = availableMarkets.length > 0
+                const selectedCategory = marketCategories.find((category) => category.key === marketCategory) ?? marketCategories[0]
+                const visibleMarkets = availableMarkets.filter((market) => !selectedCategory.ids || (selectedCategory.ids as readonly number[]).includes(market.market_id))
+                const marketGroups = Array.from(visibleMarkets.reduce((groups, market) => {
+                  const key = `${market.market_id}:${market.market_name}`
+                  groups.set(key, [...(groups.get(key) ?? []), market])
+                  return groups
+                }, new Map<string, OddsMarket[]>()).entries())
                 const sportLabel = sports.find((sport) => sport.key === event.sport)?.label ?? 'Mchezo'
                 return (
                   <article key={event.id} className="rounded-xl border border-border bg-card p-4 sm:p-5">
@@ -208,20 +226,31 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                           onClick={() => setExpandedEvents((current) => current.includes(event.id) ? current.filter((id) => id !== event.id) : [...current, event.id])}
                           className="min-h-11 shrink-0 rounded-lg border border-primary/50 px-4 text-sm font-bold text-primary transition hover:bg-primary/10"
                         >
-                          {expandedEvents.includes(event.id) ? 'Ficha chaguo' : 'Chagua odds'}
+                          {expandedEvents.includes(event.id) ? 'Ficha chaguo' : 'Ona masoko'}
                         </button>
                       ) : <p className="rounded-lg bg-background px-4 py-3 text-sm text-muted-foreground">Ratiba tu · odds za mchezo huu bado hazijaunganishwa.</p>}
                     </div>
                     {hasBettingOdds && expandedEvents.includes(event.id) && (
-                      <section id={`markets-${event.id}`} className="mt-4 rounded-xl border border-border bg-background p-4" aria-label={`Chaguo za dau ${event.home_team} dhidi ya ${event.away_team}`}>
-                        <h3 className="mb-3 text-sm font-black">Matokeo ya mechi (1X2)</h3>
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                          {outcomes.filter(({ key, odds }) => key !== 'draw' || odds !== null).map(({ key, label, odds }) => {
-                            const selected = selections.some((item) => item.event.id === event.id && item.selection === key)
-                            return <button key={key} disabled={event.status === 'live'} aria-label={`${label}, odds ${odds?.toFixed(2) ?? 'hazipo'}${event.status === 'live' ? ', dau la live limezimwa' : ''}`} aria-pressed={selected} onClick={() => toggleSelection(event, key)} className={`flex min-h-12 items-center justify-between gap-3 rounded-lg border px-3 text-sm transition ${selected ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground'} disabled:cursor-not-allowed disabled:opacity-50`}><span>{label}</span><span className="font-black text-foreground">{odds?.toFixed(2) ?? '—'}</span></button>
-                          })}
+                      <section id={`markets-${event.id}`} className="mt-4 rounded-xl border border-border bg-background p-4" aria-label={`Masoko ya ${event.home_team} dhidi ya ${event.away_team}`}>
+                        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                          <h3 className="text-sm font-black">{event.home_team} dhidi ya {event.away_team}</h3>
+                          <span className="text-xs text-muted-foreground">{availableMarkets.length} chaguo</span>
                         </div>
-                        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Masoko mengine yataonekana pale yatakapopatikana kutoka kwa mtoa huduma. Odds hazibuniwi.</p>
+                        <div className="mb-4 flex gap-2 overflow-x-auto pb-2" role="group" aria-label="Aina za masoko">
+                          {marketCategories.map((category) => <button key={category.key} onClick={() => setMarketCategory(category.key)} aria-pressed={marketCategory === category.key} className={`min-h-10 shrink-0 rounded-lg px-3 text-xs font-bold ${marketCategory === category.key ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>{category.label}</button>)}
+                        </div>
+                        {marketGroups.length === 0 ? <p className="py-5 text-center text-sm text-muted-foreground">Hakuna masoko katika kundi hili kwa sasa.</p> : <div className="space-y-4">
+                          {marketGroups.map(([groupKey, markets]) => <div key={groupKey}>
+                            <h4 className="mb-2 text-sm font-bold">{markets[0].market_name}</h4>
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                              {markets.map((market) => {
+                                const selected = selections.some((item) => item.event.id === event.id && item.market_id === market.market_id && item.outcome === market.outcome)
+                                return <button key={`${market.market_id}:${market.outcome}`} disabled={event.status === 'live'} aria-label={`${market.market_name}: ${market.outcome}, odds ${market.odds.toFixed(2)}${event.status === 'live' ? ', dau la live limezimwa' : ''}`} aria-pressed={selected} onClick={() => toggleSelection(event, market)} className={`flex min-h-12 items-center justify-between gap-3 rounded-lg border px-3 text-sm transition ${selected ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground'} disabled:cursor-not-allowed disabled:opacity-50`}><span className="text-left">{market.outcome}</span><span className="font-black text-foreground">{market.odds.toFixed(2)}</span></button>
+                              })}
+                            </div>
+                          </div>)}
+                        </div>}
+                        <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Odds kutoka API-Sports; masoko yasiyorudishwa na mtoa huduma hayaonyeshwi.</p>
                       </section>
                     )}
                   </article>
@@ -238,14 +267,10 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
           </div>
           <div className="p-4 sm:p-5">
             {selections.length === 0 ? <p className="py-3 text-sm leading-relaxed text-muted-foreground">Chagua odds kwenye mechi ili kuanza.</p> : <div className="space-y-3">
-              {selections.map(({ event, selection }) => {
-                const label = selection === 'home' ? event.home_team : selection === 'away' ? event.away_team : 'Sare'
-                const odds = Number(event[`odds_${selection}`])
-                return <div key={event.id} className="flex items-center justify-between gap-4 rounded-lg bg-background p-3">
-                  <div><p className="text-sm font-bold">{event.home_team} dhidi ya {event.away_team}</p><p className="mt-1 text-sm text-muted-foreground">{label} · <span className="font-bold text-primary">@ {odds.toFixed(2)}</span></p></div>
-                  <button aria-label={`Ondoa ${event.home_team} dhidi ya ${event.away_team}`} onClick={() => { requestKey.current = null; setSelections((items) => items.filter((item) => item.event.id !== event.id)) }} className="grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-card hover:text-foreground"><X size={18} /></button>
-                </div>
-              })}
+              {selections.map(({ event, market_name, outcome, odds }) => <div key={event.id} className="flex items-center justify-between gap-4 rounded-lg bg-background p-3">
+                <div><p className="text-sm font-bold">{event.home_team} dhidi ya {event.away_team}</p><p className="mt-1 text-sm text-muted-foreground">{market_name}: {outcome} · <span className="font-bold text-primary">@ {odds.toFixed(2)}</span></p></div>
+                <button aria-label={`Ondoa dau la ${event.home_team} dhidi ya ${event.away_team}`} onClick={() => { requestKey.current = null; setSelections((items) => items.filter((item) => item.event.id !== event.id)) }} className="grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-card hover:text-foreground"><X size={18} /></button>
+              </div>)}
             </div>}
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               <div>

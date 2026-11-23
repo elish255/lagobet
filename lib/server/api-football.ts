@@ -1,5 +1,12 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 
+export type FootballMarket = {
+  market_id: number
+  market_name: string
+  outcome: string
+  odds: number
+}
+
 export type FootballEvent = {
   id: string
   sport: 'football'
@@ -11,6 +18,7 @@ export type FootballEvent = {
   odds_home: number | null
   odds_draw: number | null
   odds_away: number | null
+  odds_markets: FootballMarket[]
 }
 
 export type FootballFeedStatus = 'ready' | 'missing_key' | 'unavailable' | 'empty'
@@ -25,7 +33,7 @@ type ApiFootballBookmaker = {
   bets?: Array<{
     id?: number
     name?: string
-    values?: Array<{ value?: string; odd?: string | number }>
+    values?: Array<{ value?: string | number; odd?: string | number }>
   }>
 }
 
@@ -41,6 +49,7 @@ type ApiFootballFixturesResponse = {
 
 type OutcomeOdds = { home: number; draw: number | null; away: number }
 
+const SUPPORTED_MARKET_IDS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 26, 31, 32, 34, 35, 36, 38, 39, 40, 41, 42, 45, 46, 47, 48, 49, 50, 54, 55, 56, 57, 58, 60, 63, 72, 73, 74, 77, 78, 80, 85, 109, 111, 112, 113])
 const API_ROOT = 'https://v3.football.api-sports.io'
 const API_CACHE_SECONDS = 21600
 const LIVE_STATUSES = new Set(['1H', 'HT', '2H', 'ET', 'P', 'BT', 'LIVE', 'INT', 'SUSP'])
@@ -96,7 +105,7 @@ function parseOutcomeOdds(bookmakers: ApiFootballBookmaker[] | undefined): Outco
     const market = bookmaker.bets?.find((bet) => bet.id === 1 || bet.name?.toLowerCase() === 'match winner')
     const values = market?.values ?? []
     const oddFor = (outcome: 'home' | 'draw' | 'away') => {
-      const value = values.find((item) => item.value?.trim().toLowerCase() === outcome)?.odd
+      const value = values.find((item) => String(item.value ?? '').trim().toLowerCase() === outcome)?.odd
       const parsed = Number(value)
       return Number.isFinite(parsed) && parsed > 1 && parsed <= 1000 ? parsed : null
     }
@@ -106,6 +115,23 @@ function parseOutcomeOdds(bookmakers: ApiFootballBookmaker[] | undefined): Outco
     if (home !== null && away !== null) return { home, draw, away }
   }
   return null
+}
+
+function parseMarketOdds(bookmakers: ApiFootballBookmaker[] | undefined): FootballMarket[] {
+  const markets = new Map<string, FootballMarket>()
+  for (const bookmaker of bookmakers ?? []) {
+    for (const market of bookmaker.bets ?? []) {
+      if (!market.id || !market.name || !SUPPORTED_MARKET_IDS.has(market.id)) continue
+      for (const entry of market.values ?? []) {
+        const outcome = String(entry.value ?? '').trim()
+        const odds = Number(entry.odd)
+        if (!outcome || !Number.isFinite(odds) || odds <= 1 || odds > 1000) continue
+        const key = `${market.id}:${outcome}`
+        if (!markets.has(key)) markets.set(key, { market_id: market.id, market_name: market.name, outcome, odds })
+      }
+    }
+  }
+  return [...markets.values()].slice(0, 180)
 }
 
 function mapOdds(
@@ -136,6 +162,7 @@ function mapOdds(
       odds_home: odds.home,
       odds_draw: odds.draw,
       odds_away: odds.away,
+      odds_markets: parseMarketOdds(item.bookmakers),
     }]
   })
 }
@@ -160,6 +187,7 @@ function mapScheduledFixture(fixture: ApiFootballFixture): FootballEvent | null 
     odds_home: null,
     odds_draw: null,
     odds_away: null,
+    odds_markets: [],
   }
 }
 
@@ -171,7 +199,7 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
 
   const dates = Array.from({ length: 7 }, (_, offset) => darEsSalaamDate(offset))
   const [upcomingByDate, live, fixturesByDate, liveFixtures] = await Promise.all([
-    Promise.all(dates.map((date) => fetchApi<ApiFootballOddsResponse>(`/odds?date=${date}&bet=1&timezone=Africa%2FDar_es_Salaam`))),
+    Promise.all(dates.map((date) => fetchApi<ApiFootballOddsResponse>(`/odds?date=${date}&timezone=Africa%2FDar_es_Salaam`))),
     fetchApi<ApiFootballOddsResponse>('/odds/live?bet=1'),
     Promise.all(dates.map((date) => fetchApi<ApiFootballFixturesResponse>(`/fixtures?date=${date}&timezone=Africa%2FDar_es_Salaam`))),
     fetchApi<ApiFootballFixturesResponse>('/fixtures?live=all'),
@@ -231,6 +259,7 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
       odds_home: event.odds_home,
       odds_draw: event.odds_draw,
       odds_away: event.odds_away,
+      odds_markets: event.odds_markets,
       is_active: event.status === 'open' && event.odds_home !== null && event.odds_away !== null,
       is_demo: false,
       updated_at: now,
