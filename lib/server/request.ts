@@ -6,13 +6,19 @@ export function isSameOriginJsonRequest(request: Request) {
 
   try {
     const requestUrl = new URL(request.url)
-    const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0].trim()
-    const host = forwardedHost || request.headers.get('host') || requestUrl.host
+    const hosts = [
+      request.headers.get('x-forwarded-host')?.split(',')[0].trim(),
+      request.headers.get('host'),
+      requestUrl.host,
+    ].filter((host): host is string => Boolean(host)).map((host) => host.toLowerCase())
     const forwardedProtocol = request.headers.get('x-forwarded-proto')?.split(',')[0].trim()
-    const protocol = forwardedProtocol ? `${forwardedProtocol.replace(/:$/, '')}:` : requestUrl.protocol
     const originUrl = new URL(origin)
+    const hostMatches = hosts.includes(originUrl.host.toLowerCase())
+    const protocolMatches = originUrl.protocol === 'https:' || originUrl.protocol === requestUrl.protocol || Boolean(
+      forwardedProtocol && originUrl.protocol === `${forwardedProtocol.replace(/:$/, '')}:`,
+    )
 
-    return originUrl.host.toLowerCase() === host.toLowerCase() && originUrl.protocol === protocol
+    return hostMatches && protocolMatches
   } catch {
     return false
   }
