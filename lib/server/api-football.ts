@@ -62,7 +62,7 @@ async function deactivateApiEvents() {
       .update({ is_active: false, updated_at: new Date().toISOString() })
       .eq('sport', 'football')
       .eq('is_demo', false)
-      .not('provider_event_id', 'is', null)
+      .or('provider_event_id.like.apisports:%,provider_event_id.like.football:%')
     return !error
   } catch {
     return false
@@ -158,7 +158,7 @@ function mapOdds(
     if (!isLive && !['NS', 'TBD'].includes(fixtureStatus ?? '')) return []
 
     return [{
-      id: `football:${fixtureId}`,
+      id: `apisports:${fixtureId}`,
       sport: 'football',
       competition: item.league?.name ?? fixture?.league?.name ?? 'Soka',
       home_team: home,
@@ -183,7 +183,7 @@ function mapScheduledFixture(fixture: ApiFootballFixture): FootballEvent | null 
   if (!Number.isFinite(new Date(startsAt).getTime()) || new Date(startsAt).getTime() <= Date.now()) return null
 
   return {
-    id: `football:${fixtureId}`,
+    id: `apisports:${fixtureId}`,
     sport: 'football',
     competition: fixture.league?.name ?? 'Soka',
     home_team: home,

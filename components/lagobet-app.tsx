@@ -36,6 +36,7 @@ const marketCategories = [
   { key: 'all', label: 'ALL MARKETS', ids: null as number[] | null },
   { key: 'result', label: 'MATCH RESULT', ids: [1, 2, 3, 13] },
   { key: 'double', label: 'DOUBLE CHANCE', ids: [12, 20, 33] },
+  { key: 'handicap', label: 'HANDICAP', ids: [] },
   { key: 'other', label: 'OTHER MARKETS', ids: [4, 7, 8, 9, 11, 14, 15, 18, 19, 21, 22, 24, 26, 32, 34, 35, 36, 39, 45, 47, 48, 49, 50, 54, 55, 56, 57, 58, 60, 63, 72, 73, 74, 77, 78, 80, 85, 109, 111, 112, 113] },
   { key: 'goals', label: 'GOALS & TOTALS', ids: [5, 6, 16, 17, 38, 40, 41, 42, 46] },
   { key: 'score', label: 'CORRECT SCORE', ids: [10, 31] },
@@ -45,9 +46,10 @@ function matchesMarketCategory(categoryKey: string, market: OddsMarket): boolean
   const name = market.market_name.toLowerCase()
   if (categoryKey === 'result') return /1x2|match result|full.?time result|winner/.test(name) || [1, 2, 3, 13].includes(market.market_id)
   if (categoryKey === 'double') return /double chance/.test(name) || [12, 20, 33].includes(market.market_id)
+  if (categoryKey === 'handicap') return /handicap|spread|winning margin/.test(name)
   if (categoryKey === 'goals') return /over.?under|total goals|both teams to score|btts|goal line/.test(name) || [5, 6, 16, 17, 38, 40, 41, 42, 46].includes(market.market_id)
   if (categoryKey === 'score') return /correct score/.test(name) || [10, 31].includes(market.market_id)
-  if (categoryKey === 'other') return !matchesMarketCategory('result', market) && !matchesMarketCategory('double', market) && !matchesMarketCategory('goals', market) && !matchesMarketCategory('score', market)
+  if (categoryKey === 'other') return !matchesMarketCategory('result', market) && !matchesMarketCategory('double', market) && !matchesMarketCategory('handicap', market) && !matchesMarketCategory('goals', market) && !matchesMarketCategory('score', market)
   return true
 }
 const sports: { key: SportKey; label: string }[] = [
@@ -188,7 +190,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                 <h2 id="matches-heading" className="text-2xl font-black">{sportFilter === 'all' ? 'Ratiba za michezo' : `Mechi za ${sports.find((sport) => sport.key === sportFilter)?.label ?? 'mchezo'}`}</h2>
                 <span className="rounded-full border border-border bg-card px-3 py-1 text-sm font-bold text-muted-foreground" aria-live="polite">{shownEvents.length} mechi</span>
               </div>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Ratiba na odds halisi kutoka The Odds API kwa michezo inayopatikana. Odds zinazoonyeshwa ni za soko la mshindi wa mechi.</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Soka hutumia masoko halisi ya API-Sports; michezo mingine hutumia The Odds API. Masoko huonekana kulingana na data inayopatikana kwa kila mechi.</p>
             </div>
             <div className="flex gap-2" role="group" aria-label="Chuja mechi">
               <button onClick={() => setActiveTab('all')} aria-pressed={activeTab === 'all'} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${activeTab === 'all' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>Mechi zote <span className="ml-1 opacity-75">{sportEvents.length}</span></button>

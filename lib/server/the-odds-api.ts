@@ -18,7 +18,7 @@ export type SportsEvent = {
 }
 
 type ApiSport = { key: string; active: boolean; title: string; group: string }
-type ApiOutcome = { name: string; price: number }
+type ApiOutcome = { name: string; price: number; point?: number }
 type ApiBookmaker = { title: string; markets?: Array<{ key: string; outcomes?: ApiOutcome[] }> }
 type ApiEvent = { id: string; commence_time: string; home_team: string; away_team: string; bookmakers?: ApiBookmaker[] }
 type SportBucket = Exclude<SportKey, 'formula1'>
@@ -57,9 +57,12 @@ async function request<T>(url: URL): Promise<T | null> {
 }
 
 function marketId(key: string) {
+  if (key === 'h2h') return 1
+  if (key === 'spreads') return 9001
+  if (key === 'totals') return 9002
   let hash = 0
   for (const character of key) hash = (hash * 31 + character.charCodeAt(0)) >>> 0
-  return key === 'h2h' ? 1 : (hash % 9000) + 1
+  return (hash % 8000) + 1000
 }
 
 function mapEvent(event: ApiEvent, sport: SportBucket, competition: string): SportsEvent | null {
@@ -67,14 +70,32 @@ function mapEvent(event: ApiEvent, sport: SportBucket, competition: string): Spo
   const kickoff = new Date(event.commence_time)
   if (!Number.isFinite(kickoff.getTime())) return null
 
-  const bookmaker = event.bookmakers?.find((item) => item.markets?.some((market) => market.key === 'h2h'))
-  const market = bookmaker?.markets?.find((item) => item.key === 'h2h')
-  const id = marketId('h2h')
-  const oddsMarkets: OddsMarket[] = (market?.outcomes ?? []).flatMap((outcome) => {
-    const odds = Number(outcome.price)
-    if (!outcome.name || !Number.isFinite(odds) || odds <= 1 || odds > 1000) return []
-    return [{ market_id: id, market_name: 'Mshindi wa mechi', outcome: outcome.name, odds }]
-  })
+  const marketNames: Record<string, string> = {
+    h2h: 'Mshindi wa mechi',
+    spreads: 'Handicap',
+    totals: 'Over/Under',
+  }
+  const mappedMarkets = new Map<string, OddsMarket>()
+  for (const bookmaker of event.bookmakers ?? []) {
+    for (const market of bookmaker.markets ?? []) {
+      const marketName = marketNames[market.key]
+      if (!marketName) continue
+      for (const outcome of market.outcomes ?? []) {
+        const odds = Number(outcome.price)
+        if (!outcome.name || !Number.isFinite(odds) || odds <= 1 || odds > 1000) continue
+        const point = Number(outcome.point)
+        const hasPoint = outcome.point !== undefined && Number.isFinite(point)
+        const pointLabel = hasPoint ? `${point > 0 ? '+' : ''}${point}` : ''
+        const formattedOutcome = hasPoint
+          ? market.key === 'spreads' ? `${outcome.name} (${pointLabel})` : `${outcome.name} ${pointLabel}`
+          : outcome.name
+        const mapped = { market_id: marketId(market.key), market_name: marketName, outcome: formattedOutcome, odds }
+        const key = `${mapped.market_id}:${mapped.outcome}`
+        if (!mappedMarkets.has(key) || mappedMarkets.get(key)!.odds < odds) mappedMarkets.set(key, mapped)
+      }
+    }
+  }
+  const oddsMarkets = [...mappedMarkets.values()]
   const homeOdds = oddsMarkets.find((item) => item.outcome.toLowerCase() === event.home_team.toLowerCase())?.odds ?? null
   const awayOdds = oddsMarkets.find((item) => item.outcome.toLowerCase() === event.away_team.toLowerCase())?.odds ?? null
   const drawOdds = oddsMarkets.find((item) => /^(draw|tie|x)$/i.test(item.outcome))?.odds ?? null
@@ -157,10 +178,14 @@ export async function getOddsApiEvents(): Promise<{ events: SportsEvent[]; statu
   const results = await Promise.all(selected.map(async ({ sport, apiSport }) => {
     const oddsUrl = new URL(`${API_ROOT}/sports/${encodeURIComponent(apiSport.key)}/odds`)
     oddsUrl.searchParams.set('regions', 'eu')
-    oddsUrl.searchParams.set('markets', 'h2h')
+    oddsUrl.searchParams.set('markets', 'h2h,spreads,totals')
     oddsUrl.searchParams.set('oddsFormat', 'decimal')
     oddsUrl.searchParams.set('dateFormat', 'iso')
-    const response = await request<ApiEvent[]>(oddsUrl)
+    let response = await request<ApiEvent[]>(oddsUrl)
+    if (!response) {
+      oddsUrl.searchParams.set('markets', 'h2h')
+      response = await request<ApiEvent[]>(oddsUrl)
+    }
     if (!response) {
       statuses[sport] = 'unavailable'
       return { sport, successful: false, events: [] as SportsEvent[] }
