@@ -12,8 +12,10 @@ type Withdrawal = { id: string; amount_tzs: number | string; status: string; cre
 type Bet = { id: string; stake_tzs: number | string; total_odds: number | string; possible_payout_tzs: number | string; status: string; created_at: string }
 type Transaction = { id: string; kind: string; delta_tzs: number | string; balance_after_tzs: number | string; created_at: string }
 type Props = {
-  email: string
+  phone: string
   displayName: string
+  username: string
+  referralCode: string
   profileStatus: string
   canTransact: boolean
   balance: number
@@ -25,18 +27,20 @@ type Props = {
 const formatMoney = (value: number | string) => `TZS ${Number(value).toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
 const formatDate = (value: string) => new Date(value).toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', dateStyle: 'medium', timeStyle: 'short' })
 
-export default function AccountDashboard({ email, displayName, profileStatus, canTransact, balance, deposits, withdrawals, bets, transactions }: Props) {
-  const [amount, setAmount] = useState('5000')
-  const [phone, setPhone] = useState('')
+export default function AccountDashboard({ phone, displayName, username, referralCode, profileStatus, canTransact, balance, deposits, withdrawals, bets, transactions }: Props) {
+  const [amount, setAmount] = useState('50000')
+  const [depositPhone, setDepositPhone] = useState('')
   const [provider, setProvider] = useState<(typeof providers)[number]>('Mpesa')
   const [paymentId, setPaymentId] = useState('')
-  const [withdrawAmount, setWithdrawAmount] = useState('5000')
+  const [withdrawAmount, setWithdrawAmount] = useState('200000')
   const [withdrawPhone, setWithdrawPhone] = useState('')
   const [recipientName, setRecipientName] = useState('')
   const [withdrawProvider, setWithdrawProvider] = useState<(typeof providers)[number]>('Mpesa')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [withdrawMessage, setWithdrawMessage] = useState('')
+  const [newUsername, setNewUsername] = useState(username)
+  const [profileMessage, setProfileMessage] = useState('')
   const depositKey = useRef<string | null>(null)
   const withdrawalKey = useRef<string | null>(null)
   const router = useRouter()
@@ -50,7 +54,7 @@ export default function AccountDashboard({ email, displayName, profileStatus, ca
       const response = await fetch('/api/payments/collections', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: Number(amount), phone, provider, idempotencyKey: depositKey.current }),
+        body: JSON.stringify({ amount: Number(amount), phone: depositPhone, provider, idempotencyKey: depositKey.current }),
       })
       const result = await response.json()
       if (!response.ok) {
@@ -116,7 +120,7 @@ export default function AccountDashboard({ email, displayName, profileStatus, ca
         return
       }
       withdrawalKey.current = null
-      setWithdrawMessage(result.status === 'paid' || result.status === 'success' ? 'Malipo yametumwa.' : 'Ombi limehifadhiwa. Hali itaonekana baada ya uthibitisho wa DaliPay.')
+      setWithdrawMessage(result.message ?? (result.status === 'paid' || result.status === 'success' ? 'Malipo yametumwa.' : 'Ombi linasubiri idhini ya admin.'))
       router.refresh()
     } catch {
       setWithdrawMessage('Hali ya ombi haijathibitishwa. Usitume ombi jingine; sasisha historia au wasiliana na msaada.')
@@ -148,6 +152,34 @@ export default function AccountDashboard({ email, displayName, profileStatus, ca
     }
   }
 
+  async function updateUsername(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setProfileMessage('')
+    try {
+      const response = await fetch('/api/account/username', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: newUsername }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error ?? 'Username haikusasishwa.')
+      setNewUsername(result.username)
+      setProfileMessage('Username imesasishwa.')
+      router.refresh()
+    } catch (error) {
+      setProfileMessage(error instanceof Error ? error.message : 'Username haikusasishwa.')
+    }
+  }
+
+  async function copyReferralCode() {
+    try {
+      await navigator.clipboard.writeText(referralCode)
+      setProfileMessage('Referral code imenakiliwa.')
+    } catch {
+      setProfileMessage('Nakili referral code hii: ' + referralCode)
+    }
+  }
+
   async function signOut() {
     const supabase = createClient()
     await supabase.auth.signOut()
@@ -161,7 +193,7 @@ export default function AccountDashboard({ email, displayName, profileStatus, ca
         <div>
           <Link href="/" className="text-sm font-black tracking-wide">LAGO<span className="text-primary">BET</span></Link>
           <h1 className="mt-3 text-3xl font-black">Akaunti na pochi</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{displayName || email}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{phone || 'Namba ya simu haipo'}{username ? ` · @${username}` : ''}</p>
         </div>
         <div className="flex gap-2">
           <Link href="/" className="rounded-lg border border-border px-4 py-2.5 text-sm font-bold">Mechi</Link>
@@ -184,11 +216,24 @@ export default function AccountDashboard({ email, displayName, profileStatus, ca
 
       <section className="mt-6 grid gap-6 lg:grid-cols-2">
         <article className="rounded-xl border border-border bg-card p-5 sm:p-6">
+          <h2 className="text-xl font-black">Taarifa za akaunti</h2>
+          <form className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={updateUsername}>
+            <label htmlFor="account-username" className="flex flex-1 flex-col gap-2 text-sm font-semibold">Username<input id="account-username" minLength={3} maxLength={20} pattern="[a-zA-Z0-9_]{3,20}" required value={newUsername} onChange={(event) => setNewUsername(event.target.value)} className="min-h-12 rounded-lg border border-border bg-background px-3 text-sm" /></label>
+            <button type="submit" className="min-h-12 rounded-lg border border-border px-4 text-sm font-bold">Hifadhi</button>
+          </form>
+          <div className="mt-5 border-t border-border pt-4">
+            <p className="text-sm font-semibold">Referral code yako</p>
+            <div className="mt-2 flex flex-wrap items-center gap-3"><code className="rounded-lg bg-background px-3 py-2 text-sm font-black tracking-wide">{referralCode || '—'}</code><button type="button" onClick={copyReferralCode} disabled={!referralCode} className="rounded-lg border border-border px-3 py-2 text-sm font-bold disabled:opacity-50">Nakili code</button></div>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Rafiki akitumia code hii na kuthibitisha deposit yake ya kwanza ya angalau TZS 50,000, wewe na rafiki mtapata TZS 15,000 kila mmoja. Promo code tofauti huongeza TZS 15,000 kwa mtumiaji mpya.</p>
+          </div>
+          {profileMessage && <p role="status" aria-live="polite" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm">{profileMessage}</p>}
+        </article>
+        <article className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <h2 className="text-xl font-black">Weka fedha kwa simu</h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">DaliPay itatuma ombi la malipo kwenye simu yako. Hakikisha namba ni ya mtandao uliochagua.</p>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni TZS 50,000. Deposit yako ya kwanza ikithibitishwa, TZS 10,000 ya bonasi itaingia moja kwa moja kwenye balance yako.</p>
           <form className="mt-5 flex flex-col gap-4" onSubmit={startDeposit}>
-            <div className="flex flex-col gap-2"><label htmlFor="deposit-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="deposit-amount" type="number" inputMode="numeric" min="1000" max="5000000" step="1" required value={amount} onChange={(event) => { depositKey.current = null; setAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
-            <div className="flex flex-col gap-2"><label htmlFor="deposit-phone" className="text-sm font-semibold">Namba ya simu</label><input id="deposit-phone" type="tel" inputMode="tel" autoComplete="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={phone} onChange={(event) => { depositKey.current = null; setPhone(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
+            <div className="flex flex-col gap-2"><label htmlFor="deposit-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="deposit-amount" type="number" inputMode="numeric" min="50000" max="5000000" step="1" required value={amount} onChange={(event) => { depositKey.current = null; setAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
+            <div className="flex flex-col gap-2"><label htmlFor="deposit-phone" className="text-sm font-semibold">Namba ya simu</label><input id="deposit-phone" type="tel" inputMode="tel" autoComplete="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={depositPhone} onChange={(event) => { depositKey.current = null; setDepositPhone(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
             <div className="flex flex-col gap-2"><label htmlFor="deposit-provider" className="text-sm font-semibold">Mtandao wa simu</label><select id="deposit-provider" value={provider} onChange={(event) => { depositKey.current = null; setProvider(event.target.value as (typeof providers)[number]) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm">{providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
             <button disabled={busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{busy ? 'Tafadhali subiri…' : 'Tuma ombi la malipo'}</button>
           </form>
@@ -207,11 +252,11 @@ export default function AccountDashboard({ email, displayName, profileStatus, ca
       <section className="mt-6 grid gap-6 lg:grid-cols-2">
         <article className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <h2 className="text-xl font-black">Toa fedha</h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Malipo ya DaliPay yanaweza kusubiri idhini ya gateway. Kiasi hutengwa kwenye pochi wakati ombi linatumwa.</p>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni TZS 200,000. Kiasi hutengwa kwenye pochi na DaliPay hutumwa baada ya admin kuidhinisha.</p>
           {!canTransact && <p className="mt-3 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">KYC na uthibitisho wa umri lazima vikamilike kwanza. Kwa sasa kutoa fedha kumezimwa.</p>}
           <form className="mt-5 flex flex-col gap-4" onSubmit={startWithdrawal}>
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-name" className="text-sm font-semibold">Jina la mpokeaji</label><input id="withdraw-name" autoComplete="name" minLength={2} maxLength={100} required value={recipientName} onChange={(event) => { withdrawalKey.current = null; setRecipientName(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
-            <div className="flex flex-col gap-2"><label htmlFor="withdraw-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="withdraw-amount" type="number" inputMode="numeric" min="1000" max="5000000" step="1" required value={withdrawAmount} onChange={(event) => { withdrawalKey.current = null; setWithdrawAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
+            <div className="flex flex-col gap-2"><label htmlFor="withdraw-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="withdraw-amount" type="number" inputMode="numeric" min="200000" max="5000000" step="1" required value={withdrawAmount} onChange={(event) => { withdrawalKey.current = null; setWithdrawAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-phone" className="text-sm font-semibold">Namba ya mpokeaji</label><input id="withdraw-phone" type="tel" inputMode="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={withdrawPhone} onChange={(event) => { withdrawalKey.current = null; setWithdrawPhone(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-provider" className="text-sm font-semibold">Mtandao wa mpokeaji</label><select id="withdraw-provider" value={withdrawProvider} onChange={(event) => { withdrawalKey.current = null; setWithdrawProvider(event.target.value as (typeof providers)[number]) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm">{providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
             <button disabled={busy || !canTransact} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">{busy ? 'Tafadhali subiri…' : 'Omba kutoa fedha'}</button>

@@ -1,3 +1,5 @@
+import { createAdminClient } from '@/lib/supabase/admin'
+
 export type FootballEvent = {
   id: string
   competition: string
@@ -42,6 +44,21 @@ const API_ROOT = 'https://v3.football.api-sports.io'
 const API_CACHE_SECONDS = 3600
 const LIVE_STATUSES = new Set(['1H', 'HT', '2H', 'ET', 'P', 'BT', 'LIVE', 'INT', 'SUSP'])
 
+async function deactivateApiEvents() {
+  try {
+    const admin = createAdminClient()
+    const { error } = await admin
+      .from('lagobet_events')
+      .update({ is_active: false, updated_at: new Date().toISOString() })
+      .eq('sport', 'football')
+      .eq('is_demo', false)
+      .not('provider_event_id', 'is', null)
+    return !error
+  } catch {
+    return false
+  }
+}
+
 function darEsSalaamDate() {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Africa/Dar_es_Salaam',
@@ -79,7 +96,7 @@ function parseOutcomeOdds(bookmakers: ApiFootballBookmaker[] | undefined): Outco
     const oddFor = (outcome: 'home' | 'draw' | 'away') => {
       const value = values.find((item) => item.value?.trim().toLowerCase() === outcome)?.odd
       const parsed = Number(value)
-      return Number.isFinite(parsed) && parsed > 1 ? parsed : null
+      return Number.isFinite(parsed) && parsed > 1 && parsed <= 1000 ? parsed : null
     }
     const home = oddFor('home')
     const draw = oddFor('draw')
@@ -121,7 +138,10 @@ function mapOdds(
 }
 
 export async function getFootballEvents(): Promise<{ events: FootballEvent[]; status: FootballFeedStatus }> {
-  if (!process.env.API_FOOTBALL_KEY) return { events: [], status: 'missing_key' }
+  if (!process.env.API_FOOTBALL_KEY) {
+    await deactivateApiEvents()
+    return { events: [], status: 'missing_key' }
+  }
 
   const date = darEsSalaamDate()
   const [upcoming, live, todayFixtures, liveFixtures] = await Promise.all([
@@ -131,7 +151,10 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
     fetchApi<ApiFootballFixturesResponse>('/fixtures?live=all'),
   ])
 
-  if (!upcoming && !live && !todayFixtures && !liveFixtures) return { events: [], status: 'unavailable' }
+  if (!upcoming && !live && !todayFixtures && !liveFixtures) {
+    await deactivateApiEvents()
+    return { events: [], status: 'unavailable' }
+  }
 
   const fixtureById = new Map<number, ApiFootballFixture>()
   for (const fixture of [...(todayFixtures?.response ?? []), ...(liveFixtures?.response ?? [])]) {
@@ -147,8 +170,50 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
     return new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime()
   })
 
-  return {
-    events: sortedEvents.slice(0, 60),
-    status: sortedEvents.length > 0 ? 'ready' : 'empty',
+  if (sortedEvents.length === 0) {
+    await deactivateApiEvents()
+    return { events: [], status: 'empty' }
+  }
+
+  try {
+    const admin = createAdminClient()
+    const now = new Date().toISOString()
+    const { error: deactivateError } = await admin
+      .from('lagobet_events')
+      .update({ is_active: false, updated_at: now })
+      .eq('sport', 'football')
+      .eq('is_demo', false)
+      .not('provider_event_id', 'is', null)
+    if (deactivateError) return { events: [], status: 'unavailable' }
+    const rows = sortedEvents.map((event) => ({
+      provider_event_id: event.id,
+      sport: 'football',
+      competition: event.competition,
+      home_team: event.home_team,
+      away_team: event.away_team,
+      starts_at: event.starts_at,
+      status: event.status,
+      odds_home: event.odds_home,
+      odds_draw: event.odds_draw,
+      odds_away: event.odds_away,
+      is_active: event.status === 'open',
+      is_demo: false,
+      updated_at: now,
+    }))
+    const { data: savedEvents, error } = await admin
+      .from('lagobet_events')
+      .upsert(rows, { onConflict: 'provider_event_id' })
+      .select('id, provider_event_id')
+    if (error || !savedEvents) return { events: [], status: 'unavailable' }
+
+    const eventIds = new Map(savedEvents.map((event) => [event.provider_event_id, event.id]))
+    const mappedEvents = sortedEvents.flatMap((event): FootballEvent[] => {
+      const id = eventIds.get(event.id)
+      return id ? [{ ...event, id }] : []
+    })
+    if (mappedEvents.length !== sortedEvents.length) return { events: [], status: 'unavailable' }
+    return { events: mappedEvents, status: 'ready' }
+  } catch {
+    return { events: [], status: 'unavailable' }
   }
 }

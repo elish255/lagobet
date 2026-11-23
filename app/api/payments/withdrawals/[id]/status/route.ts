@@ -18,6 +18,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     .maybeSingle()
   if (!withdrawal) return NextResponse.json({ error: 'Ombi halikupatikana.' }, { status: 404 })
   if (['paid', 'failed', 'rejected'].includes(withdrawal.status)) return NextResponse.json({ status: withdrawal.status })
+  if (withdrawal.status === 'pending_admin') return NextResponse.json({ status: withdrawal.status, message: 'Ombi linasubiri idhini ya admin kabla ya kutumwa kwa DaliPay.' }, { status: 202 })
   if (!withdrawal.provider_reference) return NextResponse.json({ status: withdrawal.status, message: 'Ombi linasubiri uthibitisho wa gateway.' }, { status: 202 })
 
   const headers = getDaliPayHeaders()

@@ -2,8 +2,9 @@
 
 import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import SportsCarousel from '@/components/sports-carousel'
 import { useRouter } from 'next/navigation'
-import { Activity, CalendarDays, CircleHelp, Clock3, Menu, ShieldCheck, Ticket, Trophy, UserRound, X } from 'lucide-react'
+import { CalendarDays, CircleHelp, Clock3, Menu, ShieldCheck, Ticket, Trophy, UserRound, X } from 'lucide-react'
 
 type EventRow = {
   id: string
@@ -21,7 +22,7 @@ type FeedStatus = 'ready' | 'missing_key' | 'unavailable' | 'empty'
 type Props = {
   events: EventRow[]
   feedStatus: FeedStatus
-  user: { id: string; email: string } | null
+  user: { id: string; phone: string } | null
   walletBalance: number | null
   bettingEligible: boolean
 }
@@ -122,22 +123,13 @@ export default function LagobetApp({ events, feedStatus, user, walletBalance, be
       </header>
 
       <main className="mx-auto max-w-7xl px-4 pb-10 pt-5 md:px-8">
-        <section className="relative isolate flex min-h-64 overflow-hidden rounded-2xl border border-border bg-card" aria-label="Karibu Lagobet">
-          <div className="absolute inset-0 -z-20 bg-[url('/images/football-banner.png')] bg-cover bg-[center_38%]" />
-          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-background via-background/85 to-background/10" />
-          <div className="flex max-w-xl flex-col items-start justify-center px-6 py-9 sm:px-10">
-            <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/40 bg-background/80 px-3 py-2 text-sm font-bold text-primary"><Activity size={16} /> Soka, kwa uwazi</span>
-            <h1 className="max-w-lg text-balance text-3xl font-black leading-tight sm:text-5xl">Mechi halisi.<br /><span className="text-primary">Chaguo lako.</span></h1>
-            <p className="mt-3 max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base">Tazama ratiba, odds na historia ya akaunti yako. Kila dau huhifadhiwa kwa usalama kwenye akaunti yako.</p>
-            <a href="#matches" className="mt-5 rounded-lg bg-primary px-5 py-3 text-sm font-black text-primary-foreground transition hover:brightness-110">Angalia mechi</a>
-          </div>
-        </section>
+        <SportsCarousel />
 
         <section id="matches" className="mt-8" aria-labelledby="matches-heading">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 id="matches-heading" className="text-2xl font-black">Mechi zinazopatikana</h2>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Ratiba na odds za 1X2 hupakiwa kutoka API-Football. Data huhifadhiwa kwenye cache kwa hadi saa moja ili kuheshimu kiwango cha API.</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Mechi na odds za 1X2 zinazopatikana hupakiwa kutoka API-Football. Data huhifadhiwa kwenye cache kwa hadi saa moja; odds za live zinaonyeshwa tu na hazikubali dau.</p>
             </div>
             <div className="flex gap-2" role="group" aria-label="Chuja mechi">
               <button onClick={() => setActiveTab('all')} aria-pressed={activeTab === 'all'} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${activeTab === 'all' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>Mechi zote</button>
@@ -164,7 +156,7 @@ export default function LagobetApp({ events, feedStatus, user, walletBalance, be
                   <article key={event.id} className="rounded-xl border border-border bg-card p-4 sm:p-5">
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
                       <div className="flex items-center gap-2"><Trophy size={16} className="text-primary" /> {event.competition} {event.status === 'live' && <span className="rounded bg-primary/15 px-2 py-1 font-bold text-primary">LIVE</span>}</div>
-                      <div className="flex items-center gap-2"><Clock3 size={15} /> {event.status === 'live' ? 'Inaendelea' : kickoff}</div>
+                      <div className="flex items-center gap-2"><Clock3 size={15} /> {event.status === 'live' ? 'Inaendelea · dau limezimwa' : kickoff}</div>
                     </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_repeat(3,minmax(88px,120px))] sm:items-center">
                       <div className="flex items-center justify-between gap-3 sm:block sm:space-y-2">
@@ -174,7 +166,7 @@ export default function LagobetApp({ events, feedStatus, user, walletBalance, be
                       </div>
                       {outcomes.map(({ key, label, odds }) => {
                         const selected = selections.some((item) => item.event.id === event.id && item.selection === key)
-                        return <button key={key} disabled={odds === null} aria-label={`${label}, odds ${odds?.toFixed(2) ?? 'hazipo'}`} aria-pressed={selected} onClick={() => toggleSelection(event, key)} className={`flex min-h-14 items-center justify-between gap-3 rounded-lg border px-3 text-sm transition sm:flex-col sm:justify-center sm:gap-1 ${selected ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground'} disabled:cursor-not-allowed disabled:opacity-50`}><span>{label}</span><span className="font-black text-foreground">{odds?.toFixed(2) ?? '—'}</span></button>
+                        return <button key={key} disabled={odds === null || event.status === 'live'} aria-label={`${label}, odds ${odds?.toFixed(2) ?? 'hazipo'}${event.status === 'live' ? ', dau la live limezimwa' : ''}`} aria-pressed={selected} onClick={() => toggleSelection(event, key)} className={`flex min-h-14 items-center justify-between gap-3 rounded-lg border px-3 text-sm transition sm:flex-col sm:justify-center sm:gap-1 ${selected ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground'} disabled:cursor-not-allowed disabled:opacity-50`}><span>{label}</span><span className="font-black text-foreground">{odds?.toFixed(2) ?? '—'}</span></button>
                       })}
                     </div>
                   </article>

@@ -26,7 +26,7 @@ export default async function Home() {
     <LagobetApp
       events={feed.events}
       feedStatus={feed.status}
-      user={user ? { id: user.id, email: user.email ?? '' } : null}
+      user={user ? { id: user.id, phone: user.phone ?? '' } : null}
       walletBalance={walletBalance}
       bettingEligible={bettingEligible}
     />
