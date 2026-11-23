@@ -72,7 +72,7 @@ export default function AuthForm({
         if (!response.ok) throw new Error(result.error ?? 'Imeshindikana kufungua akaunti.')
 
         const supabase = createClient()
-        const { error } = await supabase.auth.signInWithPassword({ phone: normalizedPhone.e164.slice(1), password })
+        const { error } = await supabase.auth.signInWithPassword({ phone: normalizedPhone.e164, password })
         if (error) {
           setView('login')
           setMessage('Akaunti imeundwa. Ingia kwa namba yako na nenosiri uliloweka.')
@@ -85,7 +85,7 @@ export default function AuthForm({
 
       if (view === 'login') {
         const supabase = createClient()
-        const { error } = await supabase.auth.signInWithPassword({ phone: normalizedPhone.e164.slice(1), password })
+        const { error } = await supabase.auth.signInWithPassword({ phone: normalizedPhone.e164, password })
         if (error) throw new Error('Namba au nenosiri si sahihi.')
         router.replace(safeNextPath)
         router.refresh()
@@ -114,7 +114,7 @@ export default function AuthForm({
       if (!response.ok) throw new Error(result.error ?? 'OTP si sahihi au muda wake umeisha.')
 
       const supabase = createClient()
-      const { error } = await supabase.auth.signInWithPassword({ phone: normalizedPhone.e164.slice(1), password })
+      const { error } = await supabase.auth.signInWithPassword({ phone: normalizedPhone.e164, password })
       if (error) {
         setView('login')
         setMessage('Nenosiri limesasishwa. Ingia kwa kutumia nenosiri jipya.')
