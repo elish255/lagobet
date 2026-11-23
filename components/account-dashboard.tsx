@@ -146,7 +146,7 @@ export default function AccountDashboard({ phone, displayName, username, referra
       setWithdrawMessage(result.status === 'paid' ? 'Malipo yametumwa.' : result.status === 'failed' || result.status === 'rejected' ? 'Ombi halikufanikiwa; salio limerejeshwa.' : result.message ?? 'Ombi bado linasubiri uthibitisho.')
       router.refresh()
     } catch {
-      setWithdrawMessage('DaliPay haipatikani kwa sasa. Jaribu tena baadaye.')
+      setWithdrawMessage('Malipo hayapatikani kwa sasa. Jaribu tena baadaye.')
     } finally {
       setBusy(false)
     }
@@ -205,7 +205,7 @@ export default function AccountDashboard({ phone, displayName, username, referra
         <article className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <p className="text-sm font-semibold text-muted-foreground">Salio la pochi</p>
           <p className="mt-2 text-3xl font-black text-primary">{formatMoney(balance)}</p>
-          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Salio huongezeka baada ya DaliPay kuthibitisha malipo. Historia ya miamala inahifadhiwa kwenye akaunti yako.</p>
+          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Salio huongezeka baada ya uthibitisho wa malipo. Historia ya miamala inahifadhiwa kwenye akaunti yako.</p>
         </article>
         <article className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <p className="text-sm font-semibold text-muted-foreground">Hali ya uthibitisho</p>
@@ -276,7 +276,7 @@ export default function AccountDashboard({ phone, displayName, username, referra
         <article className="rounded-xl border border-border bg-card p-5 sm:p-6"><h2 className="text-xl font-black">Historia ya dau</h2>{bets.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna dau.</p> : <ul className="mt-4 divide-y divide-border">{bets.map((bet) => <li key={bet.id} className="flex items-center justify-between gap-4 py-3"><div><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p></div><span className="text-sm font-semibold capitalize">{bet.status}</span></li>)}</ul>}</article>
         <article className="rounded-xl border border-border bg-card p-5 sm:p-6"><h2 className="text-xl font-black">Miamala ya pochi</h2>{transactions.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna miamala.</p> : <ul className="mt-4 divide-y divide-border">{transactions.map((transaction) => <li key={transaction.id} className="flex items-center justify-between gap-4 py-3"><div><p className="text-sm font-bold capitalize">{transaction.kind.replaceAll('_', ' ')}</p><p className="mt-1 text-sm text-muted-foreground">{formatDate(transaction.created_at)}</p></div><span className="text-sm font-bold">{Number(transaction.delta_tzs) > 0 ? '+' : ''}{formatMoney(transaction.delta_tzs)}</span></li>)}</ul>}</article>
       </section>
-      <p className="mt-6 text-sm leading-relaxed text-muted-foreground">Funguo za DaliPay hutumika upande wa seva pekee. <Link href="/" className="underline underline-offset-4">Rudi kwenye mechi</Link></p>
+      <p className="mt-6 text-sm leading-relaxed text-muted-foreground"><Link href="/" className="underline underline-offset-4">Rudi kwenye mechi</Link></p>
     </main>
   )
 }

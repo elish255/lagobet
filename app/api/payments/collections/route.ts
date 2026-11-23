@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
   }
 
   const headers = getDaliPayHeaders()
-  if (!headers) return NextResponse.json({ error: 'DaliPay haijasanidiwa kwa seva hii.' }, { status: 503 })
+  if (!headers) return NextResponse.json({ error: 'Huduma ya malipo haipatikani kwa sasa.' }, { status: 503 })
 
   const admin = createAdminClient()
   const { data: existing, error: lookupError } = await admin
@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
 
     if (!response.ok || !result?.success || !result.data?.uuid) {
       await admin.from('lagobet_deposits').update({ status: 'failed', updated_at: new Date().toISOString() }).eq('id', deposit.id)
-      return NextResponse.json({ error: 'DaliPay haikukubali ombi. Hakuna fedha iliyoongezwa kwenye pochi.' }, { status: 502 })
+      return NextResponse.json({ error: 'Ombi la malipo halikukubaliwa. Hakuna fedha iliyoongezwa kwenye pochi.' }, { status: 502 })
     }
 
     const { error: updateError } = await admin
@@ -98,6 +98,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ depositId: deposit.id, status: result.data.status ?? 'processing', reference: result.data.reference ?? null }, { status: 201 })
   } catch {
     await admin.from('lagobet_deposits').update({ status: 'failed', updated_at: new Date().toISOString() }).eq('id', deposit.id)
-    return NextResponse.json({ error: 'DaliPay haikupatikana kwa sasa. Hakuna fedha iliyoongezwa kwenye pochi.' }, { status: 502 })
+    return NextResponse.json({ error: 'Huduma ya malipo haipatikani kwa sasa. Hakuna fedha iliyoongezwa kwenye pochi.' }, { status: 502 })
   }
 }

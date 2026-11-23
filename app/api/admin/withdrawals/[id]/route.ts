@@ -62,7 +62,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   const headers = getDaliPayHeaders()
   if (!headers) {
     await resolveFailed(admin, id)
-    return NextResponse.json({ error: 'DaliPay haijasanidiwa. Kiasi kimerejeshwa kwenye pochi.' }, { status: 503 })
+    return NextResponse.json({ error: 'Huduma ya malipo haipatikani. Kiasi kimerejeshwa kwenye pochi.' }, { status: 503 })
   }
 
   try {
@@ -87,13 +87,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     if (result?.success === false) {
       await resolveFailed(admin, id)
-      return NextResponse.json({ error: 'DaliPay haikukubali ombi. Kiasi kimerejeshwa.' }, { status: 502 })
+      return NextResponse.json({ error: 'Ombi la malipo halikukubaliwa. Kiasi kimerejeshwa.' }, { status: 502 })
     }
     if (!response.ok || result?.success !== true || !result.data?.uuid) {
-      return NextResponse.json({ status: 'processing', message: 'Hali ya DaliPay haijathibitishwa. Usitume payout nyingine; ombi limeachwa kwa ulinganishi wa admin.' }, { status: 202 })
+      return NextResponse.json({ status: 'processing', message: 'Hali ya malipo haijathibitishwa. Usitume payout nyingine; ombi limeachwa kwa ulinganishi wa admin.' }, { status: 202 })
     }
     if (result.data.amount !== undefined && Number(result.data.amount) !== Number(withdrawal.amount_tzs)) {
-      return NextResponse.json({ status: 'processing', message: 'Kiasi cha DaliPay hakilingani. Ombi limeachwa kwa ulinganishi wa admin.' }, { status: 202 })
+      return NextResponse.json({ status: 'processing', message: 'Kiasi cha malipo hakilingani. Ombi limeachwa kwa ulinganishi wa admin.' }, { status: 202 })
     }
 
     const { error: resolveError } = await admin.rpc('lagobet_resolve_withdrawal', {
@@ -102,7 +102,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       p_provider_reference: result.data.reference ?? null,
       p_provider_status: result.data.status ?? 'processing',
     })
-    if (resolveError) return NextResponse.json({ status: 'processing', message: 'DaliPay imepokea ombi, lakini hali yake inasubiri kusawazishwa.' }, { status: 202 })
+    if (resolveError) return NextResponse.json({ status: 'processing', message: 'Ombi limepokelewa, lakini hali yake inasubiri kusawazishwa.' }, { status: 202 })
     return NextResponse.json({ status: result.data.status ?? 'processing' }, { status: 202 })
   } catch {
     return NextResponse.json({ status: 'processing', message: 'Hali ya payout haijathibitishwa. Usijaribu tena; admin atalinganisha ombi.' }, { status: 202 })

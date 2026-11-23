@@ -24,7 +24,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   if (!deposit.provider_uuid) return NextResponse.json({ error: 'Malipo bado yanaandaliwa.' }, { status: 409 })
 
   const headers = getDaliPayHeaders()
-  if (!headers) return NextResponse.json({ error: 'DaliPay haijasanidiwa kwa seva hii.' }, { status: 503 })
+  if (!headers) return NextResponse.json({ error: 'Huduma ya malipo haipatikani kwa sasa.' }, { status: 503 })
 
   try {
     const response = await fetch(`${DALI_PAY_COLLECTIONS_URL}/${encodeURIComponent(deposit.provider_uuid)}/status`, {
@@ -65,6 +65,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     return NextResponse.json({ status: 'processing' })
   } catch {
-    return NextResponse.json({ error: 'DaliPay haipatikani kwa sasa. Jaribu tena.' }, { status: 502 })
+    return NextResponse.json({ error: 'Hali ya malipo haipatikani kwa sasa. Jaribu tena.' }, { status: 502 })
   }
 }

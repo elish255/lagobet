@@ -18,11 +18,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     .maybeSingle()
   if (!withdrawal) return NextResponse.json({ error: 'Ombi halikupatikana.' }, { status: 404 })
   if (['paid', 'failed', 'rejected'].includes(withdrawal.status)) return NextResponse.json({ status: withdrawal.status })
-  if (withdrawal.status === 'pending_admin') return NextResponse.json({ status: withdrawal.status, message: 'Ombi linasubiri idhini ya admin kabla ya kutumwa kwa DaliPay.' }, { status: 202 })
+  if (withdrawal.status === 'pending_admin') return NextResponse.json({ status: withdrawal.status, message: 'Ombi linasubiri idhini ya admin kabla ya kutumwa.' }, { status: 202 })
   if (!withdrawal.provider_reference) return NextResponse.json({ status: withdrawal.status, message: 'Ombi linasubiri uthibitisho wa gateway.' }, { status: 202 })
 
   const headers = getDaliPayHeaders()
-  if (!headers) return NextResponse.json({ error: 'DaliPay haijasanidiwa kwa seva hii.' }, { status: 503 })
+  if (!headers) return NextResponse.json({ error: 'Huduma ya malipo haipatikani kwa sasa.' }, { status: 503 })
   try {
     const response = await fetch(`${DALI_PAY_API_BASE_URL}/disbursements/${encodeURIComponent(withdrawal.provider_reference)}/status`, {
       method: 'GET',
@@ -46,6 +46,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (error) return NextResponse.json({ error: 'Hali ya payout haikuweza kusawazishwa.' }, { status: 503 })
     return NextResponse.json({ status: result.data.status })
   } catch {
-    return NextResponse.json({ error: 'DaliPay haipatikani kwa sasa.' }, { status: 502 })
+    return NextResponse.json({ error: 'Hali ya malipo haipatikani kwa sasa.' }, { status: 502 })
   }
 }

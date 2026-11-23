@@ -16,7 +16,7 @@ export default function AdminPaymentsPanel({ deposits, withdrawals, users }: { d
   const phoneById = new Map(users.map((user) => [user.id, user.phone || user.username || user.id]))
 
   async function processWithdrawal(id: string, action: 'approve' | 'reject') {
-    if (action === 'approve' && !window.confirm('Idhinisha ombi na litumie DaliPay kutuma payout?')) return
+    if (action === 'approve' && !window.confirm('Idhinisha ombi la kutoa fedha?')) return
     if (action === 'reject' && reasons[id]?.trim().length < 5) {
       setMessage('Andika sababu ya kukataa ombi kabla ya kuendelea.')
       return
@@ -43,7 +43,7 @@ export default function AdminPaymentsPanel({ deposits, withdrawals, users }: { d
   return (
     <section className="rounded-xl border border-border bg-card p-5 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><h2 className="text-xl font-black">Malipo</h2><p className="mt-1 text-sm leading-relaxed text-muted-foreground">Payout hutumwa DaliPay baada tu ya idhini. Kukataa ombi hurejesha kiasi kilichotengwa kwenye pochi kwa transaction moja.</p></div>
+        <div><h2 className="text-xl font-black">Malipo</h2><p className="mt-1 text-sm leading-relaxed text-muted-foreground">Malipo hutumwa baada ya idhini. Kukataa ombi hurejesha kiasi kilichotengwa kwenye pochi kwa transaction moja.</p></div>
         <div className="flex gap-2" role="group" aria-label="Aina ya malipo">
           <button type="button" aria-pressed={view === 'withdrawals'} onClick={() => setView('withdrawals')} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${view === 'withdrawals' ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground'}`}>Withdrawals ({withdrawals.length})</button>
           <button type="button" aria-pressed={view === 'deposits'} onClick={() => setView('deposits')} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${view === 'deposits' ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground'}`}>Deposits ({deposits.length})</button>
