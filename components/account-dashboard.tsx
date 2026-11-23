@@ -252,7 +252,7 @@ export default function AccountDashboard({ phone, displayName, username, referra
       <section className="mt-6 grid gap-6 lg:grid-cols-2">
         <article className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <h2 className="text-xl font-black">Toa fedha</h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni TZS 200,000. Kiasi hutengwa kwenye pochi na DaliPay hutumwa baada ya admin kuidhinisha.</p>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni TZS 200,000.</p>
           {!canTransact && <p className="mt-3 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">KYC na uthibitisho wa umri lazima vikamilike kwanza. Kwa sasa kutoa fedha kumezimwa.</p>}
           <form className="mt-5 flex flex-col gap-4" onSubmit={startWithdrawal}>
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-name" className="text-sm font-semibold">Jina la mpokeaji</label><input id="withdraw-name" autoComplete="name" minLength={2} maxLength={100} required value={recipientName} onChange={(event) => { withdrawalKey.current = null; setRecipientName(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
