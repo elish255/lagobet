@@ -71,6 +71,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
   const sportEvents = useMemo(() => sportFilter === 'all' ? events : events.filter((event) => event.sport === sportFilter), [events, sportFilter])
   const shownEvents = useMemo(() => activeTab === 'live' ? sportEvents.filter((event) => event.status === 'live') : sportEvents, [activeTab, sportEvents])
   const activeFeedStatus = sportFilter === 'all' ? null : feedStatuses[sportFilter]
+  const allFeedsUnavailable = sports.filter((sport) => sport.key !== 'formula1').every(({ key }) => ['unavailable', 'missing_key'].includes(feedStatuses[key]))
   const totalOdds = selections.reduce((total, item) => total * item.odds, 1)
   const possiblePayout = Number(stake || 0) * totalOdds
 
@@ -185,8 +186,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
           {shownEvents.length === 0 ? (
             <div className="rounded-xl border border-border bg-card px-5 py-10 text-center">
               <CalendarDays size={30} className="mx-auto text-muted-foreground" />
-              <h3 className="mt-4 text-lg font-bold">{activeTab === 'live' ? 'Hakuna mechi za live kwa sasa' : activeFeedStatus === 'limited' ? 'Ratiba ya Formula 1 haipatikani kwenye mpango huu' : activeFeedStatus === 'missing_key' ? 'Unganisha API-Sports' : activeFeedStatus === 'unavailable' ? 'Feed haipatikani kwa sasa' : 'Hakuna mechi kwenye ratiba kwa sasa'}</h3>
-              <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{sportFilter === 'formula1' && activeFeedStatus === 'limited' ? 'Mpango wa API-Sports uliounganishwa unaruhusu data ya Formula 1 ya misimu ya 2022–2024 pekee, si ratiba zijazo. Hatuonyeshi mbio za zamani kama zijazo.' : activeFeedStatus === 'missing_key' ? 'Weka API_FOOTBALL_KEY ili kupakia ratiba kutoka API-Sports.' : activeFeedStatus === 'unavailable' ? 'Imeshindikana kupata ratiba kwa sasa. Hakiki API key na kiwango cha akaunti ya API-Sports, kisha ujaribu tena baadaye.' : activeTab === 'live' ? 'Hakuna mechi inayoendelea kwenye mchezo huu kwa sasa.' : 'Hakuna mechi zijazo zilizorudishwa na API katika kipindi hiki. Hatutengenezi ratiba za kubuni.'}</p>
+              <h3 className="mt-4 text-lg font-bold">{activeTab === 'live' ? 'Hakuna mechi za live kwa sasa' : activeFeedStatus === 'limited' ? 'Ratiba ya Formula 1 haipatikani kwenye mpango huu' : activeFeedStatus === 'missing_key' ? 'Unganisha API-Sports' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Feed haipatikani kwa sasa' : 'Hakuna mechi kwenye ratiba kwa sasa'}</h3>
+              <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{sportFilter === 'formula1' && activeFeedStatus === 'limited' ? 'Mpango wa API-Sports uliounganishwa unaruhusu data ya Formula 1 ya misimu ya 2022–2024 pekee, si ratiba zijazo. Hatuonyeshi mbio za zamani kama zijazo.' : activeFeedStatus === 'missing_key' ? 'Weka API_FOOTBALL_KEY ili kupakia ratiba kutoka API-Sports.' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Imeshindikana kupata ratiba kutoka kwa mtoa data. Hakiki hali ya akaunti na mpango wa API-Sports, kisha ujaribu tena.' : activeTab === 'live' ? 'Hakuna mechi inayoendelea kwenye mchezo huu kwa sasa.' : 'Hakuna mechi zijazo zilizorudishwa na API katika kipindi hiki. Hatutengenezi ratiba za kubuni.'}</p>
             </div>
           ) : (
             <div className="space-y-3">
