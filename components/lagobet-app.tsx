@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import SportsCarousel from '@/components/sports-carousel'
 import { useRouter } from 'next/navigation'
-import { Activity, CalendarDays, CircleHelp, Clock3, Menu, ShieldCheck, Ticket, Trophy, UserRound, X } from 'lucide-react'
+import { Activity, CalendarDays, CircleHelp, Clock3, ClipboardList, House, Menu, ShieldCheck, Ticket, Trophy, UserRound, X } from 'lucide-react'
 
 type SportKey = 'football' | 'afl' | 'baseball' | 'basketball' | 'formula1' | 'handball' | 'hockey' | 'mma' | 'nba' | 'nfl' | 'rugby' | 'volleyball'
 type EventRow = {
@@ -53,6 +53,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [expandedEvents, setExpandedEvents] = useState<string[]>([])
   const requestKey = useRef<string | null>(null)
   const router = useRouter()
 
@@ -121,7 +122,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
+      <header id="top" className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 md:px-8">
           <Link href="/" className="flex items-center gap-2 text-xl font-black tracking-tight" aria-label="Lagobet nyumbani">
             <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground"><Trophy size={19} /></span>
@@ -200,14 +201,29 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                         <p className="text-sm font-bold sm:text-base">{event.away_team}</p>
                       </div>
                       {hasBettingOdds ? (
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                          {outcomes.filter(({ key, odds }) => key !== 'draw' || odds !== null).map(({ key, label, odds }) => {
-                            const selected = selections.some((item) => item.event.id === event.id && item.selection === key)
-                            return <button key={key} disabled={event.status === 'live'} aria-label={`${label}, odds ${odds?.toFixed(2) ?? 'hazipo'}${event.status === 'live' ? ', dau la live limezimwa' : ''}`} aria-pressed={selected} onClick={() => toggleSelection(event, key)} className={`flex min-h-14 items-center justify-between gap-3 rounded-lg border px-3 text-sm transition sm:flex-col sm:justify-center sm:gap-1 ${selected ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground'} disabled:cursor-not-allowed disabled:opacity-50`}><span>{label}</span><span className="font-black text-foreground">{odds?.toFixed(2) ?? '—'}</span></button>
-                          })}
-                        </div>
+                        <button
+                          type="button"
+                          aria-expanded={expandedEvents.includes(event.id)}
+                          aria-controls={`markets-${event.id}`}
+                          onClick={() => setExpandedEvents((current) => current.includes(event.id) ? current.filter((id) => id !== event.id) : [...current, event.id])}
+                          className="min-h-11 shrink-0 rounded-lg border border-primary/50 px-4 text-sm font-bold text-primary transition hover:bg-primary/10"
+                        >
+                          {expandedEvents.includes(event.id) ? 'Ficha chaguo' : 'Chagua odds'}
+                        </button>
                       ) : <p className="rounded-lg bg-background px-4 py-3 text-sm text-muted-foreground">Ratiba tu · odds za mchezo huu bado hazijaunganishwa.</p>}
                     </div>
+                    {hasBettingOdds && expandedEvents.includes(event.id) && (
+                      <section id={`markets-${event.id}`} className="mt-4 rounded-xl border border-border bg-background p-4" aria-label={`Chaguo za dau ${event.home_team} dhidi ya ${event.away_team}`}>
+                        <h3 className="mb-3 text-sm font-black">Matokeo ya mechi (1X2)</h3>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                          {outcomes.filter(({ key, odds }) => key !== 'draw' || odds !== null).map(({ key, label, odds }) => {
+                            const selected = selections.some((item) => item.event.id === event.id && item.selection === key)
+                            return <button key={key} disabled={event.status === 'live'} aria-label={`${label}, odds ${odds?.toFixed(2) ?? 'hazipo'}${event.status === 'live' ? ', dau la live limezimwa' : ''}`} aria-pressed={selected} onClick={() => toggleSelection(event, key)} className={`flex min-h-12 items-center justify-between gap-3 rounded-lg border px-3 text-sm transition ${selected ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground'} disabled:cursor-not-allowed disabled:opacity-50`}><span>{label}</span><span className="font-black text-foreground">{odds?.toFixed(2) ?? '—'}</span></button>
+                          })}
+                        </div>
+                        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Masoko mengine yataonekana pale yatakapopatikana kutoka kwa mtoa huduma. Odds hazibuniwi.</p>
+                      </section>
+                    )}
                   </article>
                 )
               })}
@@ -287,10 +303,12 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
           </div>
         </div>
       </footer>
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t border-border bg-background/95 py-2 backdrop-blur lg:hidden" aria-label="Urambazaji wa chini">
-        <a href="#matches" className="flex flex-col items-center gap-1 py-1 text-sm font-bold text-muted-foreground"><Trophy size={19} /><span>Mechi</span></a>
-        <a href="#bet-slip" className="flex flex-col items-center gap-1 py-1 text-sm font-bold text-muted-foreground"><Ticket size={19} /><span>Dau ({selections.length})</span></a>
-        <Link href={user ? '/account' : '/auth?mode=login'} className="flex flex-col items-center gap-1 py-1 text-sm font-bold text-muted-foreground"><UserRound size={19} /><span>Akaunti</span></Link>
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-background/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden" aria-label="Urambazaji wa chini">
+        <a href="#top" className="flex flex-col items-center gap-1 py-1 text-xs font-bold text-muted-foreground"><House size={19} /><span>Home</span></a>
+        <a href="#matches" className="flex flex-col items-center gap-1 py-1 text-xs font-bold text-muted-foreground"><CalendarDays size={19} /><span>Upcoming</span></a>
+        <a href="#bet-slip" className="relative flex flex-col items-center gap-1 py-1 text-xs font-bold text-muted-foreground"><Ticket size={19} /><span>Betslip{selections.length > 0 ? ` (${selections.length})` : ''}</span></a>
+        <Link href={user ? '/account' : '/auth?mode=login'} className="flex flex-col items-center gap-1 py-1 text-xs font-bold text-muted-foreground"><ClipboardList size={19} /><span>My Bets</span></Link>
+        <Link href={user ? '/account' : '/auth?mode=login'} className="flex flex-col items-center gap-1 py-1 text-xs font-bold text-muted-foreground"><UserRound size={19} /><span>Me</span></Link>
       </nav>
     </div>
   )
