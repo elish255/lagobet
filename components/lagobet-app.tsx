@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import SportsCarousel from '@/components/sports-carousel'
 import { useRouter } from 'next/navigation'
-import { CalendarDays, CircleHelp, Clock3, Menu, ShieldCheck, Ticket, Trophy, UserRound, X } from 'lucide-react'
+import { Activity, CalendarDays, CircleHelp, Clock3, Menu, ShieldCheck, Ticket, Trophy, UserRound, X } from 'lucide-react'
 
 type EventRow = {
   id: string
@@ -108,7 +108,11 @@ export default function LagobetApp({ events, feedStatus, user, walletBalance, be
             <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground"><Trophy size={19} /></span>
             <span>LAGO<span className="text-primary">BET</span></span>
           </Link>
-          <div className="hidden items-center gap-2 text-sm font-semibold text-muted-foreground sm:flex"><span className="size-2 rounded-full bg-primary" /> Michezo ya soka</div>
+          <div className="hidden items-center gap-1 text-sm font-bold md:flex">
+            <a href="#matches" className="inline-flex items-center gap-2 rounded-lg bg-card px-4 py-2.5 text-primary"><Trophy size={16} /> Michezo</a>
+            <button onClick={() => { setActiveTab('live'); document.getElementById('matches')?.scrollIntoView({ behavior: 'smooth' }) }} className="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-muted-foreground transition hover:bg-card hover:text-foreground"><Activity size={16} /> Live {events.some((event) => event.status === 'live') && <span className="size-2 rounded-full bg-primary" />}</button>
+            <a href="#bet-slip" className="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-muted-foreground transition hover:bg-card hover:text-foreground"><Ticket size={16} /> Bet slip</a>
+          </div>
           <div className="flex items-center gap-2">
             {user ? <Link href="/account" className="rounded-lg border border-border px-4 py-2.5 text-sm font-bold hover:border-primary">Pochi</Link> : <Link href="/auth?mode=login" className="rounded-lg border border-border px-4 py-2.5 text-sm font-bold hover:border-primary">Ingia</Link>}
             <Link href={user ? '/account' : '/auth?mode=signup'} className="rounded-lg bg-primary px-4 py-2.5 text-sm font-black text-primary-foreground hover:brightness-110">{user ? 'Akaunti' : 'Jisajili'}</Link>
@@ -122,18 +126,21 @@ export default function LagobetApp({ events, feedStatus, user, walletBalance, be
         </nav>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 pb-10 pt-5 md:px-8">
+      <main className="mx-auto max-w-7xl px-4 pb-24 pt-5 md:px-8 lg:pb-10">
         <SportsCarousel />
 
         <section id="matches" className="mt-8" aria-labelledby="matches-heading">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 id="matches-heading" className="text-2xl font-black">Mechi zinazopatikana</h2>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Mechi na odds za 1X2 zinazopatikana hupakiwa kutoka API-Football. Data huhifadhiwa kwenye cache kwa hadi saa moja; odds za live zinaonyeshwa tu na hazikubali dau.</p>
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 id="matches-heading" className="text-2xl font-black">Mechi za soka</h2>
+                <span className="rounded-full border border-border bg-card px-3 py-1 text-sm font-bold text-muted-foreground" aria-live="polite">{shownEvents.length} mechi</span>
+              </div>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Ratiba na odds za 1X2 kutoka API-Football. Mechi za leo na kesho huhifadhiwa kwenye cache kwa hadi saa moja. Odds za live zinaonekana lakini dau limezimwa.</p>
             </div>
             <div className="flex gap-2" role="group" aria-label="Chuja mechi">
-              <button onClick={() => setActiveTab('all')} aria-pressed={activeTab === 'all'} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${activeTab === 'all' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>Mechi zote</button>
-              <button onClick={() => setActiveTab('live')} aria-pressed={activeTab === 'live'} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${activeTab === 'live' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>Live</button>
+              <button onClick={() => setActiveTab('all')} aria-pressed={activeTab === 'all'} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${activeTab === 'all' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>Mechi zote <span className="ml-1 opacity-75">{events.length}</span></button>
+              <button onClick={() => setActiveTab('live')} aria-pressed={activeTab === 'live'} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${activeTab === 'live' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>Live <span className="ml-1 opacity-75">{events.filter((event) => event.status === 'live').length}</span></button>
             </div>
           </div>
 
@@ -212,10 +219,40 @@ export default function LagobetApp({ events, feedStatus, user, walletBalance, be
         </aside>
       </main>
 
-      <footer className="border-t border-border bg-card/60">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-5 text-sm leading-relaxed text-muted-foreground sm:flex-row sm:items-center sm:justify-between md:px-8">
-          <span className="flex items-center gap-2"><CircleHelp size={16} /> Umri wa miaka 18 na zaidi. Cheza kwa uwajibikaji.</span>
-          <span>Lagobet · Odds, mechi na akaunti huendeshwa kupitia huduma zilizounganishwa.</span>
+      <footer className="border-t border-border bg-card/70">
+        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 md:px-8 lg:grid-cols-[1.4fr_1fr_1fr_1.4fr]">
+          <div>
+            <Link href="/" className="inline-flex items-center gap-2 text-lg font-black tracking-tight" aria-label="Lagobet nyumbani">
+              <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground"><Trophy size={16} /></span>
+              <span>LAGO<span className="text-primary">BET</span></span>
+            </Link>
+            <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted-foreground">Ratiba na odds halisi zinazoonyeshwa kulingana na data inayopatikana. Hakuna matokeo au ushindi wa kubuni.</p>
+          </div>
+          <div>
+            <h2 className="text-sm font-black">Mechi</h2>
+            <div className="mt-3 flex flex-col items-start gap-2 text-sm text-muted-foreground">
+              <a href="#matches" className="hover:text-foreground">Mechi zote</a>
+              <button onClick={() => { setActiveTab('live'); document.getElementById('matches')?.scrollIntoView({ behavior: 'smooth' }) }} className="hover:text-foreground">Mechi za live</button>
+              <a href="#bet-slip" className="hover:text-foreground">Bet slip</a>
+            </div>
+          </div>
+          <div>
+            <h2 className="text-sm font-black">Akaunti</h2>
+            <div className="mt-3 flex flex-col items-start gap-2 text-sm text-muted-foreground">
+              <Link href={user ? '/account' : '/auth?mode=login'} className="hover:text-foreground">{user ? 'Pochi na akaunti' : 'Ingia'}</Link>
+              {!user && <Link href="/auth?mode=signup" className="hover:text-foreground">Fungua akaunti</Link>}
+              <Link href="/account" className="hover:text-foreground">Msaada wa akaunti</Link>
+            </div>
+          </div>
+          <div className="rounded-xl border border-border bg-background p-4">
+            <p className="flex items-center gap-2 text-sm font-black"><ShieldCheck size={17} className="text-primary" /> Cheza kwa uwajibikaji</p>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Huduma hii ni ya watu wenye miaka 18 na zaidi. Weka mipaka na usicheze kwa fedha unazohitaji kwa matumizi muhimu.</p>
+            <p className="mt-3 text-sm font-bold text-primary">18+ · Beti kwa kiasi</p>
+          </div>
+          <div className="flex flex-col gap-2 border-t border-border pt-5 text-sm text-muted-foreground sm:col-span-2 lg:col-span-4 lg:flex-row lg:items-center lg:justify-between">
+            <span>© {new Date().getFullYear()} Lagobet. Haki zote zimehifadhiwa.</span>
+            <span className="flex items-center gap-2"><CircleHelp size={16} /> Odds na ratiba hutegemea upatikanaji wa provider.</span>
+          </div>
         </div>
       </footer>
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t border-border bg-background/95 py-2 backdrop-blur lg:hidden" aria-label="Urambazaji wa chini">

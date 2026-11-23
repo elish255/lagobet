@@ -59,7 +59,7 @@ async function deactivateApiEvents() {
   }
 }
 
-function darEsSalaamDate() {
+function darEsSalaamDate(offsetDays = 0) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Africa/Dar_es_Salaam',
     year: 'numeric',
@@ -67,7 +67,8 @@ function darEsSalaamDate() {
     day: '2-digit',
   }).formatToParts(new Date())
   const part = (type: string) => parts.find((item) => item.type === type)?.value ?? ''
-  return `${part('year')}-${part('month')}-${part('day')}`
+  const date = new Date(Date.UTC(Number(part('year')), Number(part('month')) - 1, Number(part('day')) + offsetDays))
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
 }
 
 async function fetchApi<T extends { errors?: Record<string, unknown> | string[] }>(path: string): Promise<T | null> {
@@ -143,26 +144,28 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
     return { events: [], status: 'missing_key' }
   }
 
-  const date = darEsSalaamDate()
-  const [upcoming, live, todayFixtures, liveFixtures] = await Promise.all([
-    fetchApi<ApiFootballOddsResponse>(`/odds?date=${date}&bet=1&timezone=Africa%2FDar_es_Salaam`),
+  const dates = [darEsSalaamDate(), darEsSalaamDate(1)]
+  const [upcomingByDate, live, fixturesByDate, liveFixtures] = await Promise.all([
+    Promise.all(dates.map((date) => fetchApi<ApiFootballOddsResponse>(`/odds?date=${date}&bet=1&timezone=Africa%2FDar_es_Salaam`))),
     fetchApi<ApiFootballOddsResponse>('/odds/live?bet=1'),
-    fetchApi<ApiFootballFixturesResponse>(`/fixtures?date=${date}&timezone=Africa%2FDar_es_Salaam`),
+    Promise.all(dates.map((date) => fetchApi<ApiFootballFixturesResponse>(`/fixtures?date=${date}&timezone=Africa%2FDar_es_Salaam`))),
     fetchApi<ApiFootballFixturesResponse>('/fixtures?live=all'),
   ])
 
-  if (!upcoming && !live && !todayFixtures && !liveFixtures) {
+  if (upcomingByDate.every((result) => !result) && !live && fixturesByDate.every((result) => !result) && !liveFixtures) {
     await deactivateApiEvents()
     return { events: [], status: 'unavailable' }
   }
 
   const fixtureById = new Map<number, ApiFootballFixture>()
-  for (const fixture of [...(todayFixtures?.response ?? []), ...(liveFixtures?.response ?? [])]) {
+  for (const fixture of [...fixturesByDate.flatMap((result) => result?.response ?? []), ...(liveFixtures?.response ?? [])]) {
     if (fixture.fixture?.id) fixtureById.set(fixture.fixture.id, fixture)
   }
 
   const events = new Map<string, FootballEvent>()
-  for (const event of mapOdds(upcoming?.response, fixtureById, 'open')) events.set(event.id, event)
+  for (const result of upcomingByDate) {
+    for (const event of mapOdds(result?.response, fixtureById, 'open')) events.set(event.id, event)
+  }
   for (const event of mapOdds(live?.response, fixtureById, 'live')) events.set(event.id, event)
 
   const sortedEvents = [...events.values()].sort((left, right) => {
