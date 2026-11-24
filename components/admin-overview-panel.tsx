@@ -1,23 +1,37 @@
 'use client'
 
 import type { AdminAuditRow, AdminDeposit, AdminPromo, AdminUser, AdminWithdrawal } from '@/components/admin-dashboard'
-import { ArrowDownToLine, ArrowUpFromLine, BadgePercent, UsersRound } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, BadgePercent, CalendarDays, LockKeyhole, TicketCheck, UsersRound, UserRoundCheck } from 'lucide-react'
+import type { AdminMarketEvent } from '@/components/admin-dashboard'
 
 const money = (amount: number) => `TZS ${amount.toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
 const date = (value: string) => new Date(value).toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', dateStyle: 'medium', timeStyle: 'short' })
 
-export default function AdminOverviewPanel({ users, deposits, withdrawals, promos, audit }: {
+export default function AdminOverviewPanel({ users, deposits, withdrawals, promos, audit, marketEvents }: {
   users: AdminUser[]
   deposits: AdminDeposit[]
   withdrawals: AdminWithdrawal[]
   promos: AdminPromo[]
   audit: AdminAuditRow[]
+  marketEvents: AdminMarketEvent[]
 }) {
+  const activeUsers = users.filter((user) => !user.bannedUntil || new Date(user.bannedUntil).getTime() <= Date.now()).length
+  const marketCounts = marketEvents.reduce((counts, event) => {
+    const marketIds = new Set((event.odds_markets ?? []).map((market) => market.market_id))
+    const disabledIds = new Set(event.disabled_market_ids ?? [])
+    counts.enabled += [...marketIds].filter((id) => !disabledIds.has(id)).length
+    counts.disabled += [...marketIds].filter((id) => disabledIds.has(id)).length
+    return counts
+  }, { enabled: 0, disabled: 0 })
   const cards = [
     { label: 'Akaunti zilizopakiwa', value: users.length.toLocaleString('sw-TZ'), detail: 'Hadi akaunti 100 za karibuni', icon: UsersRound },
+    { label: 'Akaunti zinazotumika', value: activeUsers.toLocaleString('sw-TZ'), detail: 'Kati ya akaunti zilizopakiwa', icon: UserRoundCheck },
     { label: 'Deposits zinazosubiri', value: deposits.filter((row) => ['pending', 'processing'].includes(row.status)).length.toLocaleString('sw-TZ'), detail: 'Kati ya deposits 100 za karibuni', icon: ArrowDownToLine },
     { label: 'Withdrawals zinazosubiri', value: withdrawals.filter((row) => row.status === 'pending_admin').length.toLocaleString('sw-TZ'), detail: 'Kati ya withdrawals 100 za karibuni', icon: ArrowUpFromLine },
     { label: 'Promo zinazotumika', value: promos.filter((row) => row.active).length.toLocaleString('sw-TZ'), detail: 'Jumla ya promo zilizo active', icon: BadgePercent },
+    { label: 'Mechi zilizo wazi kwa dau', value: marketEvents.length.toLocaleString('sw-TZ'), detail: 'Mechi zijazo zilizo hai', icon: CalendarDays },
+    { label: 'Masoko yanayopatikana', value: marketCounts.enabled.toLocaleString('sw-TZ'), detail: 'Kwa mechi zilizo wazi kwa dau', icon: TicketCheck },
+    { label: 'Masoko yaliyofungwa', value: marketCounts.disabled.toLocaleString('sw-TZ'), detail: 'Kwa mechi zilizo wazi kwa dau', icon: LockKeyhole },
   ]
 
   return (

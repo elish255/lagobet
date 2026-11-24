@@ -20,6 +20,7 @@ type EventRow = {
   odds_draw: number | null
   odds_away: number | null
   odds_markets?: OddsMarket[]
+  disabled_market_ids?: number[]
 }
 type OddsMarket = { market_id: number; market_name: string; outcome: string; odds: number }
 type Selection = { event: EventRow; market_id: number; market_name: string; outcome: string; odds: number }
@@ -227,7 +228,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
                 const kickoff = new Date(event.starts_at).toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })
                 const previousEvent = shownEvents[eventIndex - 1]
                 const startsSection = !previousEvent || previousEvent.status !== event.status || previousEvent.competition !== event.competition
-                const availableMarkets: OddsMarket[] = event.odds_markets ?? []
+                const disabledMarketIds = new Set(event.disabled_market_ids ?? [])
+                const availableMarkets: OddsMarket[] = (event.odds_markets ?? []).filter((market) => !disabledMarketIds.has(market.market_id))
                 const marketCount = new Set(availableMarkets.map((market) => `${market.market_id}:${market.market_name}`)).size
                 const hasBettingOdds = availableMarkets.length > 0
                 const selectedCategory = marketCategories.find((category) => category.key === marketCategory) ?? marketCategories[0]
