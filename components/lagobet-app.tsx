@@ -79,6 +79,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
   const [notice, setNotice] = useState('')
   const [expandedEvents, setExpandedEvents] = useState<string[]>([])
   const [marketCategory, setMarketCategory] = useState<string>('all')
+  const [marketSearches, setMarketSearches] = useState<Record<string, string>>({})
   const requestKey = useRef<string | null>(null)
   const router = useRouter()
   const { language, toggleLanguage } = useLanguage()
@@ -231,7 +232,13 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
                 const hasBettingOdds = availableMarkets.length > 0
                 const selectedCategory = marketCategories.find((category) => category.key === marketCategory) ?? marketCategories[0]
                 const availableCategories = marketCategories.filter((category) => category.key === 'all' || availableMarkets.some((market) => matchesMarketCategory(category.key, market)))
-                const visibleMarkets = availableMarkets.filter((market) => matchesMarketCategory(selectedCategory.key, market))
+                const marketSearch = marketSearches[event.id] ?? ''
+                const normalizedMarketSearch = marketSearch.trim().toLocaleLowerCase()
+                const visibleMarkets = availableMarkets.filter((market) => {
+                  const inCategory = matchesMarketCategory(selectedCategory.key, market)
+                  const matchesSearch = !normalizedMarketSearch || `${market.market_name} ${market.outcome}`.toLocaleLowerCase().includes(normalizedMarketSearch)
+                  return inCategory && matchesSearch
+                })
                 const marketGroups = Array.from(visibleMarkets.reduce((groups, market) => {
                   const key = `${market.market_id}:${market.market_name}`
                   groups.set(key, [...(groups.get(key) ?? []), market])
@@ -267,8 +274,15 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
                           <div className="flex items-center justify-center gap-2 text-xs text-foreground/75"><Clock3 size={14} /> {event.status === 'live' ? 'Mechi inaendelea' : `Mwanzo ${kickoff}`}</div>
                           <p className="text-center text-[11px] font-semibold text-muted-foreground">{marketCount} masoko · {availableMarkets.length} machaguo ya odds</p>
                         </div>
-                        <div className="mb-4 flex gap-2 overflow-x-auto pb-2" role="group" aria-label="Aina za masoko">
-                          {availableCategories.map((category) => <button key={category.key} onClick={() => setMarketCategory(category.key)} aria-pressed={marketCategory === category.key} className={`min-h-10 shrink-0 rounded-full px-4 text-xs font-black ${marketCategory === category.key ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>{category.label}</button>)}
+                        <label className="flex flex-col gap-2 px-4 pt-4 text-xs font-bold text-muted-foreground sm:px-5">
+                          Tafuta soko au matokeo
+                          <input type="search" value={marketSearch} onChange={(input) => setMarketSearches((current) => ({ ...current, [event.id]: input.target.value }))} placeholder="Mf. Over/Under, Double Chance…" className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground placeholder:text-muted-foreground" />
+                        </label>
+                        <div className="mb-4 flex gap-2 overflow-x-auto px-4 pb-2 sm:px-5" role="group" aria-label="Aina za masoko">
+                          {availableCategories.map((category) => {
+                            const count = category.key === 'all' ? availableMarkets.length : availableMarkets.filter((market) => matchesMarketCategory(category.key, market)).length
+                            return <button key={category.key} onClick={() => setMarketCategory(category.key)} aria-pressed={marketCategory === category.key} className={`min-h-10 shrink-0 rounded-full px-4 text-xs font-black ${marketCategory === category.key ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>{category.label} <span className="ml-1 opacity-75">{count}</span></button>
+                          })}
                         </div>
                         {marketGroups.length === 0 ? <p className="py-5 text-center text-sm text-muted-foreground">Hakuna masoko katika kundi hili kwa sasa.</p> : <div className="space-y-3">
                           {marketGroups.map(([groupKey, markets]) => <div key={groupKey} className="rounded-lg border border-border bg-card p-3 sm:p-4">
