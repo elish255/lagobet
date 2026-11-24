@@ -10,9 +10,9 @@ export default async function Home() {
     supabase.auth.getUser(),
     getOddsApiEvents({ excludeSports: ['football'] }),
   ])
-  const sportmonksFeed = await getSportmonksEvents()
-  const hasSportmonksOdds = sportmonksFeed.events.some((event) => event.odds_markets.length > 0)
-  const footballFeed = hasSportmonksOdds ? sportmonksFeed : await getApiFootballEvents()
+  const apiFootballFeed = await getApiFootballEvents()
+  const hasApiFootballOdds = apiFootballFeed.events.some((event) => event.odds_markets.length > 0)
+  const footballFeed = hasApiFootballOdds ? apiFootballFeed : await getSportmonksEvents()
 
   const events = [...oddsFeed.events, ...footballFeed.events]
   const feedStatuses = {

@@ -49,7 +49,6 @@ type ApiFootballFixturesResponse = {
 
 type OutcomeOdds = { home: number; draw: number | null; away: number }
 
-const SUPPORTED_MARKET_IDS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 26, 31, 32, 34, 35, 36, 38, 39, 40, 41, 42, 45, 46, 47, 48, 49, 50, 54, 55, 56, 57, 58, 60, 63, 72, 73, 74, 77, 78, 80, 85, 109, 111, 112, 113])
 const API_ROOT = 'https://v3.football.api-sports.io'
 const API_CACHE_SECONDS = 21600
 const LIVE_STATUSES = new Set(['1H', 'HT', '2H', 'ET', 'P', 'BT', 'LIVE', 'INT', 'SUSP'])
@@ -126,7 +125,7 @@ function parseMarketOdds(bookmakers: ApiFootballBookmaker[] | undefined): Footba
   const markets = new Map<string, FootballMarket>()
   for (const bookmaker of bookmakers ?? []) {
     for (const market of bookmaker.bets ?? []) {
-      if (!market.id || !market.name || !SUPPORTED_MARKET_IDS.has(market.id)) continue
+      if (!market.id || !market.name) continue
       for (const entry of market.values ?? []) {
         const outcome = String(entry.value ?? '').trim()
         const odds = Number(entry.odd)
