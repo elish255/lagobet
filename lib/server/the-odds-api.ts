@@ -72,8 +72,11 @@ function mapEvent(event: ApiEvent, sport: SportBucket, competition: string): Spo
 
   const marketNames: Record<string, string> = {
     h2h: 'Mshindi wa mechi',
+    h2h_3_way: 'Mshindi wa mechi (3-way)',
     spreads: 'Handicap',
+    alternate_spreads: 'Handicap (mistari mbadala)',
     totals: 'Over/Under',
+    alternate_totals: 'Over/Under (mistari mbadala)',
   }
   const mappedMarkets = new Map<string, OddsMarket>()
   for (const bookmaker of event.bookmakers ?? []) {
@@ -180,10 +183,14 @@ export async function getOddsApiEvents(options: { excludeSports?: SportKey[] } =
   const results = await Promise.all(selected.map(async ({ sport, apiSport }) => {
     const oddsUrl = new URL(`${API_ROOT}/sports/${encodeURIComponent(apiSport.key)}/odds`)
     oddsUrl.searchParams.set('regions', 'eu')
-    oddsUrl.searchParams.set('markets', 'h2h,spreads,totals')
+    oddsUrl.searchParams.set('markets', 'h2h,spreads,totals,h2h_3_way,alternate_spreads,alternate_totals')
     oddsUrl.searchParams.set('oddsFormat', 'decimal')
     oddsUrl.searchParams.set('dateFormat', 'iso')
     let response = await request<ApiEvent[]>(oddsUrl)
+    if (!response) {
+      oddsUrl.searchParams.set('markets', 'h2h,spreads,totals')
+      response = await request<ApiEvent[]>(oddsUrl)
+    }
     if (!response) {
       oddsUrl.searchParams.set('markets', 'h2h')
       response = await request<ApiEvent[]>(oddsUrl)
