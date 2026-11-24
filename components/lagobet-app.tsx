@@ -214,6 +214,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
                 const previousEvent = shownEvents[eventIndex - 1]
                 const startsSection = !previousEvent || previousEvent.status !== event.status || previousEvent.competition !== event.competition
                 const availableMarkets: OddsMarket[] = event.odds_markets ?? []
+                const marketCount = new Set(availableMarkets.map((market) => `${market.market_id}:${market.market_name}`)).size
                 const hasBettingOdds = availableMarkets.length > 0
                 const selectedCategory = marketCategories.find((category) => category.key === marketCategory) ?? marketCategories[0]
                 const availableCategories = marketCategories.filter((category) => category.key === 'all' || availableMarkets.some((market) => matchesMarketCategory(category.key, market)))
@@ -238,7 +239,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
                       <div className="flex flex-col gap-3 px-4 pb-4 pt-3 sm:px-5">
                         <button type="button" aria-expanded={isExpanded} aria-controls={`markets-${event.id}`} onClick={() => setExpandedEvents((current) => current.includes(event.id) ? current.filter((id) => id !== event.id) : [...current, event.id])} className="flex min-h-12 items-center justify-between gap-3 text-left">
                           <span className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3"><span className="truncate text-sm font-black sm:text-base">{event.home_team}</span><span className="text-xs font-semibold text-muted-foreground">dhidi ya</span><span className="truncate text-sm font-black sm:text-base">{event.away_team}</span></span>
-                          <span className="shrink-0 rounded-full border border-primary/40 px-3 py-2 text-xs font-black text-primary">{isExpanded ? 'Funga' : `Masoko ${availableMarkets.length}`} {isExpanded ? '−' : '＋'}</span>
+                          <span className="shrink-0 rounded-full border border-primary/40 px-3 py-2 text-xs font-black text-primary">{isExpanded ? 'Funga' : `Masoko ${marketCount}`} {isExpanded ? '−' : '＋'}</span>
                         </button>
                         {featuredOutcomes.length > 0 ? <div className="grid grid-cols-3 gap-2" aria-label="Odds za matokeo ya mechi">{featuredOutcomes.map((market) => {
                           const selected = selections.some((item) => item.event.id === event.id && item.market_id === market.market_id && item.outcome === market.outcome)
@@ -251,7 +252,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
                           <div className="flex items-center justify-between gap-3 text-[11px] font-bold uppercase tracking-wider text-foreground/80"><span>{event.competition}</span><span>{event.status === 'live' ? 'Live' : 'Inakuja'}</span></div>
                           <div className="flex items-center justify-between gap-3"><span className="min-w-0 flex-1 text-right text-sm font-black sm:text-lg">{event.home_team}</span><span className="text-2xl font-black text-primary">VS</span><span className="min-w-0 flex-1 text-sm font-black sm:text-lg">{event.away_team}</span></div>
                           <div className="flex items-center justify-center gap-2 text-xs text-foreground/75"><Clock3 size={14} /> {event.status === 'live' ? 'Mechi inaendelea' : `Mwanzo ${kickoff}`}</div>
-                          <p className="text-center text-[11px] font-semibold text-muted-foreground">{availableMarkets.length} machaguo ya odds</p>
+                          <p className="text-center text-[11px] font-semibold text-muted-foreground">{marketCount} masoko · {availableMarkets.length} machaguo ya odds</p>
                         </div>
                         <div className="mb-4 flex gap-2 overflow-x-auto pb-2" role="group" aria-label="Aina za masoko">
                           {availableCategories.map((category) => <button key={category.key} onClick={() => setMarketCategory(category.key)} aria-pressed={marketCategory === category.key} className={`min-h-10 shrink-0 rounded-full px-4 text-xs font-black ${marketCategory === category.key ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>{category.label}</button>)}

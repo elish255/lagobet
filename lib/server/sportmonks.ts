@@ -124,7 +124,7 @@ function normalizedOdds(odds: SportmonksOdds[] | undefined) {
     odds_home: outcomeOdds(['home', '1', '1 (home)']),
     odds_draw: outcomeOdds(['draw', 'x']),
     odds_away: outcomeOdds(['away', '2', '2 (away)']),
-    odds_markets: allMarkets.slice(0, 180),
+    odds_markets: allMarkets,
   }
 }
 
