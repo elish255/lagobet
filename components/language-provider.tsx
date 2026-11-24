@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { usePathname } from 'next/navigation'
 import { Languages } from 'lucide-react'
 
 export type Language = 'sw' | 'en'
@@ -119,6 +120,7 @@ const LanguageContext = createContext<{ language: Language; toggleLanguage: () =
 })
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname()
   const [language, setLanguage] = useState<Language>('sw')
 
   useEffect(() => {
@@ -143,15 +145,17 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   return (
     <LanguageContext.Provider value={{ language, toggleLanguage }}>
       {children}
-      <button
-        type="button"
-        onClick={toggleLanguage}
-        className="fixed bottom-20 right-4 z-50 inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-bold text-foreground shadow-lg transition hover:border-primary sm:bottom-5"
-        aria-label={language === 'sw' ? 'Switch website language to English' : 'Badili lugha ya tovuti iwe Kiswahili'}
-      >
-        <Languages size={16} aria-hidden="true" />
-        {language === 'sw' ? 'English' : 'Kiswahili'}
-      </button>
+      {pathname !== '/' && (
+        <button
+          type="button"
+          onClick={toggleLanguage}
+          className="fixed bottom-20 right-4 z-50 inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-bold text-foreground shadow-lg transition hover:border-primary sm:bottom-5"
+          aria-label={language === 'sw' ? 'Switch website language to English' : 'Badili lugha ya tovuti iwe Kiswahili'}
+        >
+          <Languages size={16} aria-hidden="true" />
+          {language === 'sw' ? 'English' : 'Kiswahili'}
+        </button>
+      )}
     </LanguageContext.Provider>
   )
 }

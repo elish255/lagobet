@@ -4,7 +4,8 @@ import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import SportsCarousel from '@/components/sports-carousel'
 import { useRouter } from 'next/navigation'
-import { Activity, CalendarDays, CircleHelp, Clock3, ClipboardList, House, Menu, ShieldCheck, Ticket, Trophy, UserRound, X } from 'lucide-react'
+import { Activity, CalendarDays, CircleHelp, Clock3, ClipboardList, House, Languages, ShieldCheck, Ticket, Trophy, UserRound, X } from 'lucide-react'
+import { useLanguage } from '@/components/language-provider'
 
 type SportKey = 'football' | 'afl' | 'baseball' | 'basketball' | 'cricket' | 'formula1' | 'golf' | 'handball' | 'hockey' | 'mma' | 'nba' | 'nfl' | 'rugby' | 'tennis' | 'volleyball'
 type EventRow = {
@@ -70,17 +71,17 @@ const sports: { key: SportKey; label: string }[] = [
 ]
 
 export default function LagobetApp({ events, feedStatuses, user, walletBalance }: Props) {
-  const [activeTab, setActiveTab] = useState<'all' | 'live'>('all')
+  const [activeTab, setActiveTab] = useState<'all' | 'live' | 'betslip'>('all')
   const [sportFilter, setSportFilter] = useState<SportKey | 'all'>('all')
   const [selections, setSelections] = useState<Selection[]>([])
   const [stake, setStake] = useState('1000')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
-  const [menuOpen, setMenuOpen] = useState(false)
   const [expandedEvents, setExpandedEvents] = useState<string[]>([])
   const [marketCategory, setMarketCategory] = useState<string>('all')
   const requestKey = useRef<string | null>(null)
   const router = useRouter()
+  const { language, toggleLanguage } = useLanguage()
 
   const sportEvents = useMemo(() => sportFilter === 'all' ? events : events.filter((event) => event.sport === sportFilter), [events, sportFilter])
   const shownEvents = useMemo(() => {
@@ -100,6 +101,13 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
   function notify(message: string) {
     setNotice(message)
     window.setTimeout(() => setNotice(''), 4000)
+  }
+
+  function navigateToTab(tab: 'all' | 'live' | 'betslip') {
+    setActiveTab(tab)
+    window.requestAnimationFrame(() => {
+      document.getElementById(tab === 'betslip' ? 'bet-slip' : 'matches')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
   }
 
   function toggleSelection(event: EventRow, market: OddsMarket) {
@@ -158,28 +166,33 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
             <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground"><Trophy size={19} /></span>
             <span>LAGO<span className="text-primary">BET</span></span>
           </Link>
-          <div className="hidden items-center gap-1 text-sm font-bold md:flex">
-            <a href="#matches" className="inline-flex items-center gap-2 rounded-lg bg-card px-4 py-2.5 text-primary"><Trophy size={16} /> Michezo</a>
-            <button onClick={() => { setActiveTab('live'); document.getElementById('matches')?.scrollIntoView({ behavior: 'smooth' }) }} className="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-muted-foreground transition hover:bg-card hover:text-foreground"><Activity size={16} /> Live {events.some((event) => event.status === 'live') && <span className="size-2 rounded-full bg-primary" />}</button>
-            <a href="#bet-slip" className="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-muted-foreground transition hover:bg-card hover:text-foreground"><Ticket size={16} /> Bet slip</a>
-          </div>
           <div className="flex items-center gap-2">
-            {user ? <Link href="/account" className="rounded-lg border border-border px-4 py-2.5 text-sm font-bold hover:border-primary">Pochi</Link> : <Link href="/auth?mode=login" className="rounded-lg border border-border px-4 py-2.5 text-sm font-bold hover:border-primary">Ingia</Link>}
-            <Link href={user ? '/account' : '/auth?mode=signup'} className="rounded-lg bg-primary px-4 py-2.5 text-sm font-black text-primary-foreground hover:brightness-110">{user ? 'Akaunti' : 'Jisajili'}</Link>
-            <button className="grid size-10 place-items-center rounded-lg md:hidden" aria-label={menuOpen ? 'Funga menyu' : 'Fungua menyu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-black text-foreground transition hover:border-primary"
+              aria-label={language === 'sw' ? 'Switch website language to English' : 'Badili lugha ya tovuti iwe Kiswahili'}
+              title={language === 'sw' ? 'English' : 'Kiswahili'}
+            >
+              <Languages size={16} aria-hidden="true" />
+              {language === 'sw' ? 'EN' : 'SW'}
+            </button>
+            {user ? <Link href="/account" className="hidden shrink-0 rounded-lg border border-border px-4 py-2.5 text-sm font-bold hover:border-primary sm:inline-flex">Pochi</Link> : <Link href="/auth?mode=login" className="hidden shrink-0 rounded-lg border border-border px-4 py-2.5 text-sm font-bold hover:border-primary sm:inline-flex">Ingia</Link>}
+            <Link href={user ? '/account' : '/auth?mode=signup'} className="hidden rounded-lg bg-primary px-4 py-2.5 text-sm font-black text-primary-foreground hover:brightness-110 sm:inline-flex">{user ? 'Akaunti' : 'Jisajili'}</Link>
           </div>
         </div>
-        <nav className={`${menuOpen ? 'flex' : 'hidden'} mx-auto max-w-7xl items-center gap-2 border-t border-border px-4 py-2 md:flex md:px-8`} aria-label="Urambazaji mkuu">
-          <a href="#matches" className="flex items-center gap-2 rounded-lg bg-card px-4 py-2.5 text-sm font-bold text-primary"><Trophy size={17} /> Mechi</a>
-          <a href="#bet-slip" className="flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold text-muted-foreground hover:bg-card hover:text-foreground"><Ticket size={17} /> Bet slip ({selections.length})</a>
-          <span className="ml-auto hidden items-center gap-2 pr-2 text-sm text-muted-foreground lg:flex"><ShieldCheck size={16} className="text-primary" /> Cheza kwa uwajibikaji</span>
+        <nav className="mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto border-t border-border px-4 py-2 md:px-8" aria-label="Urambazaji mkuu">
+          <button type="button" onClick={() => navigateToTab('all')} aria-pressed={activeTab === 'all'} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold transition ${activeTab === 'all' ? 'bg-card text-primary' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`}><Trophy size={16} /> Michezo</button>
+          <button type="button" onClick={() => navigateToTab('live')} aria-pressed={activeTab === 'live'} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold transition ${activeTab === 'live' ? 'bg-card text-primary' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`}><Activity size={16} /> Live {events.some((event) => event.status === 'live') && <span className="size-2 rounded-full bg-primary" />}</button>
+          <button type="button" onClick={() => navigateToTab('betslip')} aria-pressed={activeTab === 'betslip'} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold transition ${activeTab === 'betslip' ? 'bg-card text-primary' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`}><Ticket size={16} /> Bet slip ({selections.length})</button>
+          <span className="ml-auto hidden shrink-0 items-center gap-2 pr-2 text-sm text-muted-foreground lg:flex"><ShieldCheck size={16} className="text-primary" /> Cheza kwa uwajibikaji</span>
         </nav>
       </header>
 
       <main className="mx-auto max-w-7xl px-4 pb-24 pt-5 md:px-8 lg:pb-10">
-        <SportsCarousel />
+        {activeTab !== 'betslip' && <SportsCarousel />}
 
-        <section id="matches" className="mt-8" aria-labelledby="matches-heading">
+        {activeTab !== 'betslip' && <section id="matches" className="mt-8 scroll-mt-32" aria-labelledby="matches-heading">
           <div className="mb-5 flex gap-2 overflow-x-auto pb-2" role="group" aria-label="Chagua mchezo">
             <button onClick={() => setSportFilter('all')} aria-pressed={sportFilter === 'all'} className={`shrink-0 rounded-lg px-4 py-2.5 text-sm font-bold ${sportFilter === 'all' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>Michezo yote <span className="ml-1 opacity-75">{events.length}</span></button>
             {sports.map((sport) => {
@@ -190,7 +203,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
           <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
             <div>
               <div className="flex flex-wrap items-center gap-3">
-                <h2 id="matches-heading" className="text-2xl font-black">{sportFilter === 'all' ? 'Ratiba za michezo' : `Mechi za ${sports.find((sport) => sport.key === sportFilter)?.label ?? 'mchezo'}`}</h2>
+                <h2 id="matches-heading" className="text-2xl font-black">{activeTab === 'live' ? sportFilter === 'all' ? 'Mechi za live' : `Mechi za live za ${sports.find((sport) => sport.key === sportFilter)?.label ?? 'mchezo'}` : sportFilter === 'all' ? 'Ratiba za michezo' : `Mechi za ${sports.find((sport) => sport.key === sportFilter)?.label ?? 'mchezo'}`}</h2>
                 <span className="rounded-full border border-border bg-card px-3 py-1 text-sm font-bold text-muted-foreground" aria-live="polite">{shownEvents.length} mechi</span>
               </div>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Soka hutumia Sportmonks ikiwa odds zinapatikana, na API-Sports kama mbadala; michezo mingine hutumia The Odds API. Masoko huonekana kulingana na data ya provider.</p>
@@ -276,9 +289,9 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
               })}
             </div>
           )}
-        </section>
+        </section>}
 
-        <aside id="bet-slip" className="mt-8 overflow-hidden rounded-xl border border-border bg-card" aria-label="Bet slip">
+        {activeTab === 'betslip' && <aside id="bet-slip" className="mt-8 scroll-mt-32 overflow-hidden rounded-xl border border-border bg-card" aria-label="Bet slip">
           <div className="flex items-center justify-between border-b border-border px-4 py-4 sm:px-5">
             <div className="flex items-center gap-2 text-lg font-black"><Ticket size={19} className="text-primary" /> Bet slip <span className="grid size-6 place-items-center rounded-full bg-primary text-sm text-primary-foreground">{selections.length}</span></div>
             <button onClick={() => { requestKey.current = null; setSelections([]) }} disabled={!selections.length} className="text-sm font-semibold text-muted-foreground underline underline-offset-4 disabled:opacity-50">Futa yote</button>
@@ -306,10 +319,10 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
             </button>
             <p className="mt-3 flex items-start gap-2 text-sm leading-relaxed text-muted-foreground"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-primary" /> Huduma hii ni ya watu wenye miaka 18 na zaidi. Cheza kwa uwajibikaji.</p>
           </div>
-        </aside>
+        </aside>}
       </main>
 
-      <footer className="border-t border-border bg-card/70">
+      {activeTab !== 'betslip' && <footer className="border-t border-border bg-card/70">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 md:px-8 lg:grid-cols-[1.4fr_1fr_1fr_1.4fr]">
           <div>
             <Link href="/" className="inline-flex items-center gap-2 text-lg font-black tracking-tight" aria-label="Lagobet nyumbani">
@@ -321,9 +334,9 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
           <div>
             <h2 className="text-sm font-black">Mechi</h2>
             <div className="mt-3 flex flex-col items-start gap-2 text-sm text-muted-foreground">
-              <a href="#matches" className="hover:text-foreground">Mechi zote</a>
-              <button onClick={() => { setActiveTab('live'); document.getElementById('matches')?.scrollIntoView({ behavior: 'smooth' }) }} className="hover:text-foreground">Mechi za live</button>
-              <a href="#bet-slip" className="hover:text-foreground">Bet slip</a>
+              <button type="button" onClick={() => navigateToTab('all')} className="hover:text-foreground">Mechi zote</button>
+              <button type="button" onClick={() => navigateToTab('live')} className="hover:text-foreground">Mechi za live</button>
+              <button type="button" onClick={() => navigateToTab('betslip')} className="hover:text-foreground">Bet slip</button>
             </div>
           </div>
           <div>
@@ -344,11 +357,11 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
             <span className="flex items-center gap-2"><CircleHelp size={16} /> Odds na ratiba hutegemea upatikanaji wa provider.</span>
           </div>
         </div>
-      </footer>
+      </footer>}
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-background/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden" aria-label="Urambazaji wa chini">
         <a href="#top" className="flex flex-col items-center gap-1 py-1 text-xs font-bold text-muted-foreground"><House size={19} /><span>Home</span></a>
-        <a href="#matches" className="flex flex-col items-center gap-1 py-1 text-xs font-bold text-muted-foreground"><CalendarDays size={19} /><span>Upcoming</span></a>
-        <a href="#bet-slip" className="relative flex flex-col items-center gap-1 py-1 text-xs font-bold text-muted-foreground"><Ticket size={19} /><span>Betslip{selections.length > 0 ? ` (${selections.length})` : ''}</span></a>
+        <button type="button" onClick={() => navigateToTab('all')} aria-pressed={activeTab === 'all'} className={`flex flex-col items-center gap-1 py-1 text-xs font-bold ${activeTab === 'all' ? 'text-primary' : 'text-muted-foreground'}`}><CalendarDays size={19} /><span>Upcoming</span></button>
+        <button type="button" onClick={() => navigateToTab('betslip')} aria-pressed={activeTab === 'betslip'} className={`relative flex flex-col items-center gap-1 py-1 text-xs font-bold ${activeTab === 'betslip' ? 'text-primary' : 'text-muted-foreground'}`}><Ticket size={19} /><span>Betslip{selections.length > 0 ? ` (${selections.length})` : ''}</span></button>
         <Link href={user ? '/account' : '/auth?mode=login'} className="flex flex-col items-center gap-1 py-1 text-xs font-bold text-muted-foreground"><ClipboardList size={19} /><span>My Bets</span></Link>
         <Link href={user ? '/account' : '/auth?mode=login'} className="flex flex-col items-center gap-1 py-1 text-xs font-bold text-muted-foreground"><UserRound size={19} /><span>Me</span></Link>
       </nav>
