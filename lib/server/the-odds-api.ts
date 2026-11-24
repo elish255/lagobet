@@ -153,7 +153,7 @@ async function saveEvents(sports: SportBucket[], events: SportsEvent[]) {
   })
 }
 
-export async function getOddsApiEvents(): Promise<{ events: SportsEvent[]; statuses: Record<SportKey, FeedStatus> }> {
+export async function getOddsApiEvents(options: { excludeSports?: SportKey[] } = {}): Promise<{ events: SportsEvent[]; statuses: Record<SportKey, FeedStatus> }> {
   const statuses = Object.fromEntries(sportBuckets.map(({ sport }) => [sport, 'unavailable'])) as Record<SportKey, FeedStatus>
   statuses.formula1 = 'limited'
   if (!process.env.ODDS_API_KEY) {
@@ -166,7 +166,9 @@ export async function getOddsApiEvents(): Promise<{ events: SportsEvent[]; statu
   if (!apiSports) return { events: [], statuses }
 
   const activeSports = apiSports.filter((sport) => sport.active)
+  const excludedSports = new Set(options.excludeSports ?? [])
   const selected = sportBuckets.flatMap(({ sport, matches }) => {
+    if (excludedSports.has(sport)) return []
     const match = activeSports.find((item) => matches(item.key, item.group))
     return match ? [{ sport, apiSport: match }] : []
   })

@@ -1,25 +1,23 @@
 import LagobetApp from '@/components/lagobet-app'
-import { getFootballEvents } from '@/lib/server/api-football'
+import { getFootballEvents as getApiFootballEvents } from '@/lib/server/api-football'
+import { getFootballEvents as getSportmonksEvents } from '@/lib/server/sportmonks'
 import { getOddsApiEvents } from '@/lib/server/the-odds-api'
 import { createClient } from '@/lib/supabase/server'
 
 export default async function Home() {
   const supabase = await createClient()
-  const [{ data: authData }, oddsFeed, footballFeed] = await Promise.all([
+  const [{ data: authData }, oddsFeed] = await Promise.all([
     supabase.auth.getUser(),
-    getOddsApiEvents(),
-    getFootballEvents(),
+    getOddsApiEvents({ excludeSports: ['football'] }),
   ])
+  const sportmonksFeed = await getSportmonksEvents()
+  const hasSportmonksOdds = sportmonksFeed.events.some((event) => event.odds_markets.length > 0)
+  const footballFeed = hasSportmonksOdds ? sportmonksFeed : await getApiFootballEvents()
 
-  const oddsApiFootballEvents = oddsFeed.events.filter((event) => event.sport === 'football')
-  const footballMarketKinds = new Set(footballFeed.events.flatMap((event) => event.odds_markets.map((market) => market.market_id))).size
-  const oddsApiFootballMarketKinds = new Set(oddsApiFootballEvents.flatMap((event) => event.odds_markets.map((market) => market.market_id))).size
-  const useApiSportsFootball = footballMarketKinds > oddsApiFootballMarketKinds || (footballMarketKinds === oddsApiFootballMarketKinds && footballFeed.events.length > 0)
-  const footballEvents = useApiSportsFootball ? footballFeed.events : oddsApiFootballEvents
-  const events = [...oddsFeed.events.filter((event) => event.sport !== 'football'), ...footballEvents]
+  const events = [...oddsFeed.events, ...footballFeed.events]
   const feedStatuses = {
     ...oddsFeed.statuses,
-    football: useApiSportsFootball ? footballFeed.status : oddsFeed.statuses.football,
+    football: footballFeed.status,
   }
 
   const user = authData.user
