@@ -74,7 +74,6 @@ export async function POST(request: NextRequest) {
         currency: 'TZS',
         provider,
         external_id: externalId,
-        customer_name: typeof user.user_metadata?.display_name === 'string' ? user.user_metadata.display_name.slice(0, 100) : undefined,
       }),
       cache: 'no-store',
       signal: AbortSignal.timeout(12_000),
