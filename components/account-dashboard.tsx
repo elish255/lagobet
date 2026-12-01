@@ -27,7 +27,7 @@ const formatMoney = (value: number | string) => `TZS ${Number(value).toLocaleStr
 const formatDate = (value: string) => new Date(value).toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', dateStyle: 'medium', timeStyle: 'short' })
 
 export default function AccountDashboard({ phone, displayName, username, referralCode, balance, deposits, withdrawals, bets, transactions }: Props) {
-  const [amount, setAmount] = useState('50000')
+  const [amount, setAmount] = useState('25000')
   const [depositPhone, setDepositPhone] = useState('')
   const [provider, setProvider] = useState<(typeof providers)[number]>('Mpesa')
   const [paymentId, setPaymentId] = useState('')
@@ -236,9 +236,9 @@ export default function AccountDashboard({ phone, displayName, username, referra
         </article>
         <article id="deposit" className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <h2 className="text-xl font-black">Weka fedha kwa simu</h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni TZS 50,000. Deposit yako ya kwanza ikithibitishwa, TZS 10,000 ya bonasi itaingia moja kwa moja kwenye balance yako.</p>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni TZS 25,000. Deposit yako ya kwanza ikithibitishwa, TZS 10,000 ya bonasi itaingia moja kwa moja kwenye balance yako.</p>
           <form className="mt-5 flex flex-col gap-4" onSubmit={startDeposit}>
-            <div className="flex flex-col gap-2"><label htmlFor="deposit-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="deposit-amount" type="number" inputMode="numeric" min="50000" max="5000000" step="1" required value={amount} onChange={(event) => { depositKey.current = null; setAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
+            <div className="flex flex-col gap-2"><label htmlFor="deposit-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="deposit-amount" type="number" inputMode="numeric" min="25000" max="5000000" step="1" required value={amount} onChange={(event) => { depositKey.current = null; setAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
             <div className="flex flex-col gap-2"><label htmlFor="deposit-phone" className="text-sm font-semibold">Namba ya simu</label><input id="deposit-phone" type="tel" inputMode="tel" autoComplete="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={depositPhone} onChange={(event) => { depositKey.current = null; setDepositPhone(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
             <div className="flex flex-col gap-2"><label htmlFor="deposit-provider" className="text-sm font-semibold">Mtandao wa simu</label><select id="deposit-provider" value={provider} onChange={(event) => { depositKey.current = null; setProvider(event.target.value as (typeof providers)[number]) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm">{providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
             <button disabled={busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{busy ? 'Tafadhali subiri…' : 'Tuma ombi la malipo'}</button>

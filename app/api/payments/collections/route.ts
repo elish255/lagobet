@@ -24,8 +24,8 @@ export async function POST(request: NextRequest) {
   const phone = String(body.phone ?? '').replace(/\s/g, '')
   const provider = String(body.provider ?? '')
   const idempotencyKey = String(body.idempotencyKey ?? '')
-  if (!Number.isSafeInteger(amount) || amount < 50_000 || amount > 5_000_000) {
-    return NextResponse.json({ error: 'Kiasi cha chini cha deposit ni TZS 50,000 na kiwango cha juu ni TZS 5,000,000.' }, { status: 400 })
+  if (!Number.isSafeInteger(amount) || amount < 25_000 || amount > 5_000_000) {
+    return NextResponse.json({ error: 'Kiasi cha chini cha deposit ni TZS 25,000 na kiwango cha juu ni TZS 5,000,000.' }, { status: 400 })
   }
   if (!/^0[67]\d{8}$/.test(phone) || !DALI_PAY_PROVIDERS.includes(provider as (typeof DALI_PAY_PROVIDERS)[number]) || !uuidPattern.test(idempotencyKey)) {
     return NextResponse.json({ error: 'Namba, mtandao, au kitambulisho cha ombi si sahihi.' }, { status: 400 })
