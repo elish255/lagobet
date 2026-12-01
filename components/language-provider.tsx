@@ -41,7 +41,7 @@ const translations: Record<string, string> = {
   'Namba au nenosiri si sahihi.': 'Incorrect phone number or password.', 'Tafadhali subiri…': 'Please wait…',
   'Username': 'Username', 'Referral code yako': 'Your referral code', 'Nakili code': 'Copy code',
   'Jina la mpokeaji': 'Recipient name', 'Namba ya mpokeaji': 'Recipient phone number', 'Mtandao wa mpokeaji': 'Recipient network',
-  'Kiwango cha chini ni TZS 50,000.': 'The minimum is TZS 50,000.', 'Kiasi (TZS)': 'Amount (TZS)', 'Mtandao wa simu': 'Mobile network',
+  'Kiwango cha chini ni TZS 25,000.': 'The minimum is TZS 25,000.', 'Kiasi (TZS)': 'Amount (TZS)', 'Mtandao wa simu': 'Mobile network',
   'Tuma ombi la malipo': 'Request payment', 'Angalia hali ya malipo': 'Check payment status', 'Bado hakuna malipo.': 'No payments yet.',
   'Kiwango cha chini ni TZS 200,000.': 'The minimum is TZS 200,000.', 'Omba kutoa fedha': 'Request withdrawal', 'Bado hakuna dau.': 'No bets yet.',
   'Watumiaji 100 waliofungua akaunti hivi karibuni.': 'The 100 users who most recently opened accounts.', 'Akaunti haifanyi kazi': 'Account inactive', 'Simamisha akaunti': 'Suspend account',
