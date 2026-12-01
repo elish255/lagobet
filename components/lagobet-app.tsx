@@ -79,6 +79,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [expandedEvents, setExpandedEvents] = useState<string[]>([])
+  const [eventSearch, setEventSearch] = useState('')
   const [marketCategory, setMarketCategory] = useState<string>('all')
   const [marketSearches, setMarketSearches] = useState<Record<string, string>>({})
   const requestKey = useRef<string | null>(null)
@@ -86,15 +87,19 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
   const { language, toggleLanguage } = useLanguage()
 
   const sportEvents = useMemo(() => sportFilter === 'all' ? events : events.filter((event) => event.sport === sportFilter), [events, sportFilter])
+  const searchedEvents = useMemo(() => {
+    const query = eventSearch.trim().toLocaleLowerCase()
+    return query ? sportEvents.filter((event) => `${event.home_team} ${event.away_team} ${event.competition}`.toLocaleLowerCase().includes(query)) : sportEvents
+  }, [eventSearch, sportEvents])
   const shownEvents = useMemo(() => {
-    const filtered = activeTab === 'live' ? sportEvents.filter((event) => event.status === 'live') : sportEvents
+    const filtered = activeTab === 'live' ? searchedEvents.filter((event) => event.status === 'live') : searchedEvents
     return [...filtered].sort((left, right) => {
       if (left.status !== right.status) return left.status === 'live' ? -1 : 1
       const competitionOrder = left.competition.localeCompare(right.competition)
       if (competitionOrder !== 0) return competitionOrder
       return new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime()
     })
-  }, [activeTab, sportEvents])
+  }, [activeTab, searchedEvents])
   const activeFeedStatus = sportFilter === 'all' ? null : feedStatuses[sportFilter]
   const allFeedsUnavailable = sports.filter((sport) => sport.key !== 'formula1').every(({ key }) => ['unavailable', 'missing_key'].includes(feedStatuses[key]))
   const totalOdds = selections.reduce((total, item) => total * item.odds, 1)
@@ -191,11 +196,29 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
         </nav>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 pb-24 pt-5 md:px-8 lg:pb-10">
+      <main className="mx-auto max-w-[1500px] px-4 pb-24 pt-5 md:px-8 lg:pb-10">
         {activeTab !== 'betslip' && <SportsCarousel />}
 
-        {activeTab !== 'betslip' && <section id="matches" className="mt-8 scroll-mt-32" aria-labelledby="matches-heading">
-          <div className="mb-5 flex gap-2 overflow-x-auto pb-2" role="group" aria-label="Chagua mchezo">
+        <div className="mt-6 grid gap-5 lg:grid-cols-[190px_minmax(0,1fr)_310px] lg:items-start">
+          <aside className="hidden lg:sticky lg:top-32 lg:block lg:max-h-[calc(100vh-9rem)] lg:self-start lg:overflow-y-auto" aria-label="Chagua mchezo">
+            <div className="rounded-xl border border-border bg-card p-3">
+              <h2 className="px-3 py-2 text-xs font-black uppercase tracking-widest text-muted-foreground">Michezo</h2>
+              <nav className="mt-1 flex flex-col gap-1" aria-label="Michezo yote">
+                <button type="button" onClick={() => setSportFilter('all')} aria-pressed={sportFilter === 'all'} className={`flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 text-left text-sm font-bold transition ${sportFilter === 'all' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-background hover:text-foreground'}`}><span>Michezo yote</span><span>{events.length}</span></button>
+                {sports.map((sport) => {
+                  const count = events.filter((event) => event.sport === sport.key).length
+                  return <button key={sport.key} type="button" onClick={() => setSportFilter(sport.key)} aria-pressed={sportFilter === sport.key} className={`flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 text-left text-sm font-bold transition ${sportFilter === sport.key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-background hover:text-foreground'}`}><span>{sport.label}</span><span>{count}</span></button>
+                })}
+              </nav>
+            </div>
+          </aside>
+
+          <section id="matches" className={`min-w-0 scroll-mt-32 ${activeTab === 'betslip' ? 'hidden lg:block' : ''}`} aria-labelledby="matches-heading">
+          <label className="mb-4 flex flex-col gap-2 text-xs font-bold text-muted-foreground">
+            Tafuta timu au ligi
+            <input type="search" value={eventSearch} onChange={(input) => setEventSearch(input.target.value)} placeholder="Andika jina la timu au ligi" className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground placeholder:text-muted-foreground" />
+          </label>
+          <div className="mb-5 flex gap-2 overflow-x-auto pb-2 lg:hidden" role="group" aria-label="Chagua mchezo">
             <button onClick={() => setSportFilter('all')} aria-pressed={sportFilter === 'all'} className={`shrink-0 rounded-lg px-4 py-2.5 text-sm font-bold ${sportFilter === 'all' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>Michezo yote <span className="ml-1 opacity-75">{events.length}</span></button>
             {sports.map((sport) => {
               const count = events.filter((event) => event.sport === sport.key).length
@@ -305,9 +328,9 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
               })}
             </div>
           )}
-        </section>}
+          </section>
 
-        {activeTab === 'betslip' && <aside id="bet-slip" className="mt-8 scroll-mt-32 overflow-hidden rounded-xl border border-border bg-card" aria-label="Bet slip">
+          <aside id="bet-slip" className={`scroll-mt-32 overflow-hidden rounded-xl border border-border bg-card lg:sticky lg:top-32 lg:self-start ${activeTab === 'betslip' ? 'block' : 'hidden lg:block'}`} aria-label="Bet slip">
           <div className="flex items-center justify-between border-b border-border px-4 py-4 sm:px-5">
             <div className="flex items-center gap-2 text-lg font-black"><Ticket size={19} className="text-primary" /> Bet slip <span className="grid size-6 place-items-center rounded-full bg-primary text-sm text-primary-foreground">{selections.length}</span></div>
             <button onClick={() => { requestKey.current = null; setSelections([]) }} disabled={!selections.length} className="text-sm font-semibold text-muted-foreground underline underline-offset-4 disabled:opacity-50">Futa yote</button>
@@ -319,7 +342,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
                 <button aria-label={`Ondoa dau la ${event.home_team} dhidi ya ${event.away_team}`} onClick={() => { requestKey.current = null; setSelections((items) => items.filter((item) => item.event.id !== event.id)) }} className="grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-card hover:text-foreground"><X size={18} /></button>
               </div>)}
             </div>}
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <div className="mt-5 grid gap-4">
               <div>
                 <label htmlFor="stake" className="text-sm font-semibold text-muted-foreground">Kiasi cha dau (TZS)</label>
                 <input id="stake" inputMode="numeric" type="number" min="500" max="5000000" step="1" value={stake} onChange={(event) => { requestKey.current = null; setStake(event.target.value) }} className="mt-2 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm font-bold" />
@@ -335,7 +358,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
             </button>
             <p className="mt-3 flex items-start gap-2 text-sm leading-relaxed text-muted-foreground"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-primary" /> Huduma hii ni ya watu wenye miaka 18 na zaidi. Cheza kwa uwajibikaji.</p>
           </div>
-        </aside>}
+          </aside>
+        </div>
       </main>
 
       {activeTab !== 'betslip' && <footer className="border-t border-border bg-card/70">
