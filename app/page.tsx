@@ -2,14 +2,16 @@ import LagobetApp from '@/components/lagobet-app'
 import { getFootballEvents as getApiFootballEvents } from '@/lib/server/api-football'
 import { getFootballEvents as getSportmonksEvents } from '@/lib/server/sportmonks'
 import { getOddsApiEvents } from '@/lib/server/the-odds-api'
+import { getOddsRelaySoccerEvents } from '@/lib/server/oddsrelay'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export default async function Home() {
   const supabase = await createClient()
-  const [{ data: authData }, apiFootballFeed] = await Promise.all([
+  const [{ data: authData }, apiFootballFeed, oddsRelayEvents] = await Promise.all([
     supabase.auth.getUser(),
     getApiFootballEvents(),
+    getOddsRelaySoccerEvents(),
   ])
   const hasApiFootballOdds = apiFootballFeed.events.some((event) => event.odds_markets.length > 0)
   const primaryFootballFeed = hasApiFootballOdds ? apiFootballFeed : await getSportmonksEvents()
@@ -21,9 +23,17 @@ export default async function Home() {
   const liveOddsFootballEvents = oddsFootballEvents.filter((event) =>
     event.status === 'live' && !primaryFootballFeed.events.some((primary) => isSameFootballMatch(primary, event)),
   )
+  const isAlreadyListed = (event: { home_team: string; away_team: string }, listed: { home_team: string; away_team: string }[]) =>
+    listed.some((item) => isSameFootballMatch(item, event))
+  const oddsRelayOnlyEvents = oddsRelayEvents.filter((event) =>
+    !isAlreadyListed(event, [...primaryFootballFeed.events, ...liveOddsFootballEvents]),
+  )
   const footballFeed = hasPrimaryFootballEvents
-    ? { events: [...primaryFootballFeed.events, ...liveOddsFootballEvents], status: primaryFootballFeed.status }
-    : { events: oddsFootballEvents, status: oddsFeed.statuses.football }
+    ? { events: [...primaryFootballFeed.events, ...liveOddsFootballEvents, ...oddsRelayOnlyEvents], status: primaryFootballFeed.status }
+    : {
+        events: [...oddsFootballEvents, ...oddsRelayEvents.filter((event) => !isAlreadyListed(event, oddsFootballEvents))],
+        status: oddsFeed.statuses.football,
+      }
 
   const feedEvents = [...oddsFeed.events.filter((event) => event.sport !== 'football'), ...footballFeed.events]
   const { data: marketSettings, error: marketSettingsError } = feedEvents.length
