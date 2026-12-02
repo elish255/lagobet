@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import SportsCarousel from '@/components/sports-carousel'
 import { useRouter } from 'next/navigation'
- import { Activity, CalendarDays, CircleHelp, Clock3, ClipboardList, Gift, House, Languages, Plane, ShieldCheck, Ticket, Trophy, UserRound, X } from 'lucide-react'
+import { Activity, CalendarDays, CircleHelp, Clock3, ClipboardList, Gift, House, Languages, Plane, ShieldCheck, Ticket, Trophy, UserRound, Wallet, X } from 'lucide-react'
 import { useLanguage } from '@/components/language-provider'
 
 type SportKey = 'football' | 'afl' | 'baseball' | 'basketball' | 'cricket' | 'formula1' | 'golf' | 'handball' | 'hockey' | 'mma' | 'nba' | 'nfl' | 'rugby' | 'tennis' | 'volleyball'
@@ -53,6 +53,20 @@ function matchesMarketCategory(categoryKey: string, market: OddsMarket): boolean
   if (categoryKey === 'other') return !matchesMarketCategory('result', market) && !matchesMarketCategory('double', market) && !matchesMarketCategory('handicap', market) && !matchesMarketCategory('goals', market) && !matchesMarketCategory('score', market)
   return true
 }
+function outcomeShortLabel(event: EventRow, outcome: string) {
+  const value = outcome.trim().toLowerCase()
+  if (['1', 'home', 'sare-1', event.home_team.toLowerCase()].includes(value)) return '1'
+  if (['x', 'draw', 'sare', 'tie'].includes(value)) return 'X'
+  if (['2', 'away', event.away_team.toLowerCase()].includes(value)) return '2'
+  return outcome
+}
+
+const outcomeRank = (label: string) => ({ '1': 0, X: 1, '2': 2 } as Record<string, number>)[label] ?? 3
+const topNavClass = (active: boolean) => `rounded-lg px-3 py-2 text-sm font-bold transition ${active ? 'bg-card text-primary' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`
+const sideNavClass = (active: boolean) => `flex min-h-11 items-center gap-3 rounded-lg px-3 text-left text-sm font-bold transition ${active ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:bg-background hover:text-foreground'}`
+const quickTileClass = 'flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card p-3 text-center transition hover:border-primary sm:flex-row sm:justify-start sm:gap-3 sm:text-left'
+const quickIconClass = 'grid size-10 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary'
+
 const sports: { key: SportKey; label: string }[] = [
   { key: 'football', label: 'Soka' },
   { key: 'afl', label: 'AFL' },
@@ -95,6 +109,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
     const filtered = activeTab === 'live' ? searchedEvents.filter((event) => event.status === 'live') : searchedEvents
     return [...filtered].sort((left, right) => {
       if (left.status !== right.status) return left.status === 'live' ? -1 : 1
+      if ((left.sport === 'football') !== (right.sport === 'football')) return left.sport === 'football' ? -1 : 1
       const competitionOrder = left.competition.localeCompare(right.competition)
       if (competitionOrder !== 0) return competitionOrder
       return new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime()
@@ -115,6 +130,18 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
     window.requestAnimationFrame(() => {
       document.getElementById(tab === 'betslip' ? 'bet-slip' : 'matches')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
+  }
+
+  function goHome() {
+    setSportFilter('all')
+    setEventSearch('')
+    setActiveTab('all')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function showSport(sport: SportKey) {
+    setSportFilter(sport)
+    navigateToTab('all')
   }
 
   function toggleSelection(event: EventRow, market: OddsMarket) {
@@ -169,10 +196,20 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
     <div className="min-h-screen bg-background text-foreground">
       <header id="top" className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 md:px-8">
-          <Link href="/" className="flex items-center gap-2 text-xl font-black tracking-tight" aria-label="Lagobet nyumbani">
-            <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground"><Trophy size={19} /></span>
-            <span>LAGO<span className="text-primary">BET</span></span>
-          </Link>
+          <div className="flex min-w-0 items-center gap-6">
+            <Link href="/" className="flex items-center gap-2 text-xl font-black tracking-tight" aria-label="Lagobet nyumbani">
+              <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground"><Trophy size={19} /></span>
+              <span>LAGO<span className="text-primary">BET</span></span>
+            </Link>
+            <nav className="hidden items-center gap-1 lg:flex" aria-label="Urambazaji wa juu">
+              <button type="button" onClick={goHome} aria-pressed={activeTab === 'all' && sportFilter === 'all'} className={topNavClass(activeTab === 'all' && sportFilter === 'all')}>Nyumbani</button>
+              <button type="button" onClick={() => showSport('football')} aria-pressed={activeTab === 'all' && sportFilter === 'football'} className={topNavClass(activeTab === 'all' && sportFilter === 'football')}>Soka</button>
+              <button type="button" onClick={() => navigateToTab('live')} aria-pressed={activeTab === 'live'} className={topNavClass(activeTab === 'live')}>Live</button>
+              <Link href="/aviator" className={topNavClass(false)}>Aviator</Link>
+              <Link href="/promosheni" className={topNavClass(false)}>Promosheni</Link>
+              <Link href={user ? '/account' : '/auth?mode=login'} className={topNavClass(false)}>Dau zangu</Link>
+            </nav>
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -188,7 +225,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
             <Link href={user ? '/account' : '/auth?mode=signup'} className="hidden rounded-lg bg-primary px-4 py-2.5 text-sm font-black text-primary-foreground hover:brightness-110 sm:inline-flex">{user ? 'Akaunti' : 'Jisajili'}</Link>
           </div>
         </div>
-        <nav className="mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto border-t border-border px-4 py-2 md:px-8" aria-label="Urambazaji mkuu">
+        <nav className="mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto border-t border-border px-4 py-2 md:px-8 lg:hidden" aria-label="Urambazaji mkuu">
           <button type="button" onClick={() => navigateToTab('all')} aria-pressed={activeTab === 'all'} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold transition ${activeTab === 'all' ? 'bg-card text-primary' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`}><Trophy size={16} /> Michezo</button>
           <button type="button" onClick={() => navigateToTab('live')} aria-pressed={activeTab === 'live'} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold transition ${activeTab === 'live' ? 'bg-card text-primary' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`}><Activity size={16} /> Live {events.some((event) => event.status === 'live') && <span className="size-2 rounded-full bg-primary" />}</button>
           <button type="button" onClick={() => navigateToTab('betslip')} aria-pressed={activeTab === 'betslip'} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold transition ${activeTab === 'betslip' ? 'bg-card text-primary' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`}><Ticket size={16} /> Bet slip ({selections.length})</button>
@@ -199,10 +236,17 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
       </header>
 
       <main className="mx-auto max-w-[1500px] px-4 pb-24 pt-5 md:px-8 lg:pb-10">
-        {activeTab !== 'betslip' && <SportsCarousel />}
-
-        <div className="mt-6 grid gap-5 lg:grid-cols-[190px_minmax(0,1fr)_310px] lg:items-start">
-          <aside className="hidden lg:sticky lg:top-32 lg:block lg:max-h-[calc(100vh-9rem)] lg:self-start lg:overflow-y-auto" aria-label="Chagua mchezo">
+        <div className="grid gap-5 lg:grid-cols-[210px_minmax(0,1fr)_320px] lg:items-start">
+          <aside className="hidden lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100vh-6rem)] lg:flex-col lg:gap-4 lg:self-start lg:overflow-y-auto" aria-label="Urambazaji wa pembeni">
+            <nav className="flex flex-col gap-1 rounded-xl border border-border bg-card p-2" aria-label="Kurasa kuu">
+              <button type="button" onClick={goHome} className={sideNavClass(activeTab === 'all' && sportFilter === 'all')}><House size={16} /> Nyumbani</button>
+              <button type="button" onClick={() => showSport('football')} className={sideNavClass(activeTab === 'all' && sportFilter === 'football')}><Trophy size={16} /> Soka</button>
+              <button type="button" onClick={() => navigateToTab('live')} className={sideNavClass(activeTab === 'live')}><Activity size={16} /> Live</button>
+              <Link href="/aviator" className={sideNavClass(false)}><Plane size={16} /> Aviator</Link>
+              <Link href="/promosheni" className={sideNavClass(false)}><Gift size={16} /> Promosheni</Link>
+              <Link href={user ? '/account' : '/auth?mode=login'} className={sideNavClass(false)}><ClipboardList size={16} /> Dau zangu</Link>
+              <Link href={user ? '/account' : '/auth?mode=login'} className={sideNavClass(false)}><Wallet size={16} /> Pochi</Link>
+            </nav>
             <div className="rounded-xl border border-border bg-card p-3">
               <h2 className="px-3 py-2 text-xs font-black uppercase tracking-widest text-muted-foreground">Michezo</h2>
               <nav className="mt-1 flex flex-col gap-1" aria-label="Michezo yote">
@@ -216,6 +260,25 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
           </aside>
 
           <section id="matches" className={`min-w-0 scroll-mt-32 ${activeTab === 'betslip' ? 'hidden lg:block' : ''}`} aria-labelledby="matches-heading">
+          <SportsCarousel />
+          <div className="my-4 grid grid-cols-4 gap-2 sm:gap-3" role="group" aria-label="Njia za haraka">
+            <button type="button" onClick={() => showSport('football')} className={quickTileClass}>
+              <span className={quickIconClass}><Trophy size={20} /></span>
+              <span className="flex flex-col"><span className="text-xs font-black sm:text-sm">Soka</span><span className="hidden text-xs text-muted-foreground sm:block">Ligi zote</span></span>
+            </button>
+            <button type="button" onClick={() => navigateToTab('live')} className={quickTileClass}>
+              <span className={quickIconClass}><Activity size={20} /></span>
+              <span className="flex flex-col"><span className="text-xs font-black sm:text-sm">Live</span><span className="hidden text-xs text-muted-foreground sm:block">Zinaendelea sasa</span></span>
+            </button>
+            <Link href="/aviator" className={quickTileClass}>
+              <span className={quickIconClass}><Plane size={20} /></span>
+              <span className="flex flex-col"><span className="text-xs font-black sm:text-sm">Aviator</span><span className="hidden text-xs text-muted-foreground sm:block">Mchezo wa crash</span></span>
+            </Link>
+            <Link href={user ? '/account' : '/auth?mode=login'} className={quickTileClass}>
+              <span className={quickIconClass}><ClipboardList size={20} /></span>
+              <span className="flex flex-col"><span className="text-xs font-black sm:text-sm">Dau zangu</span><span className="hidden text-xs text-muted-foreground sm:block">Fuatilia tiketi</span></span>
+            </Link>
+          </div>
           <label className="mb-4 flex flex-col gap-2 text-xs font-bold text-muted-foreground">
             Tafuta timu au ligi
             <input type="search" value={eventSearch} onChange={(input) => setEventSearch(input.target.value)} placeholder="Andika jina la timu au ligi" className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground placeholder:text-muted-foreground" />
@@ -227,28 +290,10 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
               return <button key={sport.key} onClick={() => setSportFilter(sport.key)} aria-pressed={sportFilter === sport.key} className={`shrink-0 rounded-lg px-4 py-2.5 text-sm font-bold ${sportFilter === sport.key ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>{sport.label} <span className="ml-1 opacity-75">{count}</span></button>
             })}
           </div>
-          <div className="mb-5 grid gap-3 sm:grid-cols-2">
-            <Link href="/aviator" className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 transition hover:border-primary">
-              <span className="flex min-w-0 flex-col gap-1">
-                <span className="text-xs font-black uppercase tracking-widest text-primary">Mchezo wa demo</span>
-                <span className="text-base font-black">Aviator</span>
-                <span className="text-sm leading-relaxed text-muted-foreground">Weka dau ya demo na utoe kabla ndege haijaanguka.</span>
-              </span>
-              <Plane size={28} className="shrink-0 text-primary" aria-hidden="true" />
-            </Link>
-            <Link href="/promosheni" className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 transition hover:border-primary">
-              <span className="flex min-w-0 flex-col gap-1">
-                <span className="text-xs font-black uppercase tracking-widest text-primary">Ofa za sasa</span>
-                <span className="text-base font-black">Promosheni</span>
-                <span className="text-sm leading-relaxed text-muted-foreground">Angalia ofa na bonasi zinazopatikana kwa akaunti yako.</span>
-              </span>
-              <Gift size={28} className="shrink-0 text-primary" aria-hidden="true" />
-            </Link>
-          </div>
           <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
             <div>
               <div className="flex flex-wrap items-center gap-3">
-                <h2 id="matches-heading" className="text-2xl font-black">{activeTab === 'live' ? sportFilter === 'all' ? 'Mechi za live' : `Mechi za live za ${sports.find((sport) => sport.key === sportFilter)?.label ?? 'mchezo'}` : sportFilter === 'all' ? 'Ratiba za michezo' : `Mechi za ${sports.find((sport) => sport.key === sportFilter)?.label ?? 'mchezo'}`}</h2>
+                <h2 id="matches-heading" className="text-xl font-black uppercase tracking-wide">{activeTab === 'live' ? sportFilter === 'all' ? 'Mechi za live' : `Mechi za live za ${sports.find((sport) => sport.key === sportFilter)?.label ?? 'mchezo'}` : sportFilter === 'all' ? 'Ratiba za michezo' : `Mechi za ${sports.find((sport) => sport.key === sportFilter)?.label ?? 'mchezo'}`}</h2>
                 <span className="rounded-full border border-border bg-card px-3 py-1 text-sm font-bold text-muted-foreground" aria-live="polite">{shownEvents.length} mechi</span>
               </div>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Soka hutumia API-Football kwa masoko zaidi, na Sportmonks kama mbadala; michezo mingine hutumia The Odds API. Masoko huonekana kulingana na data ya provider.</p>
@@ -269,6 +314,10 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
             <div className="space-y-3">
               {shownEvents.map((event, eventIndex) => {
                 const kickoff = new Date(event.starts_at).toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })
+                const kickoffDate = new Date(event.starts_at)
+                const kickoffDay = kickoffDate.toLocaleDateString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', weekday: 'short' })
+                const kickoffDayMonth = kickoffDate.toLocaleDateString('en-GB', { timeZone: 'Africa/Dar_es_Salaam', day: '2-digit', month: '2-digit' })
+                const kickoffTime = kickoffDate.toLocaleTimeString('en-GB', { timeZone: 'Africa/Dar_es_Salaam', hour: '2-digit', minute: '2-digit' })
                 const previousEvent = shownEvents[eventIndex - 1]
                 const startsSection = !previousEvent || previousEvent.status !== event.status || previousEvent.competition !== event.competition
                 const disabledMarketIds = new Set(event.disabled_market_ids ?? [])
@@ -291,25 +340,43 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
                 }, new Map<string, OddsMarket[]>()).entries())
                 const sportLabel = sports.find((sport) => sport.key === event.sport)?.label ?? 'Mchezo'
                 const isExpanded = expandedEvents.includes(event.id)
-                const featuredMarket = availableMarkets.find((market) => matchesMarketCategory('result', market))
-                const featuredOutcomes = featuredMarket ? availableMarkets.filter((market) => market.market_id === featuredMarket.market_id && market.market_name === featuredMarket.market_name).slice(0, 3) : []
+                const resultMarkets = availableMarkets.filter((market) => matchesMarketCategory('result', market))
+                const featuredMarket = resultMarkets.find((candidate) => resultMarkets
+                  .filter((market) => market.market_id === candidate.market_id && market.market_name === candidate.market_name)
+                  .every((market) => outcomeRank(outcomeShortLabel(event, market.outcome)) < 3)) ?? resultMarkets[0]
+                const featuredOutcomes = featuredMarket
+                  ? availableMarkets
+                      .filter((market) => market.market_id === featuredMarket.market_id && market.market_name === featuredMarket.market_name)
+                      .slice(0, 3)
+                      .map((market) => ({ market, label: outcomeShortLabel(event, market.outcome) }))
+                      .sort((left, right) => outcomeRank(left.label) - outcomeRank(right.label))
+                  : []
                 return (
                   <div key={event.id}>
                     {startsSection && <h3 className="mb-2 mt-5 flex items-center gap-2 text-xs font-black uppercase tracking-widest text-muted-foreground first:mt-0"><span className={`size-2 rounded-full ${event.status === 'live' ? 'bg-primary' : 'bg-muted-foreground'}`} />{event.status === 'live' ? 'Mechi za live' : event.competition}</h3>}
                     <article className="overflow-hidden rounded-xl border border-border bg-card">
-                      <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 text-xs text-muted-foreground sm:px-5">
-                        <div className="flex items-center gap-2"><Trophy size={15} className="text-primary" /> <span className="font-semibold text-foreground">{sportLabel}</span> · {event.competition} {event.status === 'live' && <span className="rounded bg-primary/15 px-2 py-1 font-bold text-primary">LIVE</span>}</div>
-                        <div className="flex items-center gap-1.5"><Clock3 size={14} /> {event.status === 'live' ? 'Inaendelea · dau limezimwa' : kickoff}</div>
-                      </div>
-                      <div className="flex flex-col gap-3 px-4 pb-4 pt-3 sm:px-5">
-                        <button type="button" aria-expanded={isExpanded} aria-controls={`markets-${event.id}`} onClick={() => setExpandedEvents((current) => current.includes(event.id) ? current.filter((id) => id !== event.id) : [...current, event.id])} className="flex min-h-12 items-center justify-between gap-3 text-left">
-                          <span className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3"><span className="truncate text-sm font-black sm:text-base">{event.home_team}</span><span className="text-xs font-semibold text-muted-foreground">dhidi ya</span><span className="truncate text-sm font-black sm:text-base">{event.away_team}</span></span>
-                          <span className="shrink-0 rounded-full border border-primary/40 px-3 py-2 text-xs font-black text-primary">{isExpanded ? 'Funga' : `Masoko ${marketCount}`} {isExpanded ? '−' : '＋'}</span>
-                        </button>
-                        {featuredOutcomes.length > 0 ? <div className="grid grid-cols-3 gap-2" aria-label="Odds za matokeo ya mechi">{featuredOutcomes.map((market) => {
-                          const selected = selections.some((item) => item.event.id === event.id && item.market_id === market.market_id && item.outcome === market.outcome)
-                          return <button key={`${market.market_id}:${market.outcome}`} type="button" disabled={event.status === 'live'} aria-pressed={selected} onClick={() => toggleSelection(event, market)} className={`flex min-h-11 min-w-0 items-center justify-between gap-1 rounded-lg border px-2.5 text-xs transition sm:px-3 ${selected ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-background text-muted-foreground hover:border-primary/60'} disabled:opacity-50`}><span className="truncate">{market.outcome}</span><span className="font-black text-foreground">{market.odds.toFixed(2)}</span></button>
-                        })}</div> : !hasBettingOdds && <p className="rounded-lg bg-background px-3 py-2 text-xs text-muted-foreground">Ratiba tu · odds bado hazijapatikana.</p>}
+                      <div className="flex flex-col gap-3 p-3 sm:p-4 md:flex-row md:items-center md:gap-4">
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <div className="flex w-14 shrink-0 flex-col items-center text-center leading-tight">
+                            {event.status === 'live' ? <span className="rounded bg-primary/15 px-2 py-1 text-xs font-black text-primary">LIVE</span> : <>
+                              <span className="text-xs text-muted-foreground">{kickoffDay}</span>
+                              <span className="text-xs text-muted-foreground">{kickoffDayMonth}</span>
+                              <span className="mt-0.5 text-base font-black text-primary">{kickoffTime}</span>
+                            </>}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-bold">{event.home_team}</p>
+                            <p className="truncate text-sm font-bold">{event.away_team}</p>
+                            <p className="mt-1 truncate text-xs text-muted-foreground">{sportLabel} · {event.competition}{event.status === 'live' && ' · dau limezimwa'}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-stretch gap-2 md:w-96 md:shrink-0">
+                          {featuredOutcomes.length > 0 ? featuredOutcomes.map(({ market, label }) => {
+                            const selected = selections.some((item) => item.event.id === event.id && item.market_id === market.market_id && item.outcome === market.outcome)
+                            return <button key={`${market.market_id}:${market.outcome}`} type="button" disabled={event.status === 'live'} aria-pressed={selected} aria-label={`${market.outcome}, ${event.home_team} dhidi ya ${event.away_team}, odds ${market.odds.toFixed(2)}`} onClick={() => toggleSelection(event, market)} className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded-lg border px-2.5 text-xs transition sm:px-3 ${selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:border-primary/60'} disabled:opacity-50`}><span className="truncate">{label}</span><span className={`text-sm font-black ${selected ? 'text-primary-foreground' : 'text-foreground'}`}>{market.odds.toFixed(2)}</span></button>
+                          }) : <p className="flex min-h-11 flex-1 items-center rounded-lg bg-background px-3 text-xs text-muted-foreground">{hasBettingOdds ? 'Fungua masoko kuona odds' : 'Ratiba tu · odds bado hazijapatikana'}</p>}
+                          {hasBettingOdds && <button type="button" aria-expanded={isExpanded} aria-controls={`markets-${event.id}`} aria-label={isExpanded ? 'Funga masoko' : `Masoko yote ${marketCount} ya ${event.home_team} dhidi ya ${event.away_team}`} onClick={() => setExpandedEvents((current) => current.includes(event.id) ? current.filter((id) => id !== event.id) : [...current, event.id])} className={`grid min-h-11 min-w-12 shrink-0 place-items-center rounded-lg border px-2 text-xs font-black transition ${isExpanded ? 'border-primary bg-primary/15 text-primary' : 'border-primary/40 text-primary hover:border-primary'}`}>{isExpanded ? '−' : `+${marketCount}`}</button>}
+                        </div>
                       </div>
                     {hasBettingOdds && isExpanded && (
                       <section id={`markets-${event.id}`} className="border-t border-border bg-background" aria-label={`Masoko ya ${event.home_team} dhidi ya ${event.away_team}`}>
@@ -343,6 +410,14 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
                       </section>
                     )}
                     </article>
+                    {eventIndex === 5 && activeTab === 'all' && (
+                      <Link href="/aviator" className="mt-3 flex min-h-40 flex-col justify-center gap-2 overflow-hidden rounded-xl border border-border bg-cover bg-center p-5 transition hover:border-primary sm:p-6" style={{ backgroundImage: "linear-gradient(90deg, rgba(10,16,32,.96), rgba(10,16,32,.6) 55%, rgba(10,16,32,.1)), url('/images/aviator-banner.png')" }}>
+                        <span className="text-xs font-black uppercase tracking-widest text-primary">Mchezo wa papo hapo · Demo</span>
+                        <span className="text-3xl font-black italic tracking-tight">AVIATOR</span>
+                        <span className="max-w-xs text-sm leading-relaxed text-foreground/80">Tazama kizidisho kikipanda. Toa kabla ndege haijaondoka.</span>
+                        <span className="mt-1 inline-flex min-h-10 w-fit items-center rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground">Cheza sasa</span>
+                      </Link>
+                    )}
                   </div>
                 )
               })}
@@ -350,13 +425,17 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
           )}
           </section>
 
-          <aside id="bet-slip" className={`scroll-mt-32 overflow-hidden rounded-xl border border-border bg-card lg:sticky lg:top-32 lg:self-start ${activeTab === 'betslip' ? 'block' : 'hidden lg:block'}`} aria-label="Bet slip">
-          <div className="flex items-center justify-between border-b border-border px-4 py-4 sm:px-5">
-            <div className="flex items-center gap-2 text-lg font-black"><Ticket size={19} className="text-primary" /> Bet slip <span className="grid size-6 place-items-center rounded-full bg-primary text-sm text-primary-foreground">{selections.length}</span></div>
-            <button onClick={() => { requestKey.current = null; setSelections([]) }} disabled={!selections.length} className="text-sm font-semibold text-muted-foreground underline underline-offset-4 disabled:opacity-50">Futa yote</button>
+          <aside id="bet-slip" className={`scroll-mt-32 overflow-hidden rounded-xl border border-border bg-card lg:sticky lg:top-20 lg:self-start ${activeTab === 'betslip' ? 'block' : 'hidden lg:block'}`} aria-label="Bet slip">
+          <div className="flex items-center justify-between bg-primary px-4 py-4 text-primary-foreground sm:px-5">
+            <div className="flex items-center gap-2 text-lg font-black uppercase tracking-wide">Bet slip <span className="grid size-6 place-items-center rounded-full bg-primary-foreground text-sm text-primary">{selections.length}</span></div>
+            <button onClick={() => { requestKey.current = null; setSelections([]) }} disabled={!selections.length} className="text-sm font-semibold text-primary-foreground/80 underline underline-offset-4 disabled:opacity-50">Futa yote</button>
           </div>
           <div className="p-4 sm:p-5">
-            {selections.length === 0 ? <p className="py-3 text-sm leading-relaxed text-muted-foreground">Chagua odds kwenye mechi ili kuanza.</p> : <div className="space-y-3">
+            {selections.length === 0 ? <div className="flex flex-col items-center gap-2 py-6 text-center">
+              <span className="grid size-12 place-items-center rounded-full bg-primary/15 text-primary"><Ticket size={22} /></span>
+              <p className="text-base font-bold">Bet slip yako iko tupu</p>
+              <p className="max-w-56 text-sm leading-relaxed text-muted-foreground">Gusa odds yoyote kuongeza chaguo. Unganisha kadhaa kwa multibet.</p>
+            </div> : <div className="space-y-3">
               {selections.map(({ event, market_name, outcome, odds }) => <div key={event.id} className="flex items-center justify-between gap-4 rounded-lg bg-background p-3">
                 <div><p className="text-sm font-bold">{event.home_team} dhidi ya {event.away_team}</p><p className="mt-1 text-sm text-muted-foreground">{market_name}: {outcome} · <span className="font-bold text-primary">@ {odds.toFixed(2)}</span></p></div>
                 <button aria-label={`Ondoa dau la ${event.home_team} dhidi ya ${event.away_team}`} onClick={() => { requestKey.current = null; setSelections((items) => items.filter((item) => item.event.id !== event.id)) }} className="grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-card hover:text-foreground"><X size={18} /></button>
@@ -421,7 +500,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-background/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden" aria-label="Urambazaji wa chini">
         <a href="#top" className="flex flex-col items-center gap-1 py-1 text-xs font-bold text-muted-foreground"><House size={19} /><span>Home</span></a>
         <button type="button" onClick={() => navigateToTab('all')} aria-pressed={activeTab === 'all'} className={`flex flex-col items-center gap-1 py-1 text-xs font-bold ${activeTab === 'all' ? 'text-primary' : 'text-muted-foreground'}`}><CalendarDays size={19} /><span>Upcoming</span></button>
-        <button type="button" onClick={() => navigateToTab('betslip')} aria-pressed={activeTab === 'betslip'} className={`relative flex flex-col items-center gap-1 py-1 text-xs font-bold ${activeTab === 'betslip' ? 'text-primary' : 'text-muted-foreground'}`}><Ticket size={19} /><span>Betslip{selections.length > 0 ? ` (${selections.length})` : ''}</span></button>
+        <button type="button" onClick={() => navigateToTab('betslip')} aria-pressed={activeTab === 'betslip'} aria-label={`Betslip, machaguo ${selections.length}`} className="relative -mt-7 flex flex-col items-center gap-1 text-xs font-black text-primary"><span className="relative grid size-14 place-items-center rounded-full bg-primary text-primary-foreground ring-4 ring-background"><Ticket size={22} />{selections.length > 0 && <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-foreground text-xs text-background">{selections.length}</span>}</span><span>BETSLIP</span></button>
         <Link href={user ? '/account' : '/auth?mode=login'} className="flex flex-col items-center gap-1 py-1 text-xs font-bold text-muted-foreground"><ClipboardList size={19} /><span>My Bets</span></Link>
         <Link href={user ? '/account' : '/auth?mode=login'} className="flex flex-col items-center gap-1 py-1 text-xs font-bold text-muted-foreground"><UserRound size={19} /><span>Me</span></Link>
       </nav>
