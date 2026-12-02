@@ -22,6 +22,7 @@
   --color-input: var(--border);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-crash: var(--crash);
   --color-accent-foreground: var(--foreground);
   --color-accent: var(--card);
   --color-muted-foreground: var(--muted-foreground);
@@ -54,6 +55,7 @@
   --border: #253452;
   --ring: #c8fa00;
   --destructive: #d7a352;
+  --crash: #f0425a;
   --radius: 0.75rem;
 }
 

@@ -8,12 +8,15 @@ const kindLabels: Record<string, string> = {
   refund_credit: 'Dau limerejeshwa',
   withdrawal_debit: 'Utoaji wa fedha',
   admin_credit: 'Bonasi au marekebisho',
+  aviator_bet_debit: 'Dau la Aviator',
+  aviator_win_credit: 'Ushindi wa Aviator',
+  aviator_refund_credit: 'Dau la Aviator limerejeshwa',
 }
 
 const filterKinds: Record<Exclude<WalletFilter, 'all'>, string[]> = {
   money: ['deposit_credit', 'withdrawal_debit', 'admin_credit'],
-  bets: ['bet_debit', 'refund_credit'],
-  wins: ['win_credit'],
+  bets: ['bet_debit', 'refund_credit', 'aviator_bet_debit', 'aviator_refund_credit'],
+  wins: ['win_credit', 'aviator_win_credit'],
 }
 
 export function walletKindLabel(kind: string) {

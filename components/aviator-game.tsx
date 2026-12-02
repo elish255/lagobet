@@ -1,245 +1,141 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { drawCrashPoint, multiplierAt } from '@/lib/aviator'
+import Link from 'next/link'
+import { useEffect, useRef, useState } from 'react'
+import useSWR from 'swr'
+import { ArrowLeft, ShieldCheck, Wallet } from 'lucide-react'
+import { formatTzs, multiplierAt, multiplierTone, type AviatorPhase, type AviatorState } from '@/lib/aviator'
+import { AviatorStage } from '@/components/aviator/aviator-stage'
+import { AviatorBetPanel } from '@/components/aviator/aviator-bet-panel'
+import { AviatorBetsList } from '@/components/aviator/aviator-bets-list'
 
-const WAIT_MS = 4000
-const CRASH_PAUSE_MS = 2500
-const STARTING_BALANCE = 10000
-const MIN_STAKE = 100
-const MAX_STAKE = 50000
-const CHART_POINTS = 60
-const QUICK_STAKES = [500, 1000, 5000]
+async function fetchState(url: string): Promise<AviatorState> {
+  const response = await fetch(url, { cache: 'no-store' })
+  if (!response.ok) throw new Error('state unavailable')
+  return response.json()
+}
 
-type Phase = 'waiting' | 'flying' | 'crashed'
-type Bet = { amount: number }
-
-const formatTzs = (value: number) => Math.round(value).toLocaleString('en-US')
-
-export default function AviatorGame() {
-  const [phase, setPhase] = useState<Phase>('waiting')
-  const [multiplier, setMultiplier] = useState(1)
-  const [elapsedMs, setElapsedMs] = useState(0)
-  const [countdown, setCountdown] = useState(WAIT_MS / 1000)
-  const [balance, setBalance] = useState(STARTING_BALANCE)
-  const [stakeInput, setStakeInput] = useState(String(QUICK_STAKES[1]))
-  const [bet, setBet] = useState<Bet | null>(null)
-  const [message, setMessage] = useState('Weka dau lako kabla ndege haijaanza.')
-  const [history, setHistory] = useState<number[]>([])
-  const crashPointRef = useRef(1)
-  const startedAtRef = useRef(0)
-  const betRef = useRef<Bet | null>(null)
-
-  const stake = Math.floor(Number(stakeInput))
-  const stakeError = !Number.isFinite(stake) || stake < MIN_STAKE
-    ? `Dau ya chini ni TZS ${formatTzs(MIN_STAKE)}.`
-    : stake > MAX_STAKE
-      ? `Dau ya juu ni TZS ${formatTzs(MAX_STAKE)}.`
-      : stake > balance
-        ? 'Salio la demo halitoshi.'
-        : ''
-
+function useFrameClock(active: boolean) {
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    if (phase !== 'waiting') return
-    crashPointRef.current = drawCrashPoint()
-    const started = Date.now()
-    const interval = window.setInterval(() => {
-      setCountdown(Math.max(0, Math.ceil((WAIT_MS - (Date.now() - started)) / 1000)))
-    }, 200)
-    const timeout = window.setTimeout(() => {
-      startedAtRef.current = performance.now()
-      setPhase('flying')
-    }, WAIT_MS)
-    return () => {
-      window.clearInterval(interval)
-      window.clearTimeout(timeout)
-    }
-  }, [phase])
-
-  useEffect(() => {
-    if (phase !== 'flying') return
+    if (!active) return
     let frame = 0
-    const tick = (now: number) => {
-      const elapsed = now - startedAtRef.current
-      const current = multiplierAt(elapsed)
-      if (current >= crashPointRef.current) {
-        const crashed = crashPointRef.current
-        setMultiplier(crashed)
-        setElapsedMs(elapsed)
-        setHistory((items) => [crashed, ...items].slice(0, 12))
-        if (betRef.current) {
-          setMessage(`Ndege ilianguka kabla ya kutoa. Umepoteza TZS ${formatTzs(betRef.current.amount)}.`)
-          betRef.current = null
-          setBet(null)
-        }
-        setPhase('crashed')
-        return
-      }
-      setMultiplier(current)
-      setElapsedMs(elapsed)
+    const tick = () => {
+      setNow(Date.now())
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [phase])
+  }, [active])
+  return now
+}
 
-  useEffect(() => {
-    if (phase !== 'crashed') return
-    const timeout = window.setTimeout(() => {
-      setMultiplier(1)
-      setElapsedMs(0)
-      setPhase('waiting')
-      setMessage('Weka dau lako kabla ndege haijaanza.')
-    }, CRASH_PAUSE_MS)
-    return () => window.clearTimeout(timeout)
-  }, [phase])
+export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
+  const offsetRef = useRef(0)
+  const { data, error, mutate } = useSWR<AviatorState>('/api/aviator/state', fetchState, {
+    refreshInterval: (latest) => (latest?.round.phase === 'flying' ? 400 : 900),
+    dedupingInterval: 0,
+    revalidateOnFocus: true,
+    onSuccess: (state) => {
+      offsetRef.current = state.server_time - Date.now()
+    },
+  })
 
-  function placeBet() {
-    if (phase !== 'waiting' || bet || stakeError) return
-    const placed = { amount: stake }
-    betRef.current = placed
-    setBet(placed)
-    setBalance((current) => current - stake)
-    setMessage('Dau yako imewekwa. Toa kabla ndege haijaanguka.')
+  const round = data?.round ?? null
+  const now = useFrameClock(Boolean(round && round.phase !== 'crashed'))
+  const serverNow = now + offsetRef.current
+
+  let phase: AviatorPhase = round?.phase ?? 'betting'
+  if (round && phase !== 'crashed') phase = serverNow < round.starts_at ? 'betting' : 'flying'
+  const elapsedMs = round && phase === 'flying' ? serverNow - round.starts_at : 0
+  const multiplier = phase === 'flying' ? multiplierAt(elapsedMs) : phase === 'crashed' ? round?.crash_point ?? 1 : 1
+  const countdownMs = round ? Math.max(0, round.starts_at - serverNow) : 0
+
+  const balance = Number(data?.balance ?? 0)
+  const myBets = data?.my_bets ?? []
+  const lastCrashed = data?.history[0]
+
+  const refresh = () => {
+    void mutate()
   }
-
-  function cashOut() {
-    const active = betRef.current
-    if (phase !== 'flying' || !active) return
-    const cashoutMultiplier = Math.min(multiplierAt(performance.now() - startedAtRef.current), crashPointRef.current)
-    const payout = Math.floor(active.amount * cashoutMultiplier)
-    betRef.current = null
-    setBet(null)
-    setBalance((current) => current + payout)
-    setMessage(`Umetoa kwa ${cashoutMultiplier.toFixed(2)}x na umepata TZS ${formatTzs(payout)}.`)
-  }
-
-  function resetDemoBalance() {
-    if (bet) return
-    setBalance(STARTING_BALANCE)
-    setMessage(`Salio la demo limewekwa upya kuwa TZS ${formatTzs(STARTING_BALANCE)}.`)
-  }
-
-  const curve = useMemo(() => {
-    const peak = Math.max(multiplier, 2)
-    return Array.from({ length: CHART_POINTS }, (_, index) => {
-      const time = (elapsedMs * index) / (CHART_POINTS - 1)
-      const value = multiplierAt(time)
-      const x = (index / (CHART_POINTS - 1)) * 100
-      const y = Math.min(100, Math.max(0, 100 - ((value - 1) / (peak - 1)) * 100))
-      return `${x.toFixed(2)},${y.toFixed(2)}`
-    }).join(' ')
-  }, [elapsedMs, multiplier])
-
-  const multiplierTone = phase === 'crashed' ? 'text-destructive' : 'text-primary'
-  const canBet = phase === 'waiting' && !bet && !stakeError
-  const canCashOut = phase === 'flying' && Boolean(bet)
 
   return (
-    <section aria-labelledby="aviator-title" className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <h1 id="aviator-title" className="text-balance text-3xl font-semibold text-foreground">Aviator demo</h1>
-        <p className="text-pretty text-muted-foreground">
-          Mchezo huu unatumia salio la kubuni. Hakuna pesa halisi inayotumika.
-        </p>
-      </div>
-
-      <div className="relative flex h-72 flex-col justify-between overflow-hidden rounded-xl border border-border bg-card p-5">
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full text-primary" aria-hidden="true">
-          <polyline points={curve} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-        </svg>
-        <div className="relative flex items-center justify-between gap-4">
-          <span className="text-sm text-muted-foreground">
-            {phase === 'waiting' ? `Raundi inaanza baada ya ${countdown}s` : phase === 'flying' ? 'Ndege inaruka' : 'Raundi imeisha'}
-          </span>
+    <div className="flex flex-col gap-4">
+      <header className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+        <div className="flex items-center gap-3">
+          <Link href="/" aria-label="Rudi Lagobet" className="flex size-9 items-center justify-center rounded-lg border border-border text-foreground">
+            <ArrowLeft className="size-4" aria-hidden="true" />
+          </Link>
+          <h1 className="text-2xl font-black italic tracking-tight text-crash">Aviator</h1>
         </div>
-        <p className={`relative text-6xl font-semibold tabular-nums ${multiplierTone}`}>
-          {multiplier.toFixed(2)}x
-        </p>
-      </div>
+        {signedIn ? (
+          <div className="flex items-center gap-2 text-sm">
+            <Wallet className="size-4 text-muted-foreground" aria-hidden="true" />
+            <span className="sr-only">Salio</span>
+            <span className="font-bold tabular-nums text-primary">TZS {formatTzs(balance)}</span>
+          </div>
+        ) : (
+          <Link href="/auth?next=/aviator" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Ingia</Link>
+        )}
+      </header>
 
-      <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5">
-        <div className="flex flex-col gap-2">
-          <label htmlFor="aviator-stake" className="text-sm font-medium text-foreground">Kiasi cha dau (TZS)</label>
-          <input
-            id="aviator-stake"
-            type="number"
-            inputMode="numeric"
-            min={MIN_STAKE}
-            max={MAX_STAKE}
-            value={stakeInput}
-            onChange={(event) => setStakeInput(event.target.value)}
-            disabled={phase !== 'waiting' || Boolean(bet)}
-            className="h-11 rounded-lg border border-border bg-background px-3 text-foreground disabled:opacity-60"
-          />
-          <div className="flex flex-wrap gap-2">
-            {QUICK_STAKES.map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setStakeInput(String(value))}
-                disabled={phase !== 'waiting' || Boolean(bet)}
-                className="rounded-full border border-border px-3 py-1 text-sm text-foreground hover:border-primary disabled:opacity-50"
-              >
-                {formatTzs(value)}
-              </button>
+      <div className="flex flex-col gap-4 lg:flex-row-reverse">
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <ol aria-label="Raundi zilizopita" className="flex gap-2 overflow-x-auto pb-1">
+            {(data?.history ?? []).map((item) => (
+              <li key={item.id} className={`shrink-0 rounded-full bg-card px-3 py-1 text-xs font-bold tabular-nums ${multiplierTone(item.crash_point)}`}>
+                {Number(item.crash_point).toFixed(2)}x
+              </li>
+            ))}
+          </ol>
+
+          {error && !data ? (
+            <div className="flex h-64 items-center justify-center rounded-xl border border-border bg-card p-6 text-center text-muted-foreground sm:h-80">
+              Imeshindikana kuunganisha na mchezo. Inajaribu tena...
+            </div>
+          ) : (
+            <AviatorStage phase={phase} multiplier={multiplier} elapsedMs={elapsedMs} countdownMs={countdownMs} />
+          )}
+
+          <div className="grid gap-4 md:grid-cols-2">
+            {([1, 2] as const).map((slot) => (
+              <AviatorBetPanel
+                key={slot}
+                slot={slot}
+                roundId={round?.id ?? null}
+                phase={phase}
+                multiplier={multiplier}
+                bet={myBets.find((bet) => bet.slot === slot)}
+                signedIn={signedIn}
+                balance={balance}
+                onChanged={refresh}
+              />
             ))}
           </div>
-          {stakeError ? <p className="text-sm text-destructive">{stakeError}</p> : null}
+
+          <details className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
+            <summary className="flex cursor-pointer items-center gap-2 font-semibold text-foreground">
+              <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
+              Haki ya mchezo (provably fair)
+            </summary>
+            <div className="mt-3 flex flex-col gap-2 leading-relaxed">
+              <p>Kila raundi ina seed ya siri. Hash yake (SHA-256) inaonyeshwa kabla ndege haijaruka, na seed yenyewe hufunuliwa baada ya ndege kuondoka. Hivyo matokeo hayawezi kubadilishwa katikati ya raundi.</p>
+              <p className="break-all"><span className="text-foreground">Hash ya raundi #{round?.id ?? '-'}:</span> <span className="font-mono text-xs">{round?.seed_hash ?? '-'}</span></p>
+              {round?.server_seed ? (
+                <p className="break-all"><span className="text-foreground">Seed iliyofunuliwa:</span> <span className="font-mono text-xs">{round.server_seed}</span></p>
+              ) : null}
+              <p>Kizidisho = floor(97 / (1 − r)) / 100, ambapo r ni biti 52 za kwanza za SHA-256(&quot;crash:&quot; + seed) zikigawanywa kwa 2^52. RTP ni 97%.</p>
+              {lastCrashed ? <p>Raundi iliyopita: <span className={multiplierTone(lastCrashed.crash_point)}>{Number(lastCrashed.crash_point).toFixed(2)}x</span></p> : null}
+            </div>
+          </details>
         </div>
 
-        {canCashOut ? (
-          <button
-            type="button"
-            onClick={cashOut}
-            className="h-12 rounded-lg bg-primary font-semibold text-primary-foreground"
-          >
-            Toa sasa TZS {formatTzs(Math.floor((bet?.amount ?? 0) * multiplier))}
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={placeBet}
-            disabled={!canBet}
-            className="h-12 rounded-lg bg-primary font-semibold text-primary-foreground disabled:opacity-50"
-          >
-            {bet ? 'Dau imewekwa' : phase === 'flying' ? 'Subiri raundi inayofuata' : 'Weka dau'}
-          </button>
-        )}
-
-        <p role="status" aria-live="polite" className="text-sm text-muted-foreground">{message}</p>
-
-        <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
-          <div>
-            <p className="text-sm text-muted-foreground">Salio la demo</p>
-            <p className="text-lg font-semibold tabular-nums text-foreground">TZS {formatTzs(balance)}</p>
-          </div>
-          <button
-            type="button"
-            onClick={resetDemoBalance}
-            disabled={Boolean(bet)}
-            className="rounded-lg border border-border px-3 py-2 text-sm text-foreground disabled:opacity-50"
-          >
-            Weka upya salio
-          </button>
-        </div>
+        <aside className="lg:w-80 lg:shrink-0">
+          <AviatorBetsList bets={data?.bets ?? []} betsCount={data?.bets_count ?? 0} myHistory={data?.my_history ?? []} signedIn={signedIn} />
+        </aside>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium text-muted-foreground">Raundi za hivi karibuni</h2>
-        <ul className="flex flex-wrap gap-2">
-          {history.length === 0 ? (
-            <li className="text-sm text-muted-foreground">Bado hakuna raundi.</li>
-          ) : history.map((value, index) => (
-            <li
-              key={`${value}-${index}`}
-              className={`rounded-full border border-border px-3 py-1 text-sm tabular-nums ${value >= 2 ? 'text-primary' : 'text-muted-foreground'}`}
-            >
-              {value.toFixed(2)}x
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
+      <p className="text-center text-xs text-muted-foreground">Huduma hii ni ya watu wenye miaka 18 na zaidi. Cheza kwa uwajibikaji.</p>
+    </div>
   )
 }

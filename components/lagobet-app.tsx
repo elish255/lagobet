@@ -412,7 +412,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
                     </article>
                     {eventIndex === 5 && activeTab === 'all' && (
                       <Link href="/aviator" className="mt-3 flex min-h-40 flex-col justify-center gap-2 overflow-hidden rounded-xl border border-border bg-cover bg-center p-5 transition hover:border-primary sm:p-6" style={{ backgroundImage: "linear-gradient(90deg, rgba(10,16,32,.96), rgba(10,16,32,.6) 55%, rgba(10,16,32,.1)), url('/images/aviator-banner.png')" }}>
-                        <span className="text-xs font-black uppercase tracking-widest text-primary">Mchezo wa papo hapo · Demo</span>
+                        <span className="text-xs font-black uppercase tracking-widest text-primary">Mchezo wa papo hapo · Pesa halisi</span>
                         <span className="text-3xl font-black italic tracking-tight">AVIATOR</span>
                         <span className="max-w-xs text-sm leading-relaxed text-foreground/80">Tazama kizidisho kikipanda. Toa kabla ndege haijaondoka.</span>
                         <span className="mt-1 inline-flex min-h-10 w-fit items-center rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground">Cheza sasa</span>
