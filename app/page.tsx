@@ -14,8 +14,16 @@ export default async function Home() {
   const hasApiFootballOdds = apiFootballFeed.events.some((event) => event.odds_markets.length > 0)
   const primaryFootballFeed = hasApiFootballOdds ? apiFootballFeed : await getSportmonksEvents()
   const hasPrimaryFootballEvents = primaryFootballFeed.events.length > 0
-  const oddsFeed = await getOddsApiEvents({ excludeSports: hasPrimaryFootballEvents ? ['football'] : [] })
-  const footballFeed = hasPrimaryFootballEvents ? primaryFootballFeed : { events: oddsFeed.events.filter((event) => event.sport === 'football'), status: oddsFeed.statuses.football }
+  const oddsFeed = await getOddsApiEvents()
+  const oddsFootballEvents = oddsFeed.events.filter((event) => event.sport === 'football')
+  const isSameFootballMatch = (left: { home_team: string; away_team: string }, right: { home_team: string; away_team: string }) =>
+    left.home_team.toLowerCase() === right.home_team.toLowerCase() && left.away_team.toLowerCase() === right.away_team.toLowerCase()
+  const liveOddsFootballEvents = oddsFootballEvents.filter((event) =>
+    event.status === 'live' && !primaryFootballFeed.events.some((primary) => isSameFootballMatch(primary, event)),
+  )
+  const footballFeed = hasPrimaryFootballEvents
+    ? { events: [...primaryFootballFeed.events, ...liveOddsFootballEvents], status: primaryFootballFeed.status }
+    : { events: oddsFootballEvents, status: oddsFeed.statuses.football }
 
   const feedEvents = [...oddsFeed.events.filter((event) => event.sport !== 'football'), ...footballFeed.events]
   const { data: marketSettings, error: marketSettingsError } = feedEvents.length
