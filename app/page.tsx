@@ -6,6 +6,8 @@ import { getOddsRelaySoccerEvents } from '@/lib/server/oddsrelay'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export default async function Home() {
   const supabase = await createClient()
   const [{ data: authData }, apiFootballFeed, oddsRelayEvents] = await Promise.all([
@@ -36,17 +38,18 @@ export default async function Home() {
       }
 
   const feedEvents = [...oddsFeed.events.filter((event) => event.sport !== 'football'), ...footballFeed.events]
-  const { data: marketSettings, error: marketSettingsError } = feedEvents.length
-    ? await createAdminClient().from('lagobet_events').select('id, disabled_market_ids').in('id', feedEvents.map((event) => event.id))
+  const storedEventIds = feedEvents.map((event) => event.id).filter((id) => UUID_PATTERN.test(id))
+  const { data: marketSettings, error: marketSettingsError } = storedEventIds.length
+    ? await createAdminClient().from('lagobet_events').select('id, disabled_market_ids').in('id', storedEventIds)
     : { data: [], error: null }
   const disabledMarketsByEvent = new Map((marketSettings ?? []).map((row) => [row.id, row.disabled_market_ids]))
   const events = feedEvents.map((event) => {
     const disabledMarketIds = disabledMarketsByEvent.get(event.id)
     return {
       ...event,
-      disabled_market_ids: marketSettingsError || !disabledMarketIds
+      disabled_market_ids: marketSettingsError
         ? (event.odds_markets ?? []).map((market) => market.market_id)
-        : disabledMarketIds,
+        : disabledMarketIds ?? [],
     }
   })
   const feedStatuses = {

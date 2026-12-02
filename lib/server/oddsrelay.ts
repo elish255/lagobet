@@ -1,7 +1,7 @@
 import type { SportsEvent, OddsMarket } from '@/lib/server/the-odds-api'
 
 type OddsRelayBack = { bookmaker: string; price: number }
-type OddsRelayOutcome = { name: string; back?: OddsRelayBack[] }
+type OddsRelayOutcome = { name: string; point?: number; back?: OddsRelayBack[] }
 type OddsRelayMarket = { key: string; outcomes?: OddsRelayOutcome[] }
 type OddsRelayEvent = {
   event_id: string
@@ -19,8 +19,19 @@ const API_ROOT = 'https://api.oddsrelay.io'
 const CACHE_SECONDS = 60
 const MAX_EVENTS = 60
 
+const MATCH_RESULT_MARKET_ID = 1
 const marketNames: Record<string, { id: number; name: string }> = {
-  h2h: { id: 1, name: 'Mshindi wa mechi' },
+  h2h: { id: MATCH_RESULT_MARKET_ID, name: 'Mshindi wa mechi' },
+  totals: { id: 2, name: 'Jumla ya magoli' },
+  btts: { id: 3, name: 'Timu zote kufunga' },
+}
+
+const bttsLabels: Record<string, string> = { Yes: 'Ndiyo', No: 'Hapana' }
+
+function outcomeLabel(marketKey: string, outcome: OddsRelayOutcome) {
+  if (marketKey === 'totals' && outcome.point !== undefined) return `${outcome.name} ${outcome.point}`
+  if (marketKey === 'btts') return bttsLabels[outcome.name] ?? outcome.name
+  return outcome.name
 }
 
 function bestBackPrice(outcome: OddsRelayOutcome) {
@@ -38,7 +49,7 @@ function mapMarkets(event: OddsRelayEvent) {
     for (const outcome of market.outcomes ?? []) {
       const odds = bestBackPrice(outcome)
       if (!outcome.name || odds === null) continue
-      markets.push({ market_id: known.id, market_name: known.name, outcome: outcome.name, odds })
+      markets.push({ market_id: known.id, market_name: known.name, outcome: outcomeLabel(market.key, outcome), odds })
     }
   }
   return markets
@@ -50,8 +61,9 @@ function mapEvent(event: OddsRelayEvent): SportsEvent | null {
   if (!Number.isFinite(kickoff.getTime())) return null
 
   const odds_markets = mapMarkets(event)
-  const findOdds = (team: string) => odds_markets.find((item) => item.outcome.toLowerCase() === team.toLowerCase())?.odds ?? null
-  const odds_draw = odds_markets.find((item) => /^(draw|tie|x)$/i.test(item.outcome))?.odds ?? null
+  const matchResult = odds_markets.filter((item) => item.market_id === MATCH_RESULT_MARKET_ID)
+  const findOdds = (team: string) => matchResult.find((item) => item.outcome.toLowerCase() === team.toLowerCase())?.odds ?? null
+  const odds_draw = matchResult.find((item) => /^(draw|tie|x)$/i.test(item.outcome))?.odds ?? null
 
   return {
     id: `oddsrelay:${event.event_id}`,
@@ -75,7 +87,7 @@ export async function getOddsRelaySoccerEvents(): Promise<SportsEvent[]> {
   const url = new URL(`${API_ROOT}/v2/odds/standard`)
   url.searchParams.set('region', 'uk')
   url.searchParams.set('sports', 'soccer')
-  url.searchParams.set('markets', 'h2h')
+  url.searchParams.set('markets', 'h2h,totals,btts')
 
   try {
     const response = await fetch(url, {
