@@ -9,7 +9,8 @@ import AdminWalletPanel from '@/components/admin-wallet-panel'
 import AdminPromoPanel from '@/components/admin-promo-panel'
 import AdminOverviewPanel from '@/components/admin-overview-panel'
 import AdminMarketsPanel from '@/components/admin-markets-panel'
-import { BadgePercent, LayoutDashboard, LogOut, ReceiptText, Search, TicketCheck, UsersRound, Wallet } from 'lucide-react'
+import AdminSettingsPanel from '@/components/admin-settings-panel'
+import { BadgePercent, LayoutDashboard, LogOut, ReceiptText, Search, SlidersHorizontal, TicketCheck, UsersRound, Wallet } from 'lucide-react'
 
 export type AdminUser = {
   id: string
@@ -36,7 +37,7 @@ export type AdminMarketEvent = {
   disabled_market_ids: number[]
 }
 
-type Tab = 'overview' | 'markets' | 'users' | 'payments' | 'wallet' | 'promos'
+type Tab = 'overview' | 'markets' | 'users' | 'payments' | 'wallet' | 'promos' | 'settings'
 
 export default function AdminDashboard({ adminPhone, users, deposits, withdrawals, promos, audit, marketEvents }: {
   adminPhone: string
@@ -65,12 +66,14 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
     { id: 'payments', label: `Malipo${pendingWithdrawals ? ` (${pendingWithdrawals})` : ''}`, icon: ReceiptText },
     { id: 'wallet', label: 'Pochi', icon: Wallet },
     { id: 'promos', label: 'Promo codes', icon: BadgePercent },
+    { id: 'settings', label: 'Deposit & milio', icon: SlidersHorizontal },
   ]
   const tabGroups: { label: string; ids: Tab[] }[] = [
     { label: 'Dashibodi', ids: ['overview'] },
     { label: 'Uchezaji', ids: ['markets', 'users'] },
     { label: 'Fedha', ids: ['payments', 'wallet'] },
     { label: 'Ukuaji', ids: ['promos'] },
+    { label: 'Mipangilio', ids: ['settings'] },
   ]
   const query = adminSearch.trim().toLocaleLowerCase()
   const activeLabel = tabs.find((item) => item.id === tab)?.label ?? 'Dashboard'
@@ -133,6 +136,7 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
             {tab === 'payments' && <AdminPaymentsPanel deposits={deposits} withdrawals={withdrawals} users={users} />}
             {tab === 'wallet' && <AdminWalletPanel users={users} />}
             {tab === 'promos' && <AdminPromoPanel promos={promos} />}
+            {tab === 'settings' && <AdminSettingsPanel />}
           </section>
         </div>
       </div>

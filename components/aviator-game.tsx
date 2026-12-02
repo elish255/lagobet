@@ -3,7 +3,9 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
-import { ArrowLeft, ShieldCheck, Wallet } from 'lucide-react'
+import { ArrowLeft, ShieldCheck, Volume2, VolumeX, Wallet } from 'lucide-react'
+import { fetchPublicSettings, type PublicSettings } from '@/lib/settings'
+import { useAviatorSound } from '@/components/aviator/use-aviator-sound'
 import { formatTzs, multiplierAt, multiplierTone, type AviatorPhase, type AviatorState } from '@/lib/aviator'
 import { AviatorStage } from '@/components/aviator/aviator-stage'
 import { AviatorBetPanel } from '@/components/aviator/aviator-bet-panel'
@@ -51,6 +53,14 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
   const multiplier = phase === 'flying' ? multiplierAt(elapsedMs) : phase === 'crashed' ? round?.crash_point ?? 1 : 1
   const countdownMs = round ? Math.max(0, round.starts_at - serverNow) : 0
 
+  const { data: settings } = useSWR<PublicSettings>('/api/settings', fetchPublicSettings, { refreshInterval: 30_000 })
+  const sound = useAviatorSound({
+    phase,
+    multiplier,
+    flyUrl: settings?.aviator_sounds.fly_url ?? null,
+    crashUrl: settings?.aviator_sounds.crash_url ?? null,
+  })
+
   const balance = Number(data?.balance ?? 0)
   const myBets = data?.my_bets ?? []
   const lastCrashed = data?.history[0]
@@ -68,6 +78,17 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
           </Link>
           <h1 className="text-2xl font-black italic tracking-tight text-crash">Aviator</h1>
         </div>
+        <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={sound.toggle}
+          aria-pressed={sound.enabled}
+          aria-label={sound.enabled ? 'Zima sauti' : 'Washa sauti'}
+          title={sound.enabled ? 'Zima sauti' : 'Washa sauti'}
+          className={`flex size-9 items-center justify-center rounded-lg border border-border transition ${sound.enabled ? 'text-primary' : 'text-muted-foreground'}`}
+        >
+          {sound.enabled ? <Volume2 className="size-4" aria-hidden="true" /> : <VolumeX className="size-4" aria-hidden="true" />}
+        </button>
         {signedIn ? (
           <div className="flex items-center gap-2 text-sm">
             <Wallet className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -77,6 +98,7 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
         ) : (
           <Link href="/auth?next=/aviator" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Ingia</Link>
         )}
+        </div>
       </header>
 
       <div className="flex flex-col gap-4 lg:flex-row-reverse">

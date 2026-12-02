@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { DALI_PAY_COLLECTIONS_URL, DALI_PAY_PROVIDERS, getDaliPayHeaders } from '@/lib/server/dalipay'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
+import { getDepositLimits } from '@/lib/server/settings'
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -24,8 +25,11 @@ export async function POST(request: NextRequest) {
   const phone = String(body.phone ?? '').replace(/\s/g, '')
   const provider = String(body.provider ?? '')
   const idempotencyKey = String(body.idempotencyKey ?? '')
-  if (!Number.isSafeInteger(amount) || amount < 25_000 || amount > 5_000_000) {
-    return NextResponse.json({ error: 'Kiasi cha chini cha deposit ni TZS 25,000 na kiwango cha juu ni TZS 5,000,000.' }, { status: 400 })
+  const admin = createAdminClient()
+  const limits = await getDepositLimits(admin)
+  if (!Number.isSafeInteger(amount) || amount < limits.min_tzs || amount > limits.max_tzs) {
+    const fmt = (value: number) => value.toLocaleString('en-US')
+    return NextResponse.json({ error: `Kiasi cha chini cha deposit ni TZS ${fmt(limits.min_tzs)} na kiwango cha juu ni TZS ${fmt(limits.max_tzs)}.` }, { status: 400 })
   }
   if (!/^0[67]\d{8}$/.test(phone) || !DALI_PAY_PROVIDERS.includes(provider as (typeof DALI_PAY_PROVIDERS)[number]) || !uuidPattern.test(idempotencyKey)) {
     return NextResponse.json({ error: 'Namba, mtandao, au kitambulisho cha ombi si sahihi.' }, { status: 400 })
@@ -34,7 +38,6 @@ export async function POST(request: NextRequest) {
   const headers = getDaliPayHeaders()
   if (!headers) return NextResponse.json({ error: 'Huduma ya malipo haipatikani kwa sasa.' }, { status: 503 })
 
-  const admin = createAdminClient()
   const { data: existing, error: lookupError } = await admin
     .from('lagobet_deposits')
     .select('id, provider_uuid, status, provider_reference')

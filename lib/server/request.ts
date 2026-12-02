@@ -1,8 +1,12 @@
 export function isSameOriginJsonRequest(request: Request) {
-  const origin = request.headers.get('origin')
   const contentType = request.headers.get('content-type')
+  if (!contentType?.toLowerCase().startsWith('application/json')) return false
+  return isSameOriginRequest(request)
+}
 
-  if (!origin || !contentType?.toLowerCase().startsWith('application/json')) return false
+export function isSameOriginRequest(request: Request) {
+  const origin = request.headers.get('origin')
+  if (!origin) return false
 
   try {
     const requestUrl = new URL(request.url)
