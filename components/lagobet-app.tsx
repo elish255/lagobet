@@ -227,6 +227,24 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
               return <button key={sport.key} onClick={() => setSportFilter(sport.key)} aria-pressed={sportFilter === sport.key} className={`shrink-0 rounded-lg px-4 py-2.5 text-sm font-bold ${sportFilter === sport.key ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>{sport.label} <span className="ml-1 opacity-75">{count}</span></button>
             })}
           </div>
+          <div className="mb-5 grid gap-3 sm:grid-cols-2">
+            <Link href="/aviator" className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 transition hover:border-primary">
+              <span className="flex min-w-0 flex-col gap-1">
+                <span className="text-xs font-black uppercase tracking-widest text-primary">Mchezo wa demo</span>
+                <span className="text-base font-black">Aviator</span>
+                <span className="text-sm leading-relaxed text-muted-foreground">Weka dau ya demo na utoe kabla ndege haijaanguka.</span>
+              </span>
+              <Plane size={28} className="shrink-0 text-primary" aria-hidden="true" />
+            </Link>
+            <Link href="/promosheni" className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 transition hover:border-primary">
+              <span className="flex min-w-0 flex-col gap-1">
+                <span className="text-xs font-black uppercase tracking-widest text-primary">Ofa za sasa</span>
+                <span className="text-base font-black">Promosheni</span>
+                <span className="text-sm leading-relaxed text-muted-foreground">Angalia ofa na bonasi zinazopatikana kwa akaunti yako.</span>
+              </span>
+              <Gift size={28} className="shrink-0 text-primary" aria-hidden="true" />
+            </Link>
+          </div>
           <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
             <div>
               <div className="flex flex-wrap items-center gap-3">
