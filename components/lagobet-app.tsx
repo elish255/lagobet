@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import SportsCarousel from '@/components/sports-carousel'
 import { useRouter } from 'next/navigation'
-import { Activity, CalendarDays, CircleHelp, Clock3, ClipboardList, House, Languages, ShieldCheck, Ticket, Trophy, UserRound, X } from 'lucide-react'
+import { Activity, CalendarDays, CircleHelp, Clock3, ClipboardList, Gift, House, Languages, ShieldCheck, Ticket, Trophy, UserRound, X } from 'lucide-react'
 import { useLanguage } from '@/components/language-provider'
 
 type SportKey = 'football' | 'afl' | 'baseball' | 'basketball' | 'cricket' | 'formula1' | 'golf' | 'handball' | 'hockey' | 'mma' | 'nba' | 'nfl' | 'rugby' | 'tennis' | 'volleyball'
@@ -192,6 +192,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
           <button type="button" onClick={() => navigateToTab('all')} aria-pressed={activeTab === 'all'} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold transition ${activeTab === 'all' ? 'bg-card text-primary' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`}><Trophy size={16} /> Michezo</button>
           <button type="button" onClick={() => navigateToTab('live')} aria-pressed={activeTab === 'live'} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold transition ${activeTab === 'live' ? 'bg-card text-primary' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`}><Activity size={16} /> Live {events.some((event) => event.status === 'live') && <span className="size-2 rounded-full bg-primary" />}</button>
           <button type="button" onClick={() => navigateToTab('betslip')} aria-pressed={activeTab === 'betslip'} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold transition ${activeTab === 'betslip' ? 'bg-card text-primary' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`}><Ticket size={16} /> Bet slip ({selections.length})</button>
+          <Link href="/promosheni" className="inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold text-muted-foreground transition hover:bg-card hover:text-foreground"><Gift size={16} /> Promosheni</Link>
           <span className="ml-auto hidden shrink-0 items-center gap-2 pr-2 text-sm text-muted-foreground lg:flex"><ShieldCheck size={16} className="text-primary" /> Cheza kwa uwajibikaji</span>
         </nav>
       </header>
