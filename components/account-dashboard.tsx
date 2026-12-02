@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { FormEvent, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { formatDate, formatMoney } from '@/lib/wallet'
+import WalletTransactions from '@/components/wallet-transactions'
 import { ArrowDownToLine, ArrowUpFromLine, Eye, EyeOff, History, LogOut, ReceiptText, Settings, ShieldCheck } from 'lucide-react'
 
 const providers = ['Tigo', 'Airtel', 'Halopesa', 'Azampesa', 'Mpesa'] as const
@@ -23,8 +25,6 @@ type Props = {
   bets: Bet[]
   transactions: Transaction[]
 }
-const formatMoney = (value: number | string) => `TZS ${Number(value).toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
-const formatDate = (value: string) => new Date(value).toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', dateStyle: 'medium', timeStyle: 'short' })
 
 export default function AccountDashboard({ phone, displayName, username, referralCode, balance, deposits, withdrawals, bets, transactions }: Props) {
   const [amount, setAmount] = useState('25000')
@@ -279,7 +279,7 @@ export default function AccountDashboard({ phone, displayName, username, referra
 
       <section className="mt-5 grid gap-4 px-4 lg:grid-cols-2 md:px-0">
         <article id="bets-history" className="rounded-xl border border-border bg-card p-5 sm:p-6"><h2 className="text-xl font-black">Historia ya dau</h2>{bets.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna dau.</p> : <ul className="mt-4 divide-y divide-border">{bets.map((bet) => <li key={bet.id} className="flex items-center justify-between gap-4 py-3"><div><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p></div><span className="text-sm font-semibold capitalize">{bet.status}</span></li>)}</ul>}</article>
-        <article id="wallet-transactions" className="rounded-xl border border-border bg-card p-5 sm:p-6"><h2 className="text-xl font-black">Miamala ya pochi</h2>{transactions.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna miamala.</p> : <ul className="mt-4 divide-y divide-border">{transactions.map((transaction) => <li key={transaction.id} className="flex items-center justify-between gap-4 py-3"><div><p className="text-sm font-bold capitalize">{transaction.kind.replaceAll('_', ' ')}</p><p className="mt-1 text-sm text-muted-foreground">{formatDate(transaction.created_at)}</p></div><span className="text-sm font-bold">{Number(transaction.delta_tzs) > 0 ? '+' : ''}{formatMoney(transaction.delta_tzs)}</span></li>)}</ul>}</article>
+        <WalletTransactions transactions={transactions} />
       </section>
       <p className="mt-6 text-sm leading-relaxed text-muted-foreground"><Link href="/" className="underline underline-offset-4">Rudi kwenye mechi</Link></p>
     </main>

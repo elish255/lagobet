@@ -16,7 +16,7 @@ export default async function AccountPage() {
     supabase.from('lagobet_wallets').select('balance_tzs').eq('user_id', user.id).maybeSingle(),
     supabase.from('lagobet_deposits').select('id, amount_tzs, status, created_at, provider_reference').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
     supabase.from('lagobet_bets').select('id, stake_tzs, total_odds, possible_payout_tzs, status, created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
-    supabase.from('lagobet_wallet_transactions').select('id, kind, delta_tzs, balance_after_tzs, created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
+    supabase.from('lagobet_wallet_transactions').select('id, kind, delta_tzs, balance_after_tzs, created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(50),
     supabase.from('lagobet_withdrawals').select('id, amount_tzs, status, created_at, provider_reference').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
   ])
 
