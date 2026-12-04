@@ -27,13 +27,15 @@ export function multiplierStyle(value: number): CSSProperties {
 export const AviatorBetsList = memo(function AviatorBetsList({ bets, betsCount, myHistory, signedIn }: Props) {
   const [tab, setTab] = useState<Tab>('all')
   const totalWin = bets.reduce((sum, bet) => sum + (bet.payout ?? 0), 0)
+  const winningBets = bets.filter((bet) => bet.payout).length
+  const progressPercent = betsCount > 0 ? Math.min(100, (winningBets / betsCount) * 100) : 0
   const topWins = bets
     .filter((bet) => bet.payout)
     .sort((a, b) => (b.payout ?? 0) - (a.payout ?? 0))
     .slice(0, 20)
 
   return (
-    <section aria-label="Bets" className="flex flex-col gap-3 rounded-2xl bg-card p-4">
+    <section aria-label="Bets" className="flex flex-col gap-4 rounded-2xl bg-card p-4">
       <div className="flex rounded-full bg-background p-1" role="tablist" aria-label="Bet lists">
         {TABS.map(({ value, label }) => (
           <button
@@ -42,7 +44,7 @@ export const AviatorBetsList = memo(function AviatorBetsList({ bets, betsCount, 
             role="tab"
             aria-selected={tab === value}
             onClick={() => setTab(value)}
-            className={`flex-1 rounded-full py-1.5 text-sm font-semibold ${tab === value ? 'bg-border text-foreground' : 'text-muted-foreground'}`}
+            className={`flex-1 rounded-full py-1.5 text-sm font-semibold transition-colors ${tab === value ? 'bg-border text-foreground' : 'text-muted-foreground'}`}
           >
             {label}
           </button>
@@ -51,12 +53,24 @@ export const AviatorBetsList = memo(function AviatorBetsList({ bets, betsCount, 
 
       {tab === 'all' ? (
         <>
-          <div className="flex items-end justify-between">
-            <span className="text-sm font-semibold text-foreground">{betsCount} Bets</span>
+          <div className="flex items-end justify-between gap-4">
+            <p className="text-sm text-muted-foreground">
+              <span className="font-semibold text-foreground">{winningBets}</span>/{betsCount} Bets
+            </p>
             <div className="text-right">
-              <p className="text-sm font-semibold tabular-nums text-foreground">{formatTzs(totalWin)}</p>
+              <p className="text-2xl font-bold tabular-nums text-foreground">{formatTzs(totalWin)}</p>
               <p className="text-xs text-muted-foreground">Total win TZS</p>
             </div>
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Winning bets"
+            aria-valuemin={0}
+            aria-valuemax={betsCount}
+            aria-valuenow={winningBets}
+            className="h-1.5 w-full overflow-hidden rounded-full bg-background"
+          >
+            <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${progressPercent}%` }} />
           </div>
           <BetsTable
             rows={bets.map((bet, index) => ({ key: `${bet.player}-${index}`, label: bet.player, stake: bet.stake, multiplier: bet.multiplier, payout: bet.payout }))}
@@ -101,24 +115,38 @@ function BetsTable({ rows, empty, labelHeader }: { rows: Row[]; empty: string; l
   if (rows.length === 0) return <p className="py-6 text-center text-sm text-muted-foreground">{empty}</p>
   return (
     <div className="max-h-96 overflow-y-auto">
-      <table className="w-full text-sm">
+      <table className="w-full border-separate border-spacing-y-1.5 text-sm">
         <thead>
-          <tr className="text-left text-xs text-muted-foreground">
-            <th scope="col" className="pb-2 font-medium">{labelHeader}</th>
-            <th scope="col" className="pb-2 text-right font-medium">Bet TZS</th>
-            <th scope="col" className="pb-2 text-right font-medium">X</th>
-            <th scope="col" className="pb-2 text-right font-medium">Win TZS</th>
+          <tr className="text-xs text-muted-foreground">
+            <th scope="col" className="px-3 pb-1 text-left font-medium">{labelHeader}</th>
+            <th scope="col" className="px-3 pb-1 text-right font-medium">Bet TZS</th>
+            <th scope="col" className="px-3 pb-1 text-right font-medium">X</th>
+            <th scope="col" className="px-3 pb-1 text-right font-medium">Win TZS</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.key} className="border-t border-border text-foreground">
-              <td className="py-2">{row.label}</td>
-              <td className="py-2 text-right tabular-nums">{formatTzs(row.stake)}</td>
-              <td className="py-2 text-right tabular-nums" style={row.multiplier ? multiplierStyle(row.multiplier) : { color: 'var(--muted-foreground)' }}>
-                {row.multiplier ? `${row.multiplier.toFixed(2)}x` : '-'}
+            <tr
+              key={row.key}
+              className={`text-foreground ${row.payout ? 'bg-primary/15 ring-1 ring-primary/40' : 'bg-background/60'}`}
+            >
+              <td className="rounded-l-xl px-3 py-2.5 text-left font-medium">{row.label}</td>
+              <td className="px-3 py-2.5 text-right tabular-nums">{formatTzs(row.stake)}</td>
+              <td className="px-3 py-2.5 text-right">
+                {row.multiplier ? (
+                  <span
+                    className="inline-block rounded-md bg-background px-1.5 py-0.5 font-semibold tabular-nums"
+                    style={multiplierStyle(row.multiplier)}
+                  >
+                    {`${row.multiplier.toFixed(2)}x`}
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">-</span>
+                )}
               </td>
-              <td className="py-2 text-right tabular-nums">{row.payout ? formatTzs(row.payout) : '-'}</td>
+              <td className="rounded-r-xl px-3 py-2.5 text-right font-semibold tabular-nums">
+                {row.payout ? formatTzs(row.payout) : <span className="font-normal text-muted-foreground">-</span>}
+              </td>
             </tr>
           ))}
         </tbody>
