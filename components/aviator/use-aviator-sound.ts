@@ -56,35 +56,68 @@ function createSynthEngine(context: AudioContext): SynthEngine {
   }
 }
 
+const CRASH_SOUND_SECONDS = 1.3
+
+// Matches the fly-away animation: a rising whoosh as the plane exits, the engine dying out, and a low boom.
 function playSynthCrash(context: AudioContext) {
   const now = context.currentTime
-  const length = Math.floor(context.sampleRate * 0.9)
+  const end = now + CRASH_SOUND_SECONDS
+
+  const bus = context.createDynamicsCompressor()
+  bus.threshold.value = -14
+  bus.ratio.value = 4
+  const master = context.createGain()
+  master.gain.value = 0.9
+  bus.connect(master).connect(context.destination)
+
+  const length = Math.floor(context.sampleRate * CRASH_SOUND_SECONDS)
   const buffer = context.createBuffer(1, length, context.sampleRate)
   const channel = buffer.getChannelData(0)
-  for (let i = 0; i < length; i += 1) channel[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 2
+  for (let i = 0; i < length; i += 1) channel[i] = Math.random() * 2 - 1
 
-  const noise = context.createBufferSource()
-  noise.buffer = buffer
-  const noiseFilter = context.createBiquadFilter()
-  noiseFilter.type = 'lowpass'
-  noiseFilter.frequency.setValueAtTime(3000, now)
-  noiseFilter.frequency.exponentialRampToValueAtTime(200, now + 0.8)
-  const noiseGain = context.createGain()
-  noiseGain.gain.value = 0.35
+  const whoosh = context.createBufferSource()
+  whoosh.buffer = buffer
+  const whooshFilter = context.createBiquadFilter()
+  whooshFilter.type = 'bandpass'
+  whooshFilter.Q.value = 1.4
+  whooshFilter.frequency.setValueAtTime(350, now)
+  whooshFilter.frequency.exponentialRampToValueAtTime(2800, now + 0.85)
+  const whooshGain = context.createGain()
+  whooshGain.gain.setValueAtTime(0.0001, now)
+  whooshGain.gain.exponentialRampToValueAtTime(0.55, now + 0.12)
+  whooshGain.gain.exponentialRampToValueAtTime(0.0001, end)
+  whoosh.connect(whooshFilter).connect(whooshGain).connect(bus)
 
-  const drop = context.createOscillator()
-  drop.type = 'square'
-  drop.frequency.setValueAtTime(520, now)
-  drop.frequency.exponentialRampToValueAtTime(55, now + 0.7)
-  const dropGain = context.createGain()
-  dropGain.gain.setValueAtTime(0.12, now)
-  dropGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.75)
+  const engine = context.createOscillator()
+  engine.type = 'sawtooth'
+  engine.frequency.setValueAtTime(190, now)
+  engine.frequency.exponentialRampToValueAtTime(55, now + 0.9)
+  const engineFilter = context.createBiquadFilter()
+  engineFilter.type = 'lowpass'
+  engineFilter.frequency.setValueAtTime(1400, now)
+  engineFilter.frequency.exponentialRampToValueAtTime(220, now + 0.9)
+  const engineGain = context.createGain()
+  engineGain.gain.setValueAtTime(0.14, now)
+  engineGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95)
+  engine.connect(engineFilter).connect(engineGain).connect(bus)
 
-  noise.connect(noiseFilter).connect(noiseGain).connect(context.destination)
-  drop.connect(dropGain).connect(context.destination)
-  noise.start(now)
-  drop.start(now)
-  drop.stop(now + 0.8)
+  const boom = context.createOscillator()
+  boom.type = 'sine'
+  boom.frequency.setValueAtTime(110, now)
+  boom.frequency.exponentialRampToValueAtTime(38, now + 0.4)
+  const boomGain = context.createGain()
+  boomGain.gain.setValueAtTime(0.0001, now)
+  boomGain.gain.exponentialRampToValueAtTime(0.6, now + 0.015)
+  boomGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45)
+  boom.connect(boomGain).connect(bus)
+
+  whoosh.start(now)
+  engine.start(now)
+  boom.start(now)
+  whoosh.stop(end)
+  engine.stop(now + 1)
+  boom.stop(now + 0.5)
+  whoosh.onended = () => master.disconnect()
 }
 
 export function useAviatorSound({ phase, multiplier, flyUrl, crashUrl }: { phase: AviatorPhase; multiplier: number; flyUrl: string | null; crashUrl: string | null }) {
@@ -96,7 +129,7 @@ export function useAviatorSound({ phase, multiplier, flyUrl, crashUrl }: { phase
   const previousPhase = useRef<AviatorPhase>(phase)
 
   useEffect(() => {
-    setEnabled(window.localStorage.getItem(STORAGE_KEY) === 'on')
+    setEnabled(window.localStorage.getItem(STORAGE_KEY) !== 'off')
   }, [])
 
   const ensureContext = useCallback(() => {
@@ -168,12 +201,15 @@ export function useAviatorSound({ phase, multiplier, flyUrl, crashUrl }: { phase
     if (phase === 'flying') return
     stopFlying()
     if (phase === 'crashed' && previous === 'flying') {
-      if (crashAudioRef.current) {
-        crashAudioRef.current.currentTime = 0
-        void crashAudioRef.current.play().catch(() => undefined)
-      } else {
+      const playSynth = () => {
         const context = ensureContext()
         if (context && context.state === 'running') playSynthCrash(context)
+      }
+      if (crashAudioRef.current) {
+        crashAudioRef.current.currentTime = 0
+        void crashAudioRef.current.play().catch(playSynth)
+      } else {
+        playSynth()
       }
     }
   }, [phase, enabled, ensureContext, stopFlying])
