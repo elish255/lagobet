@@ -1,0 +1,221 @@
+import { createAdminClient } from '@/lib/supabase/admin'
+
+export type SportKey = 'football' | 'afl' | 'baseball' | 'basketball' | 'cricket' | 'formula1' | 'golf' | 'handball' | 'hockey' | 'mma' | 'nba' | 'nfl' | 'rugby' | 'tennis' | 'volleyball'
+export type FeedStatus = 'ready' | 'missing_key' | 'unavailable' | 'empty' | 'limited'
+export type OddsMarket = { market_id: number; market_name: string; outcome: string; odds: number }
+export type SportsEvent = {
+  id: string
+  sport: SportKey
+  competition: string
+  home_team: string
+  away_team: string
+  starts_at: string
+  status: 'open' | 'live'
+  odds_home: number | null
+  odds_draw: number | null
+  odds_away: number | null
+  odds_markets: OddsMarket[]
+}
+
+type ApiSport = { key: string; active: boolean; title: string; group: string }
+type ApiOutcome = { name: string; price: number; point?: number }
+type ApiBookmaker = { title: string; markets?: Array<{ key: string; outcomes?: ApiOutcome[] }> }
+type ApiEvent = { id: string; commence_time: string; home_team: string; away_team: string; bookmakers?: ApiBookmaker[] }
+type SportBucket = Exclude<SportKey, 'formula1'>
+
+const API_ROOT = 'https://api.the-odds-api.com/v4'
+const CACHE_SECONDS = 60
+const MAX_EVENTS_PER_SPORT = 60
+const sportBuckets: Array<{ sport: SportBucket; matches: (key: string, group: string) => boolean }> = [
+  { sport: 'football', matches: (key) => key.startsWith('soccer_') },
+  { sport: 'afl', matches: (key) => key.startsWith('aussierules_') },
+  { sport: 'baseball', matches: (key) => key.startsWith('baseball_') },
+  { sport: 'nba', matches: (key) => key === 'basketball_nba' },
+  { sport: 'basketball', matches: (key) => key.startsWith('basketball_') && key !== 'basketball_nba' },
+  { sport: 'cricket', matches: (key) => key.startsWith('cricket_') },
+  { sport: 'golf', matches: (key, group) => key.startsWith('golf_') || group.toLowerCase().includes('golf') },
+  { sport: 'handball', matches: (key) => key.startsWith('handball_') },
+  { sport: 'hockey', matches: (key) => key.startsWith('icehockey_') },
+  { sport: 'mma', matches: (key) => key.startsWith('mma_') },
+  { sport: 'nfl', matches: (key) => key.startsWith('americanfootball_') },
+  { sport: 'rugby', matches: (key) => key.startsWith('rugbyleague_') || key.startsWith('rugbyunion_') },
+  { sport: 'tennis', matches: (key) => key.startsWith('tennis_') },
+  { sport: 'volleyball', matches: (key) => key.startsWith('volleyball_') },
+]
+
+async function request<T>(url: URL): Promise<T | null> {
+  const key = process.env.ODDS_API_KEY
+  if (!key) return null
+  url.searchParams.set('apiKey', key)
+  try {
+    const response = await fetch(url, { next: { revalidate: CACHE_SECONDS } })
+    if (!response.ok) return null
+    return (await response.json()) as T
+  } catch {
+    return null
+  }
+}
+
+function marketId(key: string) {
+  if (key === 'h2h') return 1
+  if (key === 'spreads') return 9001
+  if (key === 'totals') return 9002
+  let hash = 0
+  for (const character of key) hash = (hash * 31 + character.charCodeAt(0)) >>> 0
+  return (hash % 8000) + 1000
+}
+
+function mapEvent(event: ApiEvent, sport: SportBucket, competition: string): SportsEvent | null {
+  if (!event.id || !event.commence_time || !event.home_team || !event.away_team) return null
+  const kickoff = new Date(event.commence_time)
+  if (!Number.isFinite(kickoff.getTime())) return null
+
+  const marketNames: Record<string, string> = {
+    h2h: 'Mshindi wa mechi',
+    h2h_3_way: 'Mshindi wa mechi (3-way)',
+    spreads: 'Handicap',
+    alternate_spreads: 'Handicap (mistari mbadala)',
+    totals: 'Over/Under',
+    alternate_totals: 'Over/Under (mistari mbadala)',
+  }
+  const mappedMarkets = new Map<string, OddsMarket>()
+  for (const bookmaker of event.bookmakers ?? []) {
+    for (const market of bookmaker.markets ?? []) {
+      const marketName = marketNames[market.key]
+      if (!marketName) continue
+      for (const outcome of market.outcomes ?? []) {
+        const odds = Number(outcome.price)
+        if (!outcome.name || !Number.isFinite(odds) || odds <= 1 || odds > 1000) continue
+        const point = Number(outcome.point)
+        const hasPoint = outcome.point !== undefined && Number.isFinite(point)
+        const pointLabel = hasPoint ? `${point > 0 ? '+' : ''}${point}` : ''
+        const formattedOutcome = hasPoint
+          ? market.key === 'spreads' ? `${outcome.name} (${pointLabel})` : `${outcome.name} ${pointLabel}`
+          : outcome.name
+        const mapped = { market_id: marketId(market.key), market_name: marketName, outcome: formattedOutcome, odds }
+        const key = `${mapped.market_id}:${mapped.outcome}`
+        if (!mappedMarkets.has(key) || mappedMarkets.get(key)!.odds < odds) mappedMarkets.set(key, mapped)
+      }
+    }
+  }
+  const oddsMarkets = [...mappedMarkets.values()]
+  const homeOdds = oddsMarkets.find((item) => item.outcome.toLowerCase() === event.home_team.toLowerCase())?.odds ?? null
+  const awayOdds = oddsMarkets.find((item) => item.outcome.toLowerCase() === event.away_team.toLowerCase())?.odds ?? null
+  const drawOdds = oddsMarkets.find((item) => /^(draw|tie|x)$/i.test(item.outcome))?.odds ?? null
+  const isLive = kickoff.getTime() <= Date.now()
+
+  return {
+    id: `oddsapi:${event.id}`,
+    sport,
+    competition,
+    home_team: event.home_team,
+    away_team: event.away_team,
+    starts_at: kickoff.toISOString(),
+    status: isLive ? 'live' : 'open',
+    odds_home: homeOdds,
+    odds_draw: drawOdds,
+    odds_away: awayOdds,
+    odds_markets: oddsMarkets,
+  }
+}
+
+async function saveEvents(sports: SportBucket[], events: SportsEvent[]) {
+  const admin = createAdminClient()
+  const now = new Date().toISOString()
+  const { error: deactivateError } = await admin
+    .from('lagobet_events')
+    .update({ is_active: false, updated_at: now })
+    .in('sport', sports)
+    .eq('is_demo', false)
+    .like('provider_event_id', 'oddsapi:%')
+  if (deactivateError) return null
+  if (events.length === 0) return []
+
+  const rows = events.map((event) => ({
+    provider_event_id: event.id,
+    sport: event.sport,
+    competition: event.competition,
+    home_team: event.home_team,
+    away_team: event.away_team,
+    starts_at: event.starts_at,
+    status: event.status,
+    odds_home: event.odds_home,
+    odds_draw: event.odds_draw,
+    odds_away: event.odds_away,
+    odds_markets: event.odds_markets,
+    is_active: event.status === 'open' && event.odds_markets.length > 0,
+    is_demo: false,
+    updated_at: now,
+  }))
+  const { data, error } = await admin.from('lagobet_events').upsert(rows, { onConflict: 'provider_event_id' }).select('id, provider_event_id')
+  if (error || !data) return null
+  const ids = new Map(data.map((event) => [event.provider_event_id, event.id]))
+  return events.flatMap((event) => {
+    const id = ids.get(event.id)
+    return id ? [{ ...event, id }] : []
+  })
+}
+
+export async function getOddsApiEvents(options: { excludeSports?: SportKey[] } = {}): Promise<{ events: SportsEvent[]; statuses: Record<SportKey, FeedStatus> }> {
+  const statuses = Object.fromEntries(sportBuckets.map(({ sport }) => [sport, 'unavailable'])) as Record<SportKey, FeedStatus>
+  statuses.formula1 = 'limited'
+  if (!process.env.ODDS_API_KEY) {
+    for (const { sport } of sportBuckets) statuses[sport] = 'missing_key'
+    return { events: [], statuses }
+  }
+
+  const sportsUrl = new URL(`${API_ROOT}/sports`)
+  const apiSports = await request<ApiSport[]>(sportsUrl)
+  if (!apiSports) return { events: [], statuses }
+
+  const activeSports = apiSports.filter((sport) => sport.active)
+  const excludedSports = new Set(options.excludeSports ?? [])
+  const selected = sportBuckets.flatMap(({ sport, matches }) => {
+    if (excludedSports.has(sport)) return []
+    const match = activeSports.find((item) => matches(item.key, item.group))
+    return match ? [{ sport, apiSport: match }] : []
+  })
+  if (selected.length === 0) {
+    for (const { sport } of sportBuckets) statuses[sport] = 'empty'
+    return { events: [], statuses }
+  }
+
+  const results = await Promise.all(selected.map(async ({ sport, apiSport }) => {
+    const oddsUrl = new URL(`${API_ROOT}/sports/${encodeURIComponent(apiSport.key)}/odds`)
+    oddsUrl.searchParams.set('regions', 'eu')
+    oddsUrl.searchParams.set('markets', 'h2h,spreads,totals,h2h_3_way,alternate_spreads,alternate_totals')
+    oddsUrl.searchParams.set('oddsFormat', 'decimal')
+    oddsUrl.searchParams.set('dateFormat', 'iso')
+    let response = await request<ApiEvent[]>(oddsUrl)
+    if (!response) {
+      oddsUrl.searchParams.set('markets', 'h2h,spreads,totals')
+      response = await request<ApiEvent[]>(oddsUrl)
+    }
+    if (!response) {
+      oddsUrl.searchParams.set('markets', 'h2h')
+      response = await request<ApiEvent[]>(oddsUrl)
+    }
+    if (!response) {
+      statuses[sport] = 'unavailable'
+      return { sport, successful: false, events: [] as SportsEvent[] }
+    }
+    const events = response
+      .flatMap((event) => {
+        const mapped = mapEvent(event, sport, apiSport.title || apiSport.group)
+        return mapped ? [mapped] : []
+      })
+      .sort((left, right) => new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime())
+      .slice(0, MAX_EVENTS_PER_SPORT)
+    statuses[sport] = events.length > 0 ? 'ready' : 'empty'
+    return { sport, successful: true, events }
+  }))
+
+  const successfulSports = results.filter((result) => result.successful).map((result) => result.sport)
+  if (successfulSports.length === 0) return { events: [], statuses }
+  const saved = await saveEvents(successfulSports, results.flatMap((result) => result.events))
+  if (!saved) {
+    for (const sport of successfulSports) statuses[sport] = 'unavailable'
+    return { events: [], statuses }
+  }
+  return { events: saved, statuses }
+}

@@ -1,0 +1,64 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@/lib/supabase/server'
+import { isSameOriginJsonRequest } from '@/lib/server/request'
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+export async function POST(request: NextRequest) {
+  if (!isSameOriginJsonRequest(request)) return NextResponse.json({ error: 'Ombi batili.' }, { status: 403 })
+
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Ingia kwanza ili kuweka dau.' }, { status: 401 })
+
+  let body: { stake?: unknown; selections?: unknown; idempotencyKey?: unknown }
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Taarifa za ombi si sahihi.' }, { status: 400 })
+  }
+
+  const stake = Number(body.stake)
+  const selections = body.selections
+  const idempotencyKey = body.idempotencyKey
+  if (!Number.isSafeInteger(stake) || stake < 500 || stake > 5_000_000) {
+    return NextResponse.json({ error: 'Dau lazima liwe kati ya TZS 500 na TZS 5,000,000.' }, { status: 400 })
+  }
+  if (!Array.isArray(selections) || selections.length < 1 || selections.length > 20 || !uuidPattern.test(String(idempotencyKey))) {
+    return NextResponse.json({ error: 'Chaguo za dau si sahihi.' }, { status: 400 })
+  }
+
+  const cleanSelections = selections.map((selection) => {
+    const row = selection as { event_id?: unknown; market_id?: unknown; outcome?: unknown; selection?: unknown }
+    const legacySelection = typeof row.selection === 'string' ? row.selection : null
+    return {
+      event_id: String(row.event_id ?? ''),
+      market_id: Number(row.market_id ?? (legacySelection ? 1 : NaN)),
+      outcome: String(row.outcome ?? legacySelection ?? ''),
+    }
+  })
+  if (cleanSelections.some((item) => !uuidPattern.test(item.event_id) || !Number.isInteger(item.market_id) || item.market_id < 1 || item.market_id > 9999 || !item.outcome.trim() || item.outcome.length > 120)) {
+    return NextResponse.json({ error: 'Chaguo za mechi si sahihi.' }, { status: 400 })
+  }
+
+  const { error: setupError } = await supabase.rpc('lagobet_ensure_account')
+  if (setupError) return NextResponse.json({ error: 'Imeshindikana kuandaa akaunti.' }, { status: 500 })
+
+  const { data: betId, error } = await supabase.rpc('lagobet_place_bet', {
+    p_selections: cleanSelections,
+    p_stake_tzs: stake,
+    p_idempotency_key: idempotencyKey,
+  })
+
+  if (error) {
+    const message = error.message.toLowerCase()
+    if (message.includes('insufficient balance')) return NextResponse.json({ error: 'Salio halitoshi kwa dau hili.' }, { status: 409 })
+    if (message.includes('no longer available')) return NextResponse.json({ error: 'Mechi hii haipatikani tena.' }, { status: 409 })
+    if (message.includes('stake outside') || message.includes('invalid') || message.includes('duplicate') || message.includes('select between')) {
+      return NextResponse.json({ error: 'Dau au chaguo hazikukubaliwa. Hakiki taarifa kisha ujaribu tena.' }, { status: 400 })
+    }
+    return NextResponse.json({ error: 'Imeshindikana kuweka dau. Jaribu tena.' }, { status: 500 })
+  }
+
+  return NextResponse.json({ betId }, { status: 201 })
+}
