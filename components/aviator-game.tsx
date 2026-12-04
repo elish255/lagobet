@@ -10,6 +10,7 @@ import { formatTzs, multiplierAt, multiplierTone, type AviatorPhase, type Aviato
 import { AviatorStage } from '@/components/aviator/aviator-stage'
 import { AviatorBetPanel } from '@/components/aviator/aviator-bet-panel'
 import { AviatorBetsList } from '@/components/aviator/aviator-bets-list'
+import { AVIATOR_LOADER_MS, AviatorLoader } from '@/components/aviator/aviator-loader'
 
 async function fetchState(url: string): Promise<AviatorState> {
   const response = await fetch(url, { cache: 'no-store' })
@@ -42,6 +43,12 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
       offsetRef.current = state.server_time - Date.now()
     },
   })
+
+  const [loaderDone, setLoaderDone] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLoaderDone(true), AVIATOR_LOADER_MS)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   const round = data?.round ?? null
   const now = useFrameClock(Boolean(round && round.phase !== 'crashed'))
@@ -116,7 +123,10 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
               Imeshindikana kuunganisha na mchezo. Inajaribu tena...
             </div>
           ) : (
-            <AviatorStage phase={phase} multiplier={multiplier} elapsedMs={elapsedMs} countdownMs={countdownMs} />
+            <div className="relative">
+              <AviatorStage phase={phase} multiplier={multiplier} elapsedMs={elapsedMs} countdownMs={countdownMs} />
+              <AviatorLoader done={loaderDone} />
+            </div>
           )}
 
           <div className="grid gap-4 md:grid-cols-2">

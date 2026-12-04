@@ -1,5 +1,7 @@
 import Image from 'next/image'
 import { multiplierAt, type AviatorPhase } from '@/lib/aviator'
+import { AviatorRays } from '@/components/aviator/aviator-rays'
+import { AviatorOnlineCounter } from '@/components/aviator/aviator-online-counter'
 
 const CURVE_POINTS = 48
 const BETTING_WINDOW_MS = 6000
@@ -30,20 +32,19 @@ export function AviatorStage({ phase, multiplier, elapsedMs, countdownMs }: Prop
 
   return (
     <div className="relative h-64 overflow-hidden rounded-xl border border-border bg-background sm:h-80">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden="true">
-        {Array.from({ length: 6 }, (_, index) => (
-          <line key={`h${index}`} x1="0" x2="100" y1={index * 20} y2={index * 20} className="stroke-border" strokeWidth="0.5" vectorEffect="non-scaling-stroke" />
-        ))}
-        {Array.from({ length: 6 }, (_, index) => (
-          <line key={`v${index}`} y1="0" y2="100" x1={index * 20} x2={index * 20} className="stroke-border" strokeWidth="0.5" vectorEffect="non-scaling-stroke" />
-        ))}
-        {phase === 'flying' ? (
-          <>
-            <polygon points={area} className="fill-crash/25" />
-            <polyline points={line} fill="none" className="stroke-crash" strokeWidth="3" vectorEffect="non-scaling-stroke" />
-          </>
-        ) : null}
-      </svg>
+      <AviatorRays />
+
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,var(--aviator-glow)_0%,transparent_65%)] transition-opacity duration-700 ${phase === 'flying' ? 'opacity-80' : 'opacity-0'}`}
+      />
+
+      {phase === 'flying' ? (
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden="true">
+          <polygon points={area} className="fill-crash/30" />
+          <polyline points={line} fill="none" className="stroke-crash" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+        </svg>
+      ) : null}
 
       {phase === 'flying' ? (
         <Image
@@ -76,6 +77,8 @@ export function AviatorStage({ phase, multiplier, elapsedMs, countdownMs }: Prop
           </>
         )}
       </div>
+
+      <AviatorOnlineCounter />
     </div>
   )
 }

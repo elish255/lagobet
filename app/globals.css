@@ -56,7 +56,17 @@
   --ring: #c8fa00;
   --destructive: #d7a352;
   --crash: #f0425a;
+  --aviator-glow: #1f5fa8;
   --radius: 0.75rem;
+}
+
+@keyframes aviator-load {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
 }
 
 @layer base {
