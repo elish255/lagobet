@@ -1,4 +1,5 @@
 import Image from 'next/image'
+import { Volume2 } from 'lucide-react'
 import type { AviatorPhase } from '@/lib/aviator'
 import { AviatorRays } from '@/components/aviator/aviator-rays'
 import { AviatorOnlineCounter } from '@/components/aviator/aviator-online-counter'
@@ -34,9 +35,11 @@ type Props = {
   elapsedMs: number
   countdownMs: number
   reconnecting?: boolean
+  soundEnabled: boolean
+  onToggleSound: () => void
 }
 
-export function AviatorStage({ phase, multiplier, elapsedMs, countdownMs, reconnecting = false }: Props) {
+export function AviatorStage({ phase, multiplier, elapsedMs, countdownMs, reconnecting = false, soundEnabled, onToggleSound }: Props) {
   const inAir = phase === 'flying' || phase === 'crashed'
   const crashed = phase === 'crashed'
   const { x: tipX, y: tipY } = planePosition(elapsedMs)
@@ -45,7 +48,7 @@ export function AviatorStage({ phase, multiplier, elapsedMs, countdownMs, reconn
   const area = `${curve} L${tipX.toFixed(2)},100 L${START_X},100 Z`
 
   return (
-    <div className="relative h-64 overflow-hidden rounded-xl border border-border bg-background sm:h-80">
+    <div className="relative h-64 overflow-hidden rounded-2xl bg-background sm:h-80">
       <AviatorRays />
 
       <div
@@ -82,10 +85,20 @@ export function AviatorStage({ phase, multiplier, elapsedMs, countdownMs, reconn
         </div>
       ) : null}
 
+      <button
+        type="button"
+        onClick={onToggleSound}
+        aria-pressed={soundEnabled}
+        className={`absolute right-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-card/80 px-3 py-1.5 text-xs font-semibold transition ${soundEnabled ? 'text-primary' : 'text-foreground'}`}
+      >
+        <Volume2 className="size-3.5" aria-hidden="true" />
+        Tap for sound
+      </button>
+
       <div className="relative flex h-full flex-col items-center justify-center gap-3 px-4 text-center" aria-live="polite">
         {phase === 'betting' ? (
           <>
-            <p className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">Weka dau sasa</p>
+            <p className="text-sm font-semibold uppercase tracking-widest text-foreground/80">Place your bets</p>
             <p className="text-4xl font-bold tabular-nums text-foreground sm:text-5xl">{(countdownMs / 1000).toFixed(1)}s</p>
             <div className="h-1.5 w-48 overflow-hidden rounded-full bg-card" role="progressbar" aria-label="Muda wa kuweka dau" aria-valuemin={0} aria-valuemax={BETTING_WINDOW_MS} aria-valuenow={Math.round(countdownMs)}>
               <div className="h-full rounded-full bg-crash" style={{ width: `${Math.min(100, (countdownMs / BETTING_WINDOW_MS) * 100)}%` }} />
@@ -95,12 +108,12 @@ export function AviatorStage({ phase, multiplier, elapsedMs, countdownMs, reconn
           <>
             <p className="text-6xl font-bold tabular-nums text-foreground sm:text-8xl">{multiplier.toFixed(2)}x</p>
             {reconnecting ? (
-              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Inaunganisha upya…</p>
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Reconnecting…</p>
             ) : null}
           </>
         ) : (
           <>
-            <p className="text-sm font-semibold uppercase tracking-widest text-crash">Ndege imeondoka!</p>
+            <p className="text-sm font-semibold uppercase tracking-widest text-foreground">Flew away!</p>
             <p className="text-6xl font-bold tabular-nums text-crash sm:text-8xl">{multiplier.toFixed(2)}x</p>
           </>
         )}

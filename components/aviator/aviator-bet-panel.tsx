@@ -13,7 +13,8 @@ import {
   type AviatorPhase,
 } from '@/lib/aviator'
 
-const QUICK_STAKES = [1000, 2000, 5000, 10000]
+const QUICK_STAKES = [500, 1000, 2000, 5000]
+const ACTION_CLASS = 'flex h-14 w-full shrink-0 flex-col items-center justify-center rounded-xl sm:w-44 sm:self-stretch sm:h-auto'
 
 type Props = {
   slot: 1 | 2
@@ -108,40 +109,40 @@ export function AviatorBetPanel({ slot, roundId, phase, multiplier, bet, signedI
   let action: React.ReactNode
   if (!signedIn) {
     action = (
-      <Link href="/auth?next=/aviator" className="flex h-16 flex-1 items-center justify-center rounded-xl bg-primary text-lg font-bold text-primary-foreground">
-        Ingia kucheza
+      <Link href="/auth?next=/aviator" className={`${ACTION_CLASS} bg-primary text-base font-bold uppercase text-primary-foreground`}>
+        Login to play
       </Link>
     )
   } else if (bet?.status === 'active' && phase === 'flying') {
     action = (
-      <button type="button" onClick={() => runBetAction('cashout')} disabled={pending} className="flex h-16 flex-1 flex-col items-center justify-center rounded-xl bg-destructive text-primary-foreground disabled:opacity-70">
+      <button type="button" onClick={() => runBetAction('cashout')} disabled={pending} className={`${ACTION_CLASS} bg-crash text-foreground disabled:opacity-70`}>
         <span className="text-sm font-semibold uppercase">Toa</span>
         <span className="text-xl font-bold tabular-nums">TZS {formatTzs(bet.stake * multiplier)}</span>
       </button>
     )
   } else if (bet?.status === 'active') {
     action = (
-      <button type="button" onClick={() => runBetAction('cancel')} disabled={pending || phase !== 'betting'} className="flex h-16 flex-1 flex-col items-center justify-center rounded-xl bg-crash text-foreground disabled:opacity-70">
+      <button type="button" onClick={() => runBetAction('cancel')} disabled={pending || phase !== 'betting'} className={`${ACTION_CLASS} bg-crash text-foreground disabled:opacity-70`}>
         <span className="text-lg font-bold">Ghairi</span>
         <span className="text-xs">Inasubiri ndege kuruka</span>
       </button>
     )
   } else if (bet?.status === 'won') {
     action = (
-      <div className="flex h-16 flex-1 flex-col items-center justify-center rounded-xl border border-primary text-primary">
+      <div className={`${ACTION_CLASS} border border-primary text-primary`}>
         <span className="text-sm font-semibold">Umeshinda {bet.multiplier?.toFixed(2)}x</span>
         <span className="text-xl font-bold tabular-nums">TZS {formatTzs(bet.payout ?? 0)}</span>
       </div>
     )
   } else if (bet?.status === 'lost') {
     action = (
-      <div className="flex h-16 flex-1 items-center justify-center rounded-xl border border-border text-muted-foreground">
+      <div className={`${ACTION_CLASS} border border-border text-muted-foreground`}>
         Dau limepotea raundi hii
       </div>
     )
   } else if (queued) {
     action = (
-      <button type="button" onClick={() => setQueued(false)} className="flex h-16 flex-1 flex-col items-center justify-center rounded-xl bg-crash text-foreground">
+      <button type="button" onClick={() => setQueued(false)} className={`${ACTION_CLASS} bg-crash text-foreground`}>
         <span className="text-lg font-bold">Ghairi</span>
         <span className="text-xs">Inasubiri raundi ijayo</span>
       </button>
@@ -153,88 +154,93 @@ export function AviatorBetPanel({ slot, roundId, phase, multiplier, bet, signedI
         type="button"
         onClick={() => (nextRound ? setQueued(true) : roundId !== null && placeBet(roundId))}
         disabled={pending || stakeInvalid || autoInvalid}
-        className="flex h-16 flex-1 flex-col items-center justify-center rounded-xl bg-primary text-primary-foreground disabled:opacity-60"
+        className={`${ACTION_CLASS} bg-primary text-primary-foreground disabled:opacity-60`}
       >
-        <span className="text-sm font-semibold uppercase">{nextRound ? 'Weka dau · raundi ijayo' : 'Weka dau'}</span>
+        <span className="text-sm font-semibold uppercase">{nextRound ? 'Weka dau · raundi ijayo' : 'Bet'}</span>
         <span className="text-xl font-bold tabular-nums">TZS {formatTzs(Number.isFinite(stake) ? stake : 0)}</span>
       </button>
     )
   }
 
   const stakeId = `aviator-stake-${slot}`
+  const autoToggleId = `aviator-auto-toggle-${slot}`
   const autoId = `aviator-auto-${slot}`
 
   return (
-    <section aria-label={`Dau la ${slot}`} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
-      <div className="flex gap-3">
-        <div className="flex w-40 shrink-0 flex-col gap-2">
-          <label htmlFor={stakeId} className="sr-only">Kiasi cha dau (TZS)</label>
-          <div className="flex h-10 items-center gap-1 rounded-full bg-background px-1">
-            <button type="button" onClick={() => adjustStake(-500)} disabled={locked} aria-label="Punguza dau" className="flex size-8 items-center justify-center rounded-full border border-border text-foreground disabled:opacity-50">
-              <Minus className="size-4" aria-hidden="true" />
-            </button>
-            <input
-              id={stakeId}
-              type="number"
-              inputMode="numeric"
-              min={AVIATOR_MIN_STAKE}
-              max={AVIATOR_MAX_STAKE}
-              value={Number.isFinite(stake) ? stake : ''}
-              onChange={(event) => setStake(Math.floor(Number(event.target.value)))}
-              disabled={locked}
-              className="w-full min-w-0 bg-transparent text-center font-bold tabular-nums text-foreground outline-none disabled:opacity-60"
-            />
-            <button type="button" onClick={() => adjustStake(500)} disabled={locked} aria-label="Ongeza dau" className="flex size-8 items-center justify-center rounded-full border border-border text-foreground disabled:opacity-50">
-              <Plus className="size-4" aria-hidden="true" />
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-1">
-            {QUICK_STAKES.map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setStake(value)}
-                disabled={locked}
-                className="rounded-full bg-background py-1 text-xs font-semibold tabular-nums text-muted-foreground hover:text-foreground disabled:opacity-50"
-              >
-                {formatTzs(value)}
-              </button>
-            ))}
-          </div>
-        </div>
-        {action}
-      </div>
-
-      <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+    <section aria-label={`Bet ${slot}`} className="flex flex-col gap-3 rounded-2xl bg-card p-4 sm:flex-row">
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="flex h-11 items-center gap-1 rounded-full bg-background px-1">
+          <label htmlFor={stakeId} className="sr-only">Stake for bet {slot} (TSh)</label>
+          <button type="button" onClick={() => adjustStake(-500)} disabled={locked} aria-label={`Decrease stake for bet ${slot}`} className="flex size-9 shrink-0 items-center justify-center rounded-full bg-card text-foreground disabled:opacity-50">
+            <Minus className="size-4" aria-hidden="true" />
+          </button>
           <input
-            type="checkbox"
-            checked={autoEnabled}
-            onChange={(event) => setAutoEnabled(event.target.checked)}
-            disabled={locked}
-            className="size-4 accent-primary"
-          />
-          Auto cashout
-        </label>
-        <div className="flex items-center gap-1">
-          <label htmlFor={autoId} className="sr-only">Toa moja kwa moja kwenye kizidisho</label>
-          <input
-            id={autoId}
+            id={stakeId}
             type="number"
-            inputMode="decimal"
-            step="0.01"
-            min={AVIATOR_MIN_AUTO}
-            max={AVIATOR_MAX_AUTO}
-            value={autoValue}
-            onChange={(event) => setAutoValue(event.target.value)}
-            disabled={locked || !autoEnabled}
-            className="h-8 w-20 rounded-full bg-background px-3 text-right text-sm font-semibold tabular-nums text-foreground disabled:opacity-50"
+            inputMode="numeric"
+            min={AVIATOR_MIN_STAKE}
+            max={AVIATOR_MAX_STAKE}
+            value={Number.isFinite(stake) ? stake : ''}
+            onChange={(event) => setStake(Math.floor(Number(event.target.value)))}
+            disabled={locked}
+            className="w-full min-w-0 bg-transparent text-center text-lg font-bold tabular-nums text-foreground outline-none disabled:opacity-60"
           />
-          <span className="text-sm text-muted-foreground">x</span>
+          <button type="button" onClick={() => adjustStake(500)} disabled={locked} aria-label={`Increase stake for bet ${slot}`} className="flex size-9 shrink-0 items-center justify-center rounded-full bg-card text-foreground disabled:opacity-50">
+            <Plus className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-4 gap-2">
+          {QUICK_STAKES.map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setStake(value)}
+              disabled={locked}
+              className="rounded-full bg-background py-1.5 text-xs font-semibold tabular-nums text-muted-foreground hover:text-foreground disabled:opacity-50"
+            >
+              {formatTzs(value)}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+          <label htmlFor={autoToggleId} className="whitespace-nowrap">Auto cash out at</label>
+          <label className="flex h-8 w-24 cursor-pointer items-center justify-center rounded-full bg-background text-sm font-semibold tabular-nums text-muted-foreground">
+            <input
+              id={autoToggleId}
+              type="checkbox"
+              checked={autoEnabled}
+              onChange={(event) => setAutoEnabled(event.target.checked)}
+              disabled={locked}
+              className="sr-only"
+            />
+            {autoEnabled ? (
+              <>
+                <label htmlFor={autoId} className="sr-only">Auto cash out multiplier</label>
+                <input
+                  id={autoId}
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min={AVIATOR_MIN_AUTO}
+                  max={AVIATOR_MAX_AUTO}
+                  value={autoValue}
+                  onChange={(event) => setAutoValue(event.target.value)}
+                  disabled={locked}
+                  className="w-full bg-transparent text-center text-foreground outline-none disabled:opacity-50"
+                />
+              </>
+            ) : (
+              'off'
+            )}
+          </label>
         </div>
       </div>
 
-      {autoInvalid ? <p className="text-sm text-crash">Auto cashout iwe kati ya {AVIATOR_MIN_AUTO}x na {AVIATOR_MAX_AUTO}x.</p> : null}
+      {action}
+
+      {autoInvalid ? <p className="text-sm text-crash sm:col-span-2">Auto cashout iwe kati ya {AVIATOR_MIN_AUTO}x na {AVIATOR_MAX_AUTO}x.</p> : null}
       {stakeInvalid ? <p className="text-sm text-crash">Dau liwe kati ya TZS {formatTzs(AVIATOR_MIN_STAKE)} na TZS {formatTzs(AVIATOR_MAX_STAKE)}.</p> : null}
       {message ? <p role="status" className="text-sm text-muted-foreground">{message}</p> : null}
     </section>

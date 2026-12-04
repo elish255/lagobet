@@ -1,19 +1,34 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import useSWR from 'swr'
-import { ArrowLeft, ShieldCheck, Volume2, VolumeX, Wallet } from 'lucide-react'
+import { Maximize2, ShieldCheck, Volume2, VolumeX, Wallet, X } from 'lucide-react'
 import { fetchPublicSettings, type PublicSettings } from '@/lib/settings'
 import { useAviatorSound } from '@/components/aviator/use-aviator-sound'
-import { elapsedForMultiplier, formatTzs, multiplierAt, multiplierTone, type AviatorPhase, type AviatorState } from '@/lib/aviator'
+import { elapsedForMultiplier, formatTzs, multiplierAt, type AviatorPhase, type AviatorState } from '@/lib/aviator'
 import { AviatorStage } from '@/components/aviator/aviator-stage'
 import { AviatorBetPanel } from '@/components/aviator/aviator-bet-panel'
-import { AviatorBetsList } from '@/components/aviator/aviator-bets-list'
+import { AviatorBetsList, multiplierStyle } from '@/components/aviator/aviator-bets-list'
 import { AVIATOR_LOADER_MS, AviatorLoader } from '@/components/aviator/aviator-loader'
 
 const STALE_SYNC_MS = 2500
 const STATE_RETRY_MAX_MS = 4000
+
+const AVIATOR_THEME = {
+  '--background': '#0c0c0d',
+  '--foreground': '#ffffff',
+  '--card': '#1b1c1d',
+  '--primary': '#28a909',
+  '--primary-foreground': '#ffffff',
+  '--crash': '#e5173f',
+  '--muted-foreground': '#9a9ca2',
+  '--border': '#2a2b2d',
+  '--aviator-glow': 'rgb(24 74 110 / 0.6)',
+  '--aviator-low': '#3ea6ff',
+  '--aviator-mid': '#a35cff',
+  '--aviator-high': '#ff3fa4',
+} as CSSProperties
 
 // Must keep a stable identity: SWR restarts its polling timer whenever refreshInterval changes,
 // and this component re-renders every animation frame, so an inline function never lets the timer fire.
@@ -40,6 +55,14 @@ function useFrameClock(active: boolean) {
     return () => cancelAnimationFrame(frame)
   }, [active])
   return now
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) {
+    void document.exitFullscreen().catch(() => undefined)
+    return
+  }
+  void document.documentElement.requestFullscreen().catch(() => undefined)
 }
 
 export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
@@ -99,96 +122,110 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
     void mutate()
   }
 
+  const statusLabel = phase === 'betting' ? 'Next flight in' : phase === 'flying' ? 'Flying' : 'Flew away'
+  const statusValue = phase === 'betting' ? `${(countdownMs / 1000).toFixed(1)}s` : `${multiplier.toFixed(2)}x`
+
   return (
-    <div className="flex flex-col gap-4">
-      <header className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 rounded-2xl bg-background p-3 text-foreground sm:p-4" style={AVIATOR_THEME}>
+      <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link href="/" aria-label="Rudi Lagobet" className="flex size-9 items-center justify-center rounded-lg border border-border text-foreground">
-            <ArrowLeft className="size-4" aria-hidden="true" />
+          <Link href="/" aria-label="Exit Aviator" className="flex items-center gap-2 rounded-full bg-card px-3 py-2 text-sm font-semibold text-foreground">
+            <X className="size-4" aria-hidden="true" />
+            EXIT
           </Link>
           <h1 className="text-2xl font-black italic tracking-tight text-crash">Aviator</h1>
         </div>
-        <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={sound.toggle}
-          aria-pressed={sound.enabled}
-          aria-label={sound.enabled ? 'Zima sauti' : 'Washa sauti'}
-          title={sound.enabled ? 'Zima sauti' : 'Washa sauti'}
-          className={`flex size-9 items-center justify-center rounded-lg border border-border transition ${sound.enabled ? 'text-primary' : 'text-muted-foreground'}`}
-        >
-          {sound.enabled ? <Volume2 className="size-4" aria-hidden="true" /> : <VolumeX className="size-4" aria-hidden="true" />}
-        </button>
-        {signedIn ? (
-          <div className="flex items-center gap-2 text-sm">
-            <Wallet className="size-4 text-muted-foreground" aria-hidden="true" />
-            <span className="sr-only">Salio</span>
-            <span className="font-bold tabular-nums text-primary">TZS {formatTzs(balance)}</span>
-          </div>
-        ) : (
-          <Link href="/auth?next=/aviator" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Ingia</Link>
-        )}
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={toggleFullscreen} aria-label="Full screen" title="Full screen" className="flex size-9 items-center justify-center rounded-full bg-card text-foreground">
+            <Maximize2 className="size-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={sound.toggle}
+            aria-pressed={sound.enabled}
+            aria-label={sound.enabled ? 'Zima sauti' : 'Washa sauti'}
+            title={sound.enabled ? 'Zima sauti' : 'Washa sauti'}
+            className={`flex size-9 items-center justify-center rounded-full bg-card transition ${sound.enabled ? 'text-primary' : 'text-muted-foreground'}`}
+          >
+            {sound.enabled ? <Volume2 className="size-4" aria-hidden="true" /> : <VolumeX className="size-4" aria-hidden="true" />}
+          </button>
+          {signedIn ? (
+            <div className="flex items-center gap-2 rounded-full bg-card px-3 py-2 text-sm">
+              <Wallet className="size-4 text-muted-foreground" aria-hidden="true" />
+              <span className="sr-only">Salio</span>
+              <span className="font-bold tabular-nums text-primary">TZS {formatTzs(balance)}</span>
+            </div>
+          ) : (
+            <Link href="/auth?next=/aviator" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Login</Link>
+          )}
         </div>
       </header>
 
-      <div className="flex flex-col gap-4 lg:flex-row-reverse">
-        <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <ol aria-label="Raundi zilizopita" className="flex gap-2 overflow-x-auto pb-1">
-            {(data?.history ?? []).map((item) => (
-              <li key={item.id} className={`shrink-0 rounded-full bg-card px-3 py-1 text-xs font-bold tabular-nums ${multiplierTone(item.crash_point)}`}>
-                {Number(item.crash_point).toFixed(2)}x
-              </li>
-            ))}
-          </ol>
+      <ol aria-label="Raundi zilizopita" className="flex gap-2 overflow-x-auto pb-1">
+        {(data?.history ?? []).map((item) => (
+          <li key={item.id} className="shrink-0 rounded-full bg-card px-2.5 py-1 text-xs font-bold tabular-nums" style={multiplierStyle(item.crash_point)}>
+            {Number(item.crash_point).toFixed(2)}x
+          </li>
+        ))}
+      </ol>
 
-          {error && !data ? (
-            <div className="flex h-64 items-center justify-center rounded-xl border border-border bg-card p-6 text-center text-muted-foreground sm:h-80">
-              Imeshindikana kuunganisha na mchezo. Inajaribu tena...
-            </div>
-          ) : (
-            <div className="relative">
-              <AviatorStage phase={phase} multiplier={multiplier} elapsedMs={elapsedMs} countdownMs={countdownMs} reconnecting={reconnecting} />
-              <AviatorLoader done={loaderDone} />
-            </div>
-          )}
-
-          <div className="grid gap-4 md:grid-cols-2">
-            {([1, 2] as const).map((slot) => (
-              <AviatorBetPanel
-                key={slot}
-                slot={slot}
-                roundId={round?.id ?? null}
-                phase={phase}
-                multiplier={multiplier}
-                bet={myBets.find((bet) => bet.slot === slot)}
-                signedIn={signedIn}
-                balance={balance}
-                onChanged={refresh}
-              />
-            ))}
-          </div>
-
-          <details className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
-            <summary className="flex cursor-pointer items-center gap-2 font-semibold text-foreground">
-              <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
-              Haki ya mchezo (provably fair)
-            </summary>
-            <div className="mt-3 flex flex-col gap-2 leading-relaxed">
-              <p>Kila raundi ina seed ya siri. Hash yake (SHA-256) inaonyeshwa kabla ndege haijaruka, na seed yenyewe hufunuliwa baada ya ndege kuondoka. Hivyo matokeo hayawezi kubadilishwa katikati ya raundi.</p>
-              <p className="break-all"><span className="text-foreground">Hash ya raundi #{round?.id ?? '-'}:</span> <span className="font-mono text-xs">{round?.seed_hash ?? '-'}</span></p>
-              {round?.server_seed ? (
-                <p className="break-all"><span className="text-foreground">Seed iliyofunuliwa:</span> <span className="font-mono text-xs">{round.server_seed}</span></p>
-              ) : null}
-              <p>Kizidisho = floor(97 / (1 − r)) / 100, ambapo r ni biti 52 za kwanza za SHA-256(&quot;crash:&quot; + seed) zikigawanywa kwa 2^52. RTP ni 97%.</p>
-              {lastCrashed ? <p>Raundi iliyopita: <span className={multiplierTone(lastCrashed.crash_point)}>{Number(lastCrashed.crash_point).toFixed(2)}x</span></p> : null}
-            </div>
-          </details>
+      {error && !data ? (
+        <div className="flex h-64 items-center justify-center rounded-2xl bg-card p-6 text-center text-muted-foreground sm:h-80">
+          Imeshindikana kuunganisha na mchezo. Inajaribu tena...
         </div>
+      ) : (
+        <div className="relative">
+          <AviatorStage
+            phase={phase}
+            multiplier={multiplier}
+            elapsedMs={elapsedMs}
+            countdownMs={countdownMs}
+            reconnecting={reconnecting}
+            soundEnabled={sound.enabled}
+            onToggleSound={sound.toggle}
+          />
+          <AviatorLoader done={loaderDone} />
+        </div>
+      )}
 
-        <aside className="lg:w-80 lg:shrink-0">
-          <AviatorBetsList bets={data?.bets ?? []} betsCount={data?.bets_count ?? 0} myHistory={data?.my_history ?? []} signedIn={signedIn} />
-        </aside>
+      <div className="flex items-center justify-between rounded-xl bg-card px-4 py-3 text-sm font-semibold uppercase tracking-wide">
+        <span className="text-muted-foreground">{statusLabel}</span>
+        <span className="tabular-nums text-crash">{statusValue}</span>
       </div>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        {([1, 2] as const).map((slot) => (
+          <AviatorBetPanel
+            key={slot}
+            slot={slot}
+            roundId={round?.id ?? null}
+            phase={phase}
+            multiplier={multiplier}
+            bet={myBets.find((bet) => bet.slot === slot)}
+            signedIn={signedIn}
+            balance={balance}
+            onChanged={refresh}
+          />
+        ))}
+      </div>
+
+      <AviatorBetsList bets={data?.bets ?? []} betsCount={data?.bets_count ?? 0} myHistory={data?.my_history ?? []} signedIn={signedIn} />
+
+      <details className="rounded-xl bg-card p-4 text-sm text-muted-foreground">
+        <summary className="flex cursor-pointer items-center gap-2 font-semibold text-foreground">
+          <ShieldCheck className="size-4 text-primary" aria-hidden="true" />
+          Haki ya mchezo (provably fair)
+        </summary>
+        <div className="mt-3 flex flex-col gap-2 leading-relaxed">
+          <p>Kila raundi ina seed ya siri. Hash yake (SHA-256) inaonyeshwa kabla ndege haijaruka, na seed yenyewe hufunuliwa baada ya ndege kuondoka. Hivyo matokeo hayawezi kubadilishwa katikati ya raundi.</p>
+          <p className="break-all"><span className="text-foreground">Hash ya raundi #{round?.id ?? '-'}:</span> <span className="font-mono text-xs">{round?.seed_hash ?? '-'}</span></p>
+          {round?.server_seed ? (
+            <p className="break-all"><span className="text-foreground">Seed iliyofunuliwa:</span> <span className="font-mono text-xs">{round.server_seed}</span></p>
+          ) : null}
+          <p>Kizidisho = floor(97 / (1 − r)) / 100, ambapo r ni biti 52 za kwanza za SHA-256(&quot;crash:&quot; + seed) zikigawanywa kwa 2^52. RTP ni 97%.</p>
+          {lastCrashed ? <p>Raundi iliyopita: <span style={multiplierStyle(lastCrashed.crash_point)}>{Number(lastCrashed.crash_point).toFixed(2)}x</span></p> : null}
+        </div>
+      </details>
 
       <p className="text-center text-xs text-muted-foreground">Huduma hii ni ya watu wenye miaka 18 na zaidi. Cheza kwa uwajibikaji.</p>
     </div>
