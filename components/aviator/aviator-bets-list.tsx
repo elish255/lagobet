@@ -1,13 +1,17 @@
 'use client'
 
 import { memo, useState, type CSSProperties } from 'react'
-import { formatTzs, type AviatorHistoryBet, type AviatorPublicBet } from '@/lib/aviator'
+import { formatTzs, type AviatorHistoryBet, type AviatorPublicBet, type AviatorPhase } from '@/lib/aviator'
 
 type Props = {
   bets: AviatorPublicBet[]
   betsCount: number
   myHistory: AviatorHistoryBet[]
   signedIn: boolean
+  roundId: number
+  phase: AviatorPhase
+  multiplier: number
+  crashPoint: number | null
 }
 
 type Tab = 'all' | 'previous' | 'top'
@@ -20,8 +24,9 @@ const TABS: { value: Tab; label: string }[] = [
 
 const AVATAR_COUNT = 17
 
-// Clearly labelled visual demo rows are shown only while the current round has
-// no real player bets. They never enter the wallet, round totals, or database.
+// Demo spectators are a clearly-labelled visual simulation. Their stakes and
+// cashout targets are deterministic within a round, then change for the next
+// round. They never enter the real bets API, wallet, or database.
 const DEMO_PLAYERS = [
   'f***2','o***n','o***4','l***u','s***y','g***8','o***0','w***g','a***9','y***p',
   'm***c','i***f','k***0','i***5','a***h','r***9','p***8','k***z','d***s','c***o',
@@ -29,17 +34,39 @@ const DEMO_PLAYERS = [
   'h***e','p***6','b***e','s***w','g***e',
 ]
 const DEMO_STAKES = [100000,100000,100000,50000,50000,30000,20000,19200,10000,10000,10000,6800,5000,5000,5000,5000,5000,5000,5000,5000,2500,2000,1500,1200,1000,1000,700,500,500,300,300,200,200,100,100]
-const DEMO_MULTIPLIERS: (number | null)[] = [1.11,null,1.75,1.57,1.28,1.82,1.68,null,3.49,null,1.20,null,null,1.77,null,1.84,null,null,1.60,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null]
-const DEMO_BETS: AviatorPublicBet[] = DEMO_PLAYERS.map((player, index) => {
-  const multiplier = DEMO_MULTIPLIERS[index]
-  return {
-    player,
-    stake: DEMO_STAKES[index],
-    multiplier,
-    payout: multiplier ? Math.floor(DEMO_STAKES[index] * multiplier) : null,
-    status: multiplier ? 'won' : 'lost',
+
+function roundRandom(seed: number) {
+  let value = (seed ^ 0x9e3779b9) >>> 0
+  return () => {
+    value = (value + 0x6D2B79F5) >>> 0
+    let t = value
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
-})
+}
+
+function makeDemoBets(roundId: number, phase: AviatorPhase, multiplier: number, crashPoint: number | null): AviatorPublicBet[] {
+  const random = roundRandom(roundId || 1)
+  return DEMO_PLAYERS.map((player, index) => {
+    // Stakes and cashout targets change between rounds, but remain stable
+    // throughout the same round because the round ID seeds this generator.
+    const stake = Math.max(100, Math.round((DEMO_STAKES[index] * (0.65 + random() * 0.8)) / 100) * 100)
+    // Bias many demo players toward early cashouts, with a few later ones.
+    const target = Math.round((1.08 + Math.pow(random(), 2.15) * 5.2) * 100) / 100
+    const hasCashedOut = phase === 'flying' && multiplier >= target
+    const won = hasCashedOut || (phase === 'crashed' && crashPoint !== null && target <= crashPoint)
+    const lost = phase === 'crashed' && !won
+    const cashout = won ? target : null
+    return {
+      player,
+      stake,
+      multiplier: cashout,
+      payout: cashout ? Math.floor(stake * cashout) : null,
+      status: won ? 'won' : lost ? 'lost' : 'active',
+    }
+  })
+}
 
 // Keep the same player avatar stable between refreshes without exposing user IDs.
 function avatarForPlayer(player: string) {
@@ -71,13 +98,13 @@ export function multiplierStyle(value: number): CSSProperties {
   return { color: 'var(--aviator-low)' }
 }
 
-export const AviatorBetsList = memo(function AviatorBetsList({ bets, betsCount, myHistory, signedIn }: Props) {
+export const AviatorBetsList = memo(function AviatorBetsList({ bets, betsCount, myHistory, signedIn, roundId, phase, multiplier, crashPoint }: Props) {
   const [tab, setTab] = useState<Tab>('all')
   const showingDemo = bets.length === 0
-  const visibleBets = showingDemo ? DEMO_BETS : bets
-  const visibleCount = showingDemo ? DEMO_BETS.length : Math.max(betsCount, bets.length)
+  const visibleBets = showingDemo ? makeDemoBets(roundId, phase, multiplier, crashPoint) : bets
+  const visibleCount = showingDemo ? DEMO_PLAYERS.length : Math.max(betsCount, bets.length)
   const totalWin = visibleBets.reduce((sum, bet) => sum + (bet.payout ?? 0), 0)
-  const winningBets = visibleBets.filter((bet) => bet.payout).length
+  const winningBets = visibleBets.filter((bet) => bet.status === 'won').length
   const progressPercent = visibleCount > 0 ? Math.min(100, (winningBets / visibleCount) * 100) : 0
   const topWins = visibleBets
     .filter((bet) => bet.payout)
@@ -131,7 +158,7 @@ export const AviatorBetsList = memo(function AviatorBetsList({ bets, betsCount, 
             <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${progressPercent}%` }} />
           </div>
           <BetsTable
-            rows={visibleBets.map((bet, index) => ({ key: `${bet.player}-${index}`, label: bet.player, stake: bet.stake, multiplier: bet.multiplier, payout: bet.payout, avatar: avatarForPlayer(bet.player) }))}
+            rows={visibleBets.map((bet, index) => ({ key: `${bet.player}-${index}`, label: bet.player, stake: bet.stake, multiplier: bet.multiplier, payout: bet.payout, avatar: avatarForPlayer(bet.player), status: bet.status }))}
             empty="No bets in this round yet."
             labelHeader="Player"
           />
@@ -158,7 +185,7 @@ export const AviatorBetsList = memo(function AviatorBetsList({ bets, betsCount, 
 
       {tab === 'top' ? (
         <BetsTable
-          rows={topWins.map((bet, index) => ({ key: `${bet.player}-${index}`, label: bet.player, stake: bet.stake, multiplier: bet.multiplier, payout: bet.payout, avatar: avatarForPlayer(bet.player) }))}
+          rows={topWins.map((bet, index) => ({ key: `${bet.player}-${index}`, label: bet.player, stake: bet.stake, multiplier: bet.multiplier, payout: bet.payout, avatar: avatarForPlayer(bet.player), status: bet.status }))}
           empty="No wins in this round yet."
           labelHeader="Player"
         />
@@ -167,7 +194,7 @@ export const AviatorBetsList = memo(function AviatorBetsList({ bets, betsCount, 
   )
 })
 
-type Row = { key: string; label: string; stake: number; multiplier: number | null; payout: number | null; avatar?: number }
+type Row = { key: string; label: string; stake: number; multiplier: number | null; payout: number | null; avatar?: number; status?: 'active' | 'won' | 'lost' }
 
 function BetsTable({ rows, empty, labelHeader }: { rows: Row[]; empty: string; labelHeader: string }) {
   if (rows.length === 0) return <p className="py-6 text-center text-sm text-muted-foreground">{empty}</p>
@@ -208,7 +235,7 @@ function BetsTable({ rows, empty, labelHeader }: { rows: Row[]; empty: string; l
                 )}
               </td>
               <td className="rounded-r-xl px-3 py-2.5 text-right font-semibold tabular-nums">
-                {row.payout ? formatTzs(row.payout) : <span className="font-normal text-muted-foreground">-</span>}
+                {row.payout ? formatTzs(row.payout) : <span className="font-normal text-muted-foreground">{row.multiplier === null && row.status === 'lost' ? 'Crashed' : '-'}</span>}
               </td>
             </tr>
           ))}
