@@ -5,7 +5,7 @@ const VIEWER_KEY = 'lagobet-aviator-viewer'
 
 const numberFormat = new Intl.NumberFormat('en-US')
 
-const AVATAR_TONES = ['bg-primary', 'bg-crash', 'bg-muted-foreground'] as const
+const ONLINE_AVATARS = [2, 5, 9] as const
 
 type OnlinePlayers = { players: number }
 
@@ -37,8 +37,15 @@ export function AviatorOnlineCounter() {
   return (
     <div className="absolute bottom-3 right-3 z-10 flex items-center gap-2 rounded-full bg-card/85 py-1 pl-1 pr-3 text-sm font-semibold text-foreground">
       <span className="flex -space-x-2" aria-hidden="true">
-        {AVATAR_TONES.map((tone) => (
-          <span key={tone} className={`size-6 rounded-full border-2 border-card ${tone}`} />
+        {ONLINE_AVATARS.map((avatar) => (
+          <img
+            key={avatar}
+            src={`/images/aviator-avatars/${avatar}.webp`}
+            alt=""
+            width={24}
+            height={24}
+            className="size-6 rounded-full border-2 border-card object-cover"
+          />
         ))}
       </span>
       <span className="tabular-nums" aria-live="polite">

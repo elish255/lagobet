@@ -1,0 +1,8 @@
+KekaBets Aviator integration notes
+
+- Reused the 17 WebP avatar images supplied in kekabets.com/img/avatars/.
+- Adapted the KekaBets All Bets presentation (avatar stack, avatar per player row, count/progress/total-win summary) to Lagobet's existing Aviator UI.
+- Lagobet's own /api/aviator/state endpoint and lagobet_aviator_state database RPC remain the live data source. This preserves Lagobet wallet, bet placement, cashout, settlement, and provably-fair round logic.
+- The supplied KekaBets _serverFn HTML is a serialized response snapshot (sample round data), not reusable server source code or a live API endpoint. It was not copied as a data source because doing so would display stale/foreign sample bets as if they were Lagobet players.
+- The supplied aviator-BEaG8Blq.js is a production bundle tied to KekaBets' own chunk files and backend. It was not dropped into Lagobet because it would conflict with Lagobet's Next.js components and game state.
+- Online player count continues to come from Lagobet's own presence endpoint; the avatar images are decorative player representations. Bet rows show only actual Lagobet bets returned by the database.
