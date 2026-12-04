@@ -9,6 +9,10 @@ export function multiplierAt(elapsedMs: number) {
   return Math.floor(Math.exp(GROWTH_PER_MS * Math.max(0, elapsedMs)) * 100) / 100
 }
 
+export function elapsedForMultiplier(multiplier: number) {
+  return Math.log(Math.max(multiplier, 1)) / GROWTH_PER_MS
+}
+
 export type AviatorPhase = 'betting' | 'flying' | 'crashed'
 
 export type AviatorRound = {

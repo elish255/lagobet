@@ -69,6 +69,28 @@
   }
 }
 
+@keyframes aviator-fly-away {
+  from {
+    transform: translate(0, 0);
+    opacity: 1;
+  }
+  to {
+    transform: translate(140%, -260%);
+    opacity: 0;
+  }
+}
+
+.aviator-fly-away {
+  animation: aviator-fly-away 900ms cubic-bezier(0.55, 0, 1, 0.45) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aviator-fly-away {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

@@ -6,11 +6,20 @@ import useSWR from 'swr'
 import { ArrowLeft, ShieldCheck, Volume2, VolumeX, Wallet } from 'lucide-react'
 import { fetchPublicSettings, type PublicSettings } from '@/lib/settings'
 import { useAviatorSound } from '@/components/aviator/use-aviator-sound'
-import { formatTzs, multiplierAt, multiplierTone, type AviatorPhase, type AviatorState } from '@/lib/aviator'
+import { elapsedForMultiplier, formatTzs, multiplierAt, multiplierTone, type AviatorPhase, type AviatorState } from '@/lib/aviator'
 import { AviatorStage } from '@/components/aviator/aviator-stage'
 import { AviatorBetPanel } from '@/components/aviator/aviator-bet-panel'
 import { AviatorBetsList } from '@/components/aviator/aviator-bets-list'
 import { AVIATOR_LOADER_MS, AviatorLoader } from '@/components/aviator/aviator-loader'
+
+const STALE_SYNC_MS = 2500
+const STATE_RETRY_MAX_MS = 4000
+
+// Must keep a stable identity: SWR restarts its polling timer whenever refreshInterval changes,
+// and this component re-renders every animation frame, so an inline function never lets the timer fire.
+function stateRefreshInterval(latest?: AviatorState) {
+  return latest?.round.phase === 'crashed' ? 900 : 300
+}
 
 async function fetchState(url: string): Promise<AviatorState> {
   const response = await fetch(url, { cache: 'no-store' })
@@ -35,12 +44,19 @@ function useFrameClock(active: boolean) {
 
 export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
   const offsetRef = useRef(0)
+  const lastSyncRef = useRef(0)
   const { data, error, mutate } = useSWR<AviatorState>('/api/aviator/state', fetchState, {
-    refreshInterval: (latest) => (latest?.round.phase === 'crashed' ? 900 : 300),
+    refreshInterval: stateRefreshInterval,
     dedupingInterval: 0,
     revalidateOnFocus: true,
+    // SWR pauses refreshInterval while an error is cached and backs off for minutes by default,
+    // which left the client extrapolating a finished round forever.
+    onErrorRetry: (_error, _key, _config, revalidate, { retryCount }) => {
+      window.setTimeout(() => revalidate({ retryCount }), Math.min(1000 * 2 ** Math.min(retryCount, 2), STATE_RETRY_MAX_MS))
+    },
     onSuccess: (state) => {
       offsetRef.current = state.server_time - Date.now()
+      lastSyncRef.current = state.server_time
     },
   })
 
@@ -56,7 +72,14 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
 
   let phase: AviatorPhase = round?.phase ?? 'betting'
   if (round && phase !== 'crashed') phase = serverNow < round.starts_at ? 'betting' : 'flying'
-  const elapsedMs = round && phase === 'flying' ? serverNow - round.starts_at : 0
+  const reconnecting = phase === 'flying' && serverNow - lastSyncRef.current > STALE_SYNC_MS
+  const elapsedMs = !round
+    ? 0
+    : phase === 'flying'
+      ? Math.min(serverNow, lastSyncRef.current + STALE_SYNC_MS) - round.starts_at
+      : phase === 'crashed' && round.crash_point
+        ? elapsedForMultiplier(round.crash_point)
+        : 0
   const multiplier = phase === 'flying' ? multiplierAt(elapsedMs) : phase === 'crashed' ? round?.crash_point ?? 1 : 1
   const countdownMs = round ? Math.max(0, round.starts_at - serverNow) : 0
 
@@ -124,7 +147,7 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
             </div>
           ) : (
             <div className="relative">
-              <AviatorStage phase={phase} multiplier={multiplier} elapsedMs={elapsedMs} countdownMs={countdownMs} />
+              <AviatorStage phase={phase} multiplier={multiplier} elapsedMs={elapsedMs} countdownMs={countdownMs} reconnecting={reconnecting} />
               <AviatorLoader done={loaderDone} />
             </div>
           )}
