@@ -1,5 +1,5 @@
 import AuthForm from '@/components/auth-form'
-import AdminDashboard, { type AdminAuditRow, type AdminDeposit, type AdminMarketEvent, type AdminPromo, type AdminUser, type AdminWithdrawal } from '@/components/admin-dashboard'
+import AdminDashboard, { type AdminAuditRow, type AdminAviatorBet, type AdminAviatorRound, type AdminDeposit, type AdminMarketEvent, type AdminPromo, type AdminUser, type AdminWithdrawal } from '@/components/admin-dashboard'
 import { AdminAccessDenied, AdminBootstrapForm } from '@/components/admin-access'
 import { getAdminContext } from '@/lib/server/admin'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -22,7 +22,7 @@ export default async function EllyAdminPage() {
   if (!context.isAdmin) return <AdminAccessDenied />
 
   const now = new Date().toISOString()
-  const [authUsersResult, profilesResult, walletsResult, depositsResult, withdrawalsResult, promosResult, auditResult, marketEventsResult] = await Promise.all([
+  const [authUsersResult, profilesResult, walletsResult, depositsResult, withdrawalsResult, promosResult, auditResult, marketEventsResult, aviatorRoundsResult, aviatorBetsResult] = await Promise.all([
     admin.auth.admin.listUsers({ page: 1, perPage: 100 }),
     admin.from('lagobet_profiles').select('user_id, username, display_name, phone'),
     admin.from('lagobet_wallets').select('user_id, balance_tzs'),
@@ -31,9 +31,11 @@ export default async function EllyAdminPage() {
     admin.from('lagobet_promo_codes').select('code, active, created_at').order('created_at', { ascending: false }),
     admin.from('lagobet_admin_audit_log').select('id, action, target_user_id, details, created_at').order('created_at', { ascending: false }).limit(30),
     admin.from('lagobet_events').select('id, competition, home_team, away_team, starts_at, status, odds_markets, disabled_market_ids').eq('is_active', true).eq('is_demo', false).eq('status', 'open').gt('starts_at', now).order('starts_at', { ascending: true }).limit(100),
+    admin.from('lagobet_aviator_rounds').select('id, crash_point, seed_hash, starts_at, crashes_at, settled').order('id', { ascending: false }).limit(50),
+    admin.from('lagobet_aviator_bets').select('id, round_id, user_id, slot, stake_tzs, auto_cashout, status, cashout_multiplier, payout_tzs, created_at').order('created_at', { ascending: false }).limit(100),
   ])
 
-  if (authUsersResult.error || profilesResult.error || walletsResult.error || depositsResult.error || withdrawalsResult.error || promosResult.error || auditResult.error || marketEventsResult.error) {
+  if (authUsersResult.error || profilesResult.error || walletsResult.error || depositsResult.error || withdrawalsResult.error || promosResult.error || auditResult.error || marketEventsResult.error || aviatorRoundsResult.error || aviatorBetsResult.error) {
     return <main className="flex min-h-screen items-center justify-center px-4"><p className="max-w-md rounded-xl border border-border bg-card p-6 text-sm leading-relaxed">Taarifa za admin hazikuweza kupakiwa. Hakiki mipangilio ya Supabase kisha jaribu tena.</p></main>
   }
 
@@ -61,5 +63,15 @@ export default async function EllyAdminPage() {
     disabled_market_ids: Array.isArray(event.disabled_market_ids) ? event.disabled_market_ids : [],
   }))
 
-  return <AdminDashboard adminPhone={context.user.phone ?? ''} users={users} deposits={deposits} withdrawals={withdrawals} promos={promos} audit={audit} marketEvents={marketEvents} />
+  const aviatorRounds: AdminAviatorRound[] = (aviatorRoundsResult.data ?? []).map((round) => ({ ...round, crash_point: Number(round.crash_point) }))
+  const aviatorBets: AdminAviatorBet[] = (aviatorBetsResult.data ?? []).map((bet) => ({
+    ...bet,
+    player: profiles.get(bet.user_id)?.username || 'mchezaji',
+    stake_tzs: Number(bet.stake_tzs),
+    auto_cashout: bet.auto_cashout === null ? null : Number(bet.auto_cashout),
+    cashout_multiplier: bet.cashout_multiplier === null ? null : Number(bet.cashout_multiplier),
+    payout_tzs: bet.payout_tzs === null ? null : Number(bet.payout_tzs),
+  }))
+
+  return <AdminDashboard adminPhone={context.user.phone ?? ''} users={users} deposits={deposits} withdrawals={withdrawals} promos={promos} audit={audit} marketEvents={marketEvents} aviatorRounds={aviatorRounds} aviatorBets={aviatorBets} />
 }

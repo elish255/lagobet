@@ -3,6 +3,12 @@ import { multiplierAt, type AviatorPhase } from '@/lib/aviator'
 
 const CURVE_POINTS = 48
 const BETTING_WINDOW_MS = 6000
+const TIME_WINDOW_MS = 15000
+const HEIGHT_CEILING_MULTIPLIER = 20
+
+function heightFraction(value: number) {
+  return Math.min(1, Math.log(Math.max(value, 1)) / Math.log(HEIGHT_CEILING_MULTIPLIER))
+}
 
 type Props = {
   phase: AviatorPhase
@@ -12,12 +18,10 @@ type Props = {
 }
 
 export function AviatorStage({ phase, multiplier, elapsedMs, countdownMs }: Props) {
-  const timeScale = Math.max(elapsedMs, 8000)
-  const valueScale = Math.max(multiplier, 2)
   const points = Array.from({ length: CURVE_POINTS }, (_, index) => {
     const time = (elapsedMs * index) / (CURVE_POINTS - 1)
-    const x = (time / timeScale) * 92
-    const y = 92 - ((multiplierAt(time) - 1) / (valueScale - 1)) * 70
+    const x = Math.min(92, (time / TIME_WINDOW_MS) * 92)
+    const y = 92 - heightFraction(multiplierAt(time)) * 70
     return [x, y] as const
   })
   const [tipX, tipY] = points[points.length - 1]

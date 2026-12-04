@@ -10,7 +10,8 @@ import AdminPromoPanel from '@/components/admin-promo-panel'
 import AdminOverviewPanel from '@/components/admin-overview-panel'
 import AdminMarketsPanel from '@/components/admin-markets-panel'
 import AdminSettingsPanel from '@/components/admin-settings-panel'
-import { BadgePercent, LayoutDashboard, LogOut, ReceiptText, Search, SlidersHorizontal, TicketCheck, UsersRound, Wallet } from 'lucide-react'
+import AdminAviatorPanel from '@/components/admin-aviator-panel'
+import { BadgePercent, LayoutDashboard, LogOut, Plane, ReceiptText, Search, SlidersHorizontal, TicketCheck, UsersRound, Wallet } from 'lucide-react'
 
 export type AdminUser = {
   id: string
@@ -37,9 +38,30 @@ export type AdminMarketEvent = {
   disabled_market_ids: number[]
 }
 
-type Tab = 'overview' | 'markets' | 'users' | 'payments' | 'wallet' | 'promos' | 'settings'
+export type AdminAviatorRound = {
+  id: number
+  crash_point: number
+  seed_hash: string
+  starts_at: string
+  crashes_at: string
+  settled: boolean
+}
+export type AdminAviatorBet = {
+  id: string
+  round_id: number
+  player: string
+  slot: number
+  stake_tzs: number
+  auto_cashout: number | null
+  status: string
+  cashout_multiplier: number | null
+  payout_tzs: number | null
+  created_at: string
+}
 
-export default function AdminDashboard({ adminPhone, users, deposits, withdrawals, promos, audit, marketEvents }: {
+type Tab = 'overview' | 'markets' | 'aviator' | 'users' | 'payments' | 'wallet' | 'promos' | 'settings'
+
+export default function AdminDashboard({ adminPhone, users, deposits, withdrawals, promos, audit, marketEvents, aviatorRounds, aviatorBets }: {
   adminPhone: string
   users: AdminUser[]
   deposits: AdminDeposit[]
@@ -47,6 +69,8 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
   promos: AdminPromo[]
   audit: AdminAuditRow[]
   marketEvents: AdminMarketEvent[]
+  aviatorRounds: AdminAviatorRound[]
+  aviatorBets: AdminAviatorBet[]
 }) {
   const [tab, setTab] = useState<Tab>('overview')
   const [adminSearch, setAdminSearch] = useState('')
@@ -62,6 +86,7 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
   const tabs: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'markets', label: 'Masoko kwa mechi', icon: TicketCheck },
+    { id: 'aviator', label: 'Aviator', icon: Plane },
     { id: 'users', label: 'Watumiaji', icon: UsersRound },
     { id: 'payments', label: `Malipo${pendingWithdrawals ? ` (${pendingWithdrawals})` : ''}`, icon: ReceiptText },
     { id: 'wallet', label: 'Pochi', icon: Wallet },
@@ -70,7 +95,7 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
   ]
   const tabGroups: { label: string; ids: Tab[] }[] = [
     { label: 'Dashibodi', ids: ['overview'] },
-    { label: 'Uchezaji', ids: ['markets', 'users'] },
+    { label: 'Uchezaji', ids: ['markets', 'aviator', 'users'] },
     { label: 'Fedha', ids: ['payments', 'wallet'] },
     { label: 'Ukuaji', ids: ['promos'] },
     { label: 'Mipangilio', ids: ['settings'] },
@@ -132,6 +157,7 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
           <section aria-live="polite">
             {tab === 'overview' && <AdminOverviewPanel users={users} deposits={deposits} withdrawals={withdrawals} promos={promos} audit={audit} marketEvents={marketEvents} />}
             {tab === 'markets' && <AdminMarketsPanel events={marketEvents} />}
+            {tab === 'aviator' && <AdminAviatorPanel rounds={aviatorRounds} bets={aviatorBets} />}
             {tab === 'users' && <AdminUsersPanel users={users} audit={audit} />}
             {tab === 'payments' && <AdminPaymentsPanel deposits={deposits} withdrawals={withdrawals} users={users} />}
             {tab === 'wallet' && <AdminWalletPanel users={users} />}

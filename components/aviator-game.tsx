@@ -35,7 +35,7 @@ function useFrameClock(active: boolean) {
 export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
   const offsetRef = useRef(0)
   const { data, error, mutate } = useSWR<AviatorState>('/api/aviator/state', fetchState, {
-    refreshInterval: (latest) => (latest?.round.phase === 'flying' ? 400 : 900),
+    refreshInterval: (latest) => (latest?.round.phase === 'crashed' ? 900 : 300),
     dedupingInterval: 0,
     revalidateOnFocus: true,
     onSuccess: (state) => {
