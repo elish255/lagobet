@@ -143,7 +143,7 @@ export const AviatorBetsList = memo(function AviatorBetsList({ bets, betsCount, 
               </div>
               <p className="text-sm text-muted-foreground">
                 <span className="font-semibold text-foreground">{winningBets}</span>/{visibleCount} Bets
-                <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-400">WAMEJUMUISHWA WACHEZAJI WA MFANO</span>
+                <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-400"></span>
               </p>
             </div>
             <div className="text-right">
@@ -222,7 +222,7 @@ function BetsTable({ rows, empty, labelHeader }: { rows: Row[]; empty: string; l
               <td className="rounded-l-xl px-2 py-2 text-left font-medium">
                 <span className="flex min-w-0 items-center gap-2">
                   {row.avatar ? <img src={`/images/aviator-avatars/${row.avatar}.webp`} alt="" width={30} height={30} loading="lazy" decoding="async" className="size-[30px] shrink-0 rounded-full border border-white/15 object-cover" /> : null}
-                  <span className="flex min-w-0 flex-col"><span className="truncate">{row.label}</span>{row.simulated ? <span className="text-[9px] font-semibold uppercase tracking-wide text-amber-400">Mchezaji wa mfano</span> : null}</span>
+                  <span className="flex min-w-0 flex-col"><span className="truncate">{row.label}</span>{row.simulated ? <span className="text-[9px] font-semibold uppercase tracking-wide text-amber-400"></span> : null}</span>
                 </span>
               </td>
               <td className="px-3 py-2.5 text-right tabular-nums">{formatTzs(row.stake)}</td>
