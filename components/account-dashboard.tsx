@@ -1,0 +1,291 @@
+'use client'
+
+import Link from 'next/link'
+import { FormEvent, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { createClient } from '@/lib/supabase/client'
+import useSWR from 'swr'
+import { formatDate, formatMoney } from '@/lib/wallet'
+import { DEFAULT_DEPOSIT_LIMITS, fetchPublicSettings, type PublicSettings } from '@/lib/settings'
+import WalletTransactions from '@/components/wallet-transactions'
+import { ArrowDownToLine, ArrowUpFromLine, Eye, EyeOff, History, LogOut, ReceiptText, Settings, ShieldCheck } from 'lucide-react'
+
+const providers = ['Tigo', 'Airtel', 'Halopesa', 'Azampesa', 'Mpesa'] as const
+
+type Deposit = { id: string; amount_tzs: number | string; status: string; created_at: string; provider_reference: string | null }
+type Withdrawal = { id: string; amount_tzs: number | string; status: string; created_at: string; provider_reference: string | null }
+type Bet = { id: string; stake_tzs: number | string; total_odds: number | string; possible_payout_tzs: number | string; status: string; created_at: string }
+type Transaction = { id: string; kind: string; delta_tzs: number | string; balance_after_tzs: number | string; created_at: string }
+type Props = {
+  phone: string
+  displayName: string
+  username: string
+  referralCode: string
+  balance: number
+  deposits: Deposit[]
+  withdrawals: Withdrawal[]
+  bets: Bet[]
+  transactions: Transaction[]
+}
+
+export default function AccountDashboard({ phone, displayName, username, referralCode, balance, deposits, withdrawals, bets, transactions }: Props) {
+  const [amount, setAmount] = useState('25000')
+  const [depositPhone, setDepositPhone] = useState('')
+  const [provider, setProvider] = useState<(typeof providers)[number]>('Mpesa')
+  const [paymentId, setPaymentId] = useState('')
+  const [withdrawAmount, setWithdrawAmount] = useState('200000')
+  const [withdrawPhone, setWithdrawPhone] = useState('')
+  const [recipientName, setRecipientName] = useState('')
+  const [withdrawProvider, setWithdrawProvider] = useState<(typeof providers)[number]>('Mpesa')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [withdrawMessage, setWithdrawMessage] = useState('')
+  const [newUsername, setNewUsername] = useState(username)
+  const [profileMessage, setProfileMessage] = useState('')
+  const [balanceVisible, setBalanceVisible] = useState(true)
+  const depositKey = useRef<string | null>(null)
+  const withdrawalKey = useRef<string | null>(null)
+  const router = useRouter()
+  const { data: settings } = useSWR<PublicSettings>('/api/settings', fetchPublicSettings, { refreshInterval: 15_000, revalidateOnFocus: true })
+  const depositLimits = settings?.deposit ?? DEFAULT_DEPOSIT_LIMITS
+
+  async function startDeposit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setMessage('')
+    depositKey.current ??= crypto.randomUUID()
+    try {
+      const response = await fetch('/api/payments/collections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: Number(amount), phone: depositPhone, provider, idempotencyKey: depositKey.current }),
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        setMessage(result.error ?? 'Imeshindikana kuanzisha malipo.')
+        if (response.status >= 500) return
+        depositKey.current = null
+        return
+      }
+      depositKey.current = null
+      setPaymentId(result.depositId)
+      setMessage('Ombi limetumwa. Thibitisha kwenye simu yako, kisha angalia hali hapa chini.')
+      router.refresh()
+    } catch {
+      setMessage('Mtandao haupatikani. Ombi linaweza kuwa limefika; angalia historia kabla ya kujaribu tena.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function refreshPayment(id = paymentId) {
+    if (!id) return
+    setBusy(true)
+    setMessage('Tunaangalia hali ya malipo…')
+    try {
+      const response = await fetch(`/api/payments/${encodeURIComponent(id)}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        setMessage(result.error ?? 'Hali ya malipo haikupatikana.')
+        return
+      }
+      setMessage(result.status === 'paid' ? 'Malipo yamethibitishwa na pochi imesasishwa.' : result.status === 'failed' ? 'Malipo hayakufanikiwa.' : 'Malipo bado yanasubiri uthibitisho wa simu.')
+      router.refresh()
+    } catch {
+      setMessage('Hali ya malipo haikupatikana. Jaribu tena.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function startWithdrawal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setWithdrawMessage('')
+    withdrawalKey.current ??= crypto.randomUUID()
+    try {
+      const response = await fetch('/api/payments/disbursements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: Number(withdrawAmount), phone: withdrawPhone, provider: withdrawProvider, recipientName, idempotencyKey: withdrawalKey.current }),
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        setWithdrawMessage(result.error ?? 'Imeshindikana kuanzisha ombi.')
+        if (response.status < 500) withdrawalKey.current = null
+        return
+      }
+      withdrawalKey.current = null
+      setWithdrawMessage(result.message ?? (result.status === 'paid' || result.status === 'success' ? 'Malipo yametumwa.' : 'Ombi linasubiri idhini ya admin.'))
+      router.refresh()
+    } catch {
+      setWithdrawMessage('Hali ya ombi haijathibitishwa. Usitume ombi jingine; sasisha historia au wasiliana na msaada.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function refreshWithdrawal(id: string) {
+    setBusy(true)
+    setWithdrawMessage('Tunaangalia hali ya kutoa fedha…')
+    try {
+      const response = await fetch(`/api/payments/withdrawals/${encodeURIComponent(id)}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+      const result = await response.json()
+      if (!response.ok && response.status !== 202) {
+        setWithdrawMessage(result.error ?? 'Hali haikupatikana.')
+        return
+      }
+      setWithdrawMessage(result.status === 'paid' ? 'Malipo yametumwa.' : result.status === 'failed' || result.status === 'rejected' ? 'Ombi halikufanikiwa; salio limerejeshwa.' : result.message ?? 'Ombi bado linasubiri uthibitisho.')
+      router.refresh()
+    } catch {
+      setWithdrawMessage('Malipo hayapatikani kwa sasa. Jaribu tena baadaye.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function updateUsername(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setProfileMessage('')
+    try {
+      const response = await fetch('/api/account/username', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: newUsername }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error ?? 'Username haikusasishwa.')
+      setNewUsername(result.username)
+      setProfileMessage('Username imesasishwa.')
+      router.refresh()
+    } catch (error) {
+      setProfileMessage(error instanceof Error ? error.message : 'Username haikusasishwa.')
+    }
+  }
+
+  async function copyReferralCode() {
+    try {
+      await navigator.clipboard.writeText(referralCode)
+      setProfileMessage('Referral code imenakiliwa.')
+    } catch {
+      setProfileMessage('Nakili referral code hii: ' + referralCode)
+    }
+  }
+
+  async function signOut() {
+    const supabase = createClient()
+    await supabase.auth.signOut()
+    router.replace('/')
+    router.refresh()
+  }
+
+  return (
+    <main className="mx-auto min-h-screen max-w-6xl pb-16 md:px-8">
+      <header className="flex items-center justify-between px-4 py-4 md:px-0">
+        <Link href="/" className="text-lg font-black tracking-wide">LAGO<span className="text-primary">BET</span></Link>
+        <div className="flex items-center gap-2">
+          <Link href="/" className="rounded-lg px-3 py-2 text-sm font-bold text-muted-foreground">Mechi</Link>
+          <button type="button" onClick={signOut} className="flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-sm font-bold"><LogOut aria-hidden="true" size={16} /> Toka</button>
+        </div>
+      </header>
+
+      <section className="bg-card px-4 pb-6 pt-5 md:rounded-2xl md:border md:border-border">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex size-14 shrink-0 items-center justify-center rounded-full border-2 border-primary bg-background text-xl font-black text-primary" aria-hidden="true">{(displayName || username || 'L').charAt(0).toUpperCase()}</div>
+            <div className="min-w-0"><h1 className="truncate text-xl font-black">{displayName || (username ? `@${username}` : 'Mchezaji')}</h1><p className="mt-1 truncate text-sm text-muted-foreground">{phone || 'Namba ya simu haipo'}{username && displayName ? ` · @${username}` : ''}</p></div>
+          </div>
+          <Link href="#account-details" aria-label="Mipangilio ya akaunti" className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border text-foreground"><Settings aria-hidden="true" size={20} /></Link>
+        </div>
+
+        <div className="mt-7 flex items-end justify-between gap-3">
+          <div><p className="text-sm font-semibold text-muted-foreground">Salio lote</p><p className="mt-1 text-3xl font-black tracking-tight sm:text-4xl">{balanceVisible ? formatMoney(balance) : 'TZS ••••••'}</p></div>
+          <button type="button" onClick={() => setBalanceVisible((visible) => !visible)} aria-label={balanceVisible ? 'Ficha salio' : 'Onyesha salio'} className="mb-1 flex size-10 items-center justify-center rounded-full text-muted-foreground">{balanceVisible ? <Eye aria-hidden="true" size={20} /> : <EyeOff aria-hidden="true" size={20} />}</button>
+        </div>
+
+        <div className="mt-6 grid grid-cols-2 gap-3">
+          <Link href="#deposit" className="flex min-h-14 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-center font-black text-primary-foreground"><ArrowDownToLine aria-hidden="true" size={18} /> Weka fedha</Link>
+          <Link href="#withdraw" className="flex min-h-14 items-center justify-center gap-2 rounded-lg border border-primary px-3 text-center font-black text-primary"><ArrowUpFromLine aria-hidden="true" size={18} /> Toa fedha</Link>
+        </div>
+        <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><ShieldCheck aria-hidden="true" size={16} className="text-primary" /> 18+ · Cheza kwa uwajibikaji</p>
+      </section>
+
+      <nav className="mx-4 mt-4 grid grid-cols-3 divide-x divide-border overflow-hidden rounded-xl border border-border bg-card md:mx-0" aria-label="Historia ya akaunti">
+        <Link href="#bets-history" className="flex min-h-24 flex-col items-center justify-center gap-2 px-2 text-center text-sm font-semibold hover:bg-background"><ReceiptText aria-hidden="true" size={22} className="text-primary" /><span>Dau ({bets.length})</span></Link>
+        <Link href="#wallet-transactions" className="flex min-h-24 flex-col items-center justify-center gap-2 px-2 text-center text-sm font-semibold hover:bg-background"><History aria-hidden="true" size={22} className="text-primary" /><span>Miamala ({transactions.length})</span></Link>
+        <Link href="#withdrawal-history" className="flex min-h-24 flex-col items-center justify-center gap-2 px-2 text-center text-sm font-semibold hover:bg-background"><ArrowUpFromLine aria-hidden="true" size={22} className="text-primary" /><span>Utoaji ({withdrawals.length})</span></Link>
+      </nav>
+
+      <section className="mt-5 grid gap-4 px-4 lg:grid-cols-2 md:px-0">
+        <article id="account-details" className="rounded-xl border border-border bg-card p-5 sm:p-6">
+          <h2 className="text-xl font-black">Taarifa za akaunti</h2>
+          <form className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={updateUsername}>
+            <label htmlFor="account-username" className="flex flex-1 flex-col gap-2 text-sm font-semibold">Username<input id="account-username" minLength={3} maxLength={20} pattern="[a-zA-Z0-9_]{3,20}" required value={newUsername} onChange={(event) => setNewUsername(event.target.value)} className="min-h-12 rounded-lg border border-border bg-background px-3 text-sm" /></label>
+            <button type="submit" className="min-h-12 rounded-lg border border-border px-4 text-sm font-bold">Hifadhi</button>
+          </form>
+          <div className="mt-5 border-t border-border pt-4">
+            <p className="text-sm font-semibold">Referral code yako</p>
+            <div className="mt-2 flex flex-wrap items-center gap-3"><code className="rounded-lg bg-background px-3 py-2 text-sm font-black tracking-wide">{referralCode || '—'}</code><button type="button" onClick={copyReferralCode} disabled={!referralCode} className="rounded-lg border border-border px-3 py-2 text-sm font-bold disabled:opacity-50">Nakili code</button></div>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Rafiki akitumia code hii na kuthibitisha deposit yake ya kwanza ya angalau TZS 50,000, wewe na rafiki mtapata TZS 15,000 kila mmoja. Promo code tofauti huongeza TZS 15,000 kwa mtumiaji mpya.</p>
+          </div>
+          {profileMessage && <p role="status" aria-live="polite" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm">{profileMessage}</p>}
+        </article>
+        <article id="deposit" className="rounded-xl border border-border bg-card p-5 sm:p-6">
+          <h2 className="text-xl font-black">Weka fedha kwa simu</h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni {formatMoney(depositLimits.min_tzs)}, cha juu ni {formatMoney(depositLimits.max_tzs)}. Deposit yako ya kwanza ikithibitishwa, TZS 10,000 ya bonasi itaingia moja kwa moja kwenye balance yako.</p>
+          <form className="mt-5 flex flex-col gap-4" onSubmit={startDeposit}>
+            <div className="flex flex-col gap-2"><label htmlFor="deposit-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="deposit-amount" type="number" inputMode="numeric" min={depositLimits.min_tzs} max={depositLimits.max_tzs} step="1" required value={amount} onChange={(event) => { depositKey.current = null; setAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
+            <div className="flex flex-col gap-2"><label htmlFor="deposit-phone" className="text-sm font-semibold">Namba ya simu</label><input id="deposit-phone" type="tel" inputMode="tel" autoComplete="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={depositPhone} onChange={(event) => { depositKey.current = null; setDepositPhone(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
+            <div className="flex flex-col gap-2"><label htmlFor="deposit-provider" className="text-sm font-semibold">Mtandao wa simu</label><select id="deposit-provider" value={provider} onChange={(event) => { depositKey.current = null; setProvider(event.target.value as (typeof providers)[number]) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm">{providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
+            <button disabled={busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{busy ? 'Tafadhali subiri…' : 'Tuma ombi la malipo'}</button>
+          </form>
+          {message && <p role="status" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{message}</p>}
+          {paymentId && <button onClick={() => refreshPayment()} disabled={busy} className="mt-3 rounded-lg border border-border px-4 py-2.5 text-sm font-bold disabled:opacity-60">Angalia hali ya malipo</button>}
+        </article>
+
+        <article id="deposit-history" className="rounded-xl border border-border bg-card p-5 sm:p-6">
+          <h2 className="text-xl font-black">Malipo ya hivi karibuni</h2>
+          {deposits.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna malipo.</p> : <ul className="mt-4 divide-y divide-border">
+            {deposits.map((deposit) => <li key={deposit.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="text-sm font-bold">{formatMoney(deposit.amount_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">{formatDate(deposit.created_at)}</p>{deposit.provider_reference && <p className="mt-1 text-sm text-muted-foreground">Kumbukumbu: {deposit.provider_reference}</p>}</div><div className="flex items-center gap-2"><span className="rounded-lg border border-border px-3 py-2 text-sm font-semibold capitalize">{deposit.status}</span>{deposit.status === 'pending' && <button onClick={() => refreshPayment(deposit.id)} disabled={busy} className="rounded-lg border border-border px-3 py-2 text-sm font-bold">Angalia</button>}</div></li>)}
+          </ul>}
+        </article>
+      </section>
+
+      <section className="mt-5 grid gap-4 px-4 lg:grid-cols-2 md:px-0">
+        <article id="withdraw" className="rounded-xl border border-border bg-card p-5 sm:p-6">
+          <h2 className="text-xl font-black">Toa fedha</h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni TZS 200,000.</p>
+          <form className="mt-5 flex flex-col gap-4" onSubmit={startWithdrawal}>
+            <div className="flex flex-col gap-2"><label htmlFor="withdraw-name" className="text-sm font-semibold">Jina la mpokeaji</label><input id="withdraw-name" autoComplete="name" minLength={2} maxLength={100} required value={recipientName} onChange={(event) => { withdrawalKey.current = null; setRecipientName(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
+            <div className="flex flex-col gap-2"><label htmlFor="withdraw-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="withdraw-amount" type="number" inputMode="numeric" min="200000" max="5000000" step="1" required value={withdrawAmount} onChange={(event) => { withdrawalKey.current = null; setWithdrawAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
+            <div className="flex flex-col gap-2"><label htmlFor="withdraw-phone" className="text-sm font-semibold">Namba ya mpokeaji</label><input id="withdraw-phone" type="tel" inputMode="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={withdrawPhone} onChange={(event) => { withdrawalKey.current = null; setWithdrawPhone(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
+            <div className="flex flex-col gap-2"><label htmlFor="withdraw-provider" className="text-sm font-semibold">Mtandao wa mpokeaji</label><select id="withdraw-provider" value={withdrawProvider} onChange={(event) => { withdrawalKey.current = null; setWithdrawProvider(event.target.value as (typeof providers)[number]) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm">{providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
+            <button disabled={busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">{busy ? 'Tafadhali subiri…' : 'Omba kutoa fedha'}</button>
+          </form>
+          {withdrawMessage && <p role="status" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{withdrawMessage}</p>}
+        </article>
+
+        <article id="withdrawal-history" className="rounded-xl border border-border bg-card p-5 sm:p-6">
+          <h2 className="text-xl font-black">Maombi ya kutoa fedha</h2>
+          {withdrawals.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna maombi ya kutoa fedha.</p> : <ul className="mt-4 divide-y divide-border">
+            {withdrawals.map((withdrawal) => <li key={withdrawal.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="text-sm font-bold">{formatMoney(withdrawal.amount_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">{formatDate(withdrawal.created_at)}</p>{withdrawal.provider_reference && <p className="mt-1 text-sm text-muted-foreground">Kumbukumbu: {withdrawal.provider_reference}</p>}</div><div className="flex items-center gap-2"><span className="rounded-lg border border-border px-3 py-2 text-sm font-semibold capitalize">{withdrawal.status.replaceAll('_', ' ')}</span>{!['paid', 'failed', 'rejected'].includes(withdrawal.status) && <button onClick={() => refreshWithdrawal(withdrawal.id)} disabled={busy} className="rounded-lg border border-border px-3 py-2 text-sm font-bold">Angalia</button>}</div></li>)}
+          </ul>}
+        </article>
+      </section>
+
+      <section className="mt-5 grid gap-4 px-4 lg:grid-cols-2 md:px-0">
+        <article id="bets-history" className="rounded-xl border border-border bg-card p-5 sm:p-6"><h2 className="text-xl font-black">Historia ya dau</h2>{bets.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna dau.</p> : <ul className="mt-4 divide-y divide-border">{bets.map((bet) => <li key={bet.id} className="flex items-center justify-between gap-4 py-3"><div><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p></div><span className="text-sm font-semibold capitalize">{bet.status}</span></li>)}</ul>}</article>
+        <WalletTransactions transactions={transactions} />
+      </section>
+      <p className="mt-6 text-sm leading-relaxed text-muted-foreground"><Link href="/" className="underline underline-offset-4">Rudi kwenye mechi</Link></p>
+    </main>
+  )
+}
