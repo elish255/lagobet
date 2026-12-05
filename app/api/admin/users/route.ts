@@ -4,6 +4,7 @@ import { isSameOriginJsonRequest } from '@/lib/server/request'
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const maxUsersPerRequest = 50
+const blockedForever = '87600h'
 
 export async function DELETE(request: NextRequest) {
   if (!isSameOriginJsonRequest(request)) return NextResponse.json({ error: 'Ombi batili.' }, { status: 403 })
@@ -30,30 +31,36 @@ export async function DELETE(request: NextRequest) {
   if (adminLookupError) return NextResponse.json({ error: 'Imeshindikana kuhakiki akaunti.' }, { status: 503 })
   if (adminRows.length > 0) return NextResponse.json({ error: 'Akaunti ya admin haiwezi kufutwa hapa.' }, { status: 403 })
 
-  const deletedIds: string[] = []
+  const blockedIds: string[] = []
   const failedIds: string[] = []
   for (const id of userIds) {
-    const { error: deleteError } = await admin.auth.admin.deleteUser(id)
-    if (deleteError) failedIds.push(id)
-    else deletedIds.push(id)
+    const { error: banError } = await admin.auth.admin.updateUserById(id, { ban_duration: blockedForever })
+    if (banError) failedIds.push(id)
+    else blockedIds.push(id)
   }
 
-  if (deletedIds.length > 0) {
+  if (blockedIds.length > 0) {
+    const { error: hideError } = await admin.from('lagobet_deleted_users').upsert(
+      blockedIds.map((id) => ({ user_id: id, deleted_by: user.id })),
+      { onConflict: 'user_id', ignoreDuplicates: true },
+    )
+    if (hideError) return NextResponse.json({ error: 'Akaunti zimezuiwa lakini hazikufichwa kwenye orodha. Jaribu tena.', deleted: [], failed: userIds }, { status: 503 })
+
     const { error: auditError } = await admin.from('lagobet_admin_audit_log').insert({
       admin_id: user.id,
       action: 'user_deleted',
       target_user_id: null,
-      details: { reason, deletedUserIds: deletedIds },
+      details: { reason, deletedUserIds: blockedIds },
     })
-    if (auditError) return NextResponse.json({ error: 'Akaunti zimefutwa lakini kumbukumbu ya admin haikuhifadhiwa.', deleted: deletedIds, failed: failedIds }, { status: 503 })
+    if (auditError) return NextResponse.json({ error: 'Akaunti zimefichwa lakini kumbukumbu ya admin haikuhifadhiwa.', deleted: blockedIds, failed: failedIds }, { status: 503 })
   }
 
   if (failedIds.length > 0) {
     return NextResponse.json({
-      error: `Akaunti ${failedIds.length} hazikufutwa. Akaunti zenye historia ya marekebisho ya salio ya admin haziwezi kufutwa.`,
-      deleted: deletedIds,
+      error: `Akaunti ${failedIds.length} hazikufutwa. Jaribu tena.`,
+      deleted: blockedIds,
       failed: failedIds,
     }, { status: 409 })
   }
-  return NextResponse.json({ deleted: deletedIds })
+  return NextResponse.json({ deleted: blockedIds })
 }

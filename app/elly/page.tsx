@@ -22,7 +22,7 @@ export default async function EllyAdminPage() {
   if (!context.isAdmin) return <AdminAccessDenied />
 
   const now = new Date().toISOString()
-  const [authUsersResult, profilesResult, walletsResult, depositsResult, withdrawalsResult, promosResult, auditResult, marketEventsResult, aviatorRoundsResult, aviatorBetsResult] = await Promise.all([
+  const [authUsersResult, profilesResult, walletsResult, depositsResult, withdrawalsResult, promosResult, auditResult, marketEventsResult, aviatorRoundsResult, aviatorBetsResult, deletedUsersResult] = await Promise.all([
     admin.auth.admin.listUsers({ page: 1, perPage: 100 }),
     admin.from('lagobet_profiles').select('user_id, username, display_name, phone'),
     admin.from('lagobet_wallets').select('user_id, balance_tzs'),
@@ -33,15 +33,17 @@ export default async function EllyAdminPage() {
     admin.from('lagobet_events').select('id, competition, home_team, away_team, starts_at, status, odds_markets, disabled_market_ids').eq('is_active', true).eq('is_demo', false).eq('status', 'open').gt('starts_at', now).order('starts_at', { ascending: true }).limit(100),
     admin.from('lagobet_aviator_rounds').select('id, crash_point, seed_hash, starts_at, crashes_at, settled').order('id', { ascending: false }).limit(50),
     admin.from('lagobet_aviator_bets').select('id, round_id, user_id, slot, stake_tzs, auto_cashout, status, cashout_multiplier, payout_tzs, created_at').order('created_at', { ascending: false }).limit(100),
+    admin.from('lagobet_deleted_users').select('user_id'),
   ])
 
-  if (authUsersResult.error || profilesResult.error || walletsResult.error || depositsResult.error || withdrawalsResult.error || promosResult.error || auditResult.error || marketEventsResult.error || aviatorRoundsResult.error || aviatorBetsResult.error) {
+  if (authUsersResult.error || profilesResult.error || walletsResult.error || depositsResult.error || withdrawalsResult.error || promosResult.error || auditResult.error || marketEventsResult.error || aviatorRoundsResult.error || aviatorBetsResult.error || deletedUsersResult.error) {
     return <main className="flex min-h-screen items-center justify-center px-4"><p className="max-w-md rounded-xl border border-border bg-card p-6 text-sm leading-relaxed">Taarifa za admin hazikuweza kupakiwa. Hakiki mipangilio ya Supabase kisha jaribu tena.</p></main>
   }
 
   const profiles = new Map((profilesResult.data ?? []).map((profile) => [profile.user_id, profile]))
   const wallets = new Map((walletsResult.data ?? []).map((wallet) => [wallet.user_id, wallet]))
-  const users: AdminUser[] = authUsersResult.data.users.map((authUser) => {
+  const hiddenUserIds = new Set((deletedUsersResult.data ?? []).map((row) => row.user_id))
+  const users: AdminUser[] = authUsersResult.data.users.filter((authUser) => !hiddenUserIds.has(authUser.id)).map((authUser) => {
     const profile = profiles.get(authUser.id)
     return {
       id: authUser.id,
