@@ -209,7 +209,7 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
         ))}
       </div>
 
-      <AviatorBetsList bets={data?.bets ?? []} betsCount={data?.bets_count ?? 0} myHistory={data?.my_history ?? []} signedIn={signedIn} />
+      <AviatorBetsList bets={data?.bets ?? []} betsCount={data?.bets_count ?? 0} myHistory={data?.my_history ?? []} signedIn={signedIn} roundId={round?.id ?? 0} phase={phase} multiplier={multiplier} crashPoint={round?.crash_point ?? null} />
 
       <details className="rounded-xl bg-card p-4 text-sm text-muted-foreground">
         <summary className="flex cursor-pointer items-center gap-2 font-semibold text-foreground">
