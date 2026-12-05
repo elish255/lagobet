@@ -1,17 +1,43 @@
 'use client'
 
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { AdminAuditRow, AdminUser } from '@/components/admin-dashboard'
 
+type Direction = 'credit' | 'debit'
+
 const money = (amount: number) => `TZS ${amount.toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
 const date = (value: string) => new Date(value).toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', dateStyle: 'medium' })
+const maxAdjustment = 5_000_000
+
 export default function AdminUsersPanel({ users, audit }: { users: AdminUser[]; audit: AdminAuditRow[] }) {
   const [search, setSearch] = useState('')
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [deleteReason, setDeleteReason] = useState('')
   const [busyId, setBusyId] = useState('')
+  const [adjustingId, setAdjustingId] = useState('')
+  const [adjustAmount, setAdjustAmount] = useState('')
+  const [adjustReason, setAdjustReason] = useState('')
   const [message, setMessage] = useState('')
   const router = useRouter()
   const filteredUsers = users.filter((user) => `${user.phone} ${user.username} ${user.displayName}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const visibleIds = filteredUsers.map((user) => user.id)
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id))
+
+  function toggleSelected(id: string) {
+    setSelectedIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))
+  }
+
+  function toggleAllVisible() {
+    setSelectedIds((current) => (allVisibleSelected ? current.filter((id) => !visibleIds.includes(id)) : [...new Set([...current, ...visibleIds])]))
+  }
+
+  function openAdjustment(userId: string) {
+    setAdjustingId(adjustingId === userId ? '' : userId)
+    setAdjustAmount('')
+    setAdjustReason('')
+    setMessage('')
+  }
 
   async function setBanned(user: AdminUser, banned: boolean) {
     const confirmed = window.confirm(banned ? 'Unataka kusimamisha akaunti hii?' : 'Unataka kurejesha akaunti hii?')
@@ -35,6 +61,73 @@ export default function AdminUsersPanel({ users, audit }: { users: AdminUser[]; 
     }
   }
 
+  async function deleteSelected() {
+    const reason = deleteReason.trim()
+    if (reason.length < 5) {
+      setMessage('Eleza sababu ya kufuta akaunti (herufi 5 au zaidi).')
+      return
+    }
+    const confirmed = window.confirm(`Unataka kufuta akaunti ${selectedIds.length}? Hatua hii haiwezi kurejeshwa.`)
+    if (!confirmed) return
+    setBusyId('bulk')
+    setMessage('')
+    try {
+      const response = await fetch('/api/admin/users', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userIds: selectedIds, reason }),
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        if (Array.isArray(result.failed)) setSelectedIds(result.failed)
+        throw new Error(result.error ?? 'Akaunti hazikufutwa.')
+      }
+      setSelectedIds([])
+      setDeleteReason('')
+      setMessage(`Akaunti ${result.deleted.length} zimefutwa.`)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Akaunti hazikufutwa.')
+    } finally {
+      setBusyId('')
+      router.refresh()
+    }
+  }
+
+  async function adjustBalance(user: AdminUser, direction: Direction) {
+    const amount = Number(adjustAmount)
+    const reason = adjustReason.trim()
+    if (!Number.isSafeInteger(amount) || amount < 1 || amount > maxAdjustment) {
+      setMessage(`Weka kiasi kati ya TZS 1 na TZS ${maxAdjustment.toLocaleString('sw-TZ')}.`)
+      return
+    }
+    if (reason.length < 5) {
+      setMessage('Eleza sababu ya kurekebisha salio (herufi 5 au zaidi).')
+      return
+    }
+    const confirmed = window.confirm(`${direction === 'credit' ? 'Ongeza' : 'Punguza'} ${money(amount)} ${direction === 'credit' ? 'kwenye' : 'kutoka'} akaunti ${user.phone || user.username || user.id}?`)
+    if (!confirmed) return
+    setBusyId(user.id)
+    setMessage('')
+    try {
+      const response = await fetch('/api/admin/wallet', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id, amount, reason, direction, idempotencyKey: crypto.randomUUID() }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error ?? 'Salio halikurekebishwa.')
+      setMessage(direction === 'credit' ? 'Salio limeongezwa.' : 'Salio limepunguzwa.')
+      setAdjustingId('')
+      setAdjustAmount('')
+      setAdjustReason('')
+      router.refresh()
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Salio halikurekebishwa.')
+    } finally {
+      setBusyId('')
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <section className="rounded-xl border border-border bg-card p-5 sm:p-6">
@@ -42,21 +135,47 @@ export default function AdminUsersPanel({ users, audit }: { users: AdminUser[]; 
           <div><h2 className="text-xl font-black">Watumiaji</h2><p className="mt-1 text-sm leading-relaxed text-muted-foreground">Orodha inaonyesha watumiaji 100 waliofungua akaunti hivi karibuni.</p></div>
           <label className="flex flex-col gap-2 text-sm font-semibold">Tafuta namba au username<input value={search} onChange={(event) => setSearch(event.target.value)} className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm sm:w-72" /></label>
         </div>
+
+        {selectedIds.length > 0 && (
+          <div className="mt-5 flex flex-wrap items-end gap-3 rounded-lg border border-border bg-background p-4">
+            <label className="flex min-w-0 flex-1 flex-col gap-2 text-sm font-semibold">Sababu ya kufuta {selectedIds.length} zilizochaguliwa<input value={deleteReason} onChange={(event) => setDeleteReason(event.target.value)} maxLength={250} className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm" /></label>
+            <button type="button" disabled={busyId !== ''} onClick={deleteSelected} className="min-h-11 rounded-lg bg-destructive px-4 text-sm font-black text-destructive-foreground disabled:opacity-60">{busyId === 'bulk' ? 'Inafuta…' : 'Delete'}</button>
+          </div>
+        )}
+
         {message && <p role="status" aria-live="polite" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm">{message}</p>}
         <div className="mt-5 overflow-x-auto">
-          <table className="w-full min-w-[560px] border-collapse text-left text-sm">
-            <thead><tr className="border-b border-border text-muted-foreground"><th scope="col" className="px-3 py-3 font-semibold">Akaunti</th><th scope="col" className="px-3 py-3 font-semibold">Salio</th><th scope="col" className="px-3 py-3 font-semibold">Imefunguliwa</th><th scope="col" className="px-3 py-3 font-semibold">Usimamizi</th></tr></thead>
+          <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+            <thead><tr className="border-b border-border text-muted-foreground"><th scope="col" className="w-12 px-3 py-3"><input type="checkbox" checked={allVisibleSelected} onChange={toggleAllVisible} aria-label="Chagua akaunti zote zinazoonekana" className="size-4" /></th><th scope="col" className="px-3 py-3 font-semibold">Akaunti</th><th scope="col" className="px-3 py-3 font-semibold">Salio</th><th scope="col" className="px-3 py-3 font-semibold">Imefunguliwa</th><th scope="col" className="px-3 py-3 font-semibold">Usimamizi</th></tr></thead>
             <tbody>
               {filteredUsers.map((user) => {
                 const banned = user.bannedUntil && new Date(user.bannedUntil) > new Date()
-                return <tr key={user.id} className="border-b border-border align-top">
-                  <td className="px-3 py-4"><p className="font-bold">{user.phone || 'Namba haipo'}</p><p className="mt-1 text-muted-foreground">@{user.username || '—'} · {user.displayName}</p>{banned && <p className="mt-1 font-semibold">Akaunti imesimamishwa</p>}</td>
-                  <td className="px-3 py-4 font-bold">{money(user.balance)}</td>
-                  <td className="px-3 py-4 text-muted-foreground">{date(user.createdAt)}</td>
-                  <td className="px-3 py-4"><button type="button" disabled={busyId === user.id} onClick={() => setBanned(user, !banned)} className="min-h-10 rounded-lg border border-border px-3 text-sm font-bold disabled:opacity-60">{banned ? 'Rejesha akaunti' : 'Simamisha akaunti'}</button></td>
-                </tr>
+                const label = user.phone || user.username || user.id
+                const adjusting = adjustingId === user.id
+                return <Fragment key={user.id}>
+                  <tr className="border-b border-border align-top">
+                    <td className="px-3 py-4"><input type="checkbox" checked={selectedIds.includes(user.id)} onChange={() => toggleSelected(user.id)} aria-label={`Chagua ${label}`} className="size-4" /></td>
+                    <td className="px-3 py-4"><p className="font-bold">{user.phone || 'Namba haipo'}</p><p className="mt-1 text-muted-foreground">@{user.username || '—'} · {user.displayName}</p>{banned && <p className="mt-1 font-semibold">Akaunti imesimamishwa</p>}</td>
+                    <td className="px-3 py-4 font-bold">{money(user.balance)}</td>
+                    <td className="px-3 py-4 text-muted-foreground">{date(user.createdAt)}</td>
+                    <td className="px-3 py-4"><div className="flex flex-wrap gap-2"><button type="button" disabled={busyId !== ''} onClick={() => setBanned(user, !banned)} className="min-h-10 rounded-lg border border-border px-3 text-sm font-bold disabled:opacity-60">{banned ? 'Rejesha akaunti' : 'Simamisha akaunti'}</button><button type="button" aria-expanded={adjusting} disabled={busyId !== ''} onClick={() => openAdjustment(user.id)} className="min-h-10 rounded-lg border border-border px-3 text-sm font-bold disabled:opacity-60">Rekebisha salio</button></div></td>
+                  </tr>
+                  {adjusting && <tr className="border-b border-border bg-background">
+                    <td colSpan={5} className="px-3 py-4">
+                      <div className="flex flex-col gap-3 md:flex-row md:items-end">
+                        <label className="flex flex-1 flex-col gap-2 text-sm font-semibold">Kiasi (TZS)<input type="number" inputMode="numeric" min="1" max={maxAdjustment} step="1" value={adjustAmount} onChange={(event) => setAdjustAmount(event.target.value)} className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm" /></label>
+                        <label className="flex flex-1 flex-col gap-2 text-sm font-semibold">Sababu<input maxLength={250} value={adjustReason} onChange={(event) => setAdjustReason(event.target.value)} className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm" /></label>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" disabled={busyId !== ''} onClick={() => adjustBalance(user, 'credit')} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">Ongeza</button>
+                          <button type="button" disabled={busyId !== ''} onClick={() => adjustBalance(user, 'debit')} className="min-h-11 rounded-lg border border-border px-4 text-sm font-black disabled:opacity-60">Punguza</button>
+                          <button type="button" onClick={() => setAdjustingId('')} className="min-h-11 rounded-lg px-4 text-sm font-semibold text-muted-foreground">Funga</button>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>}
+                </Fragment>
               })}
-              {filteredUsers.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">Hakuna akaunti inayolingana na utafutaji.</td></tr>}
+              {filteredUsers.length === 0 && <tr><td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">Hakuna akaunti inayolingana na utafutaji.</td></tr>}
             </tbody>
           </table>
         </div>

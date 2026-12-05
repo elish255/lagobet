@@ -100,9 +100,13 @@ export function multiplierStyle(value: number): CSSProperties {
 
 export const AviatorBetsList = memo(function AviatorBetsList({ bets, betsCount, myHistory, signedIn, roundId, phase, multiplier, crashPoint }: Props) {
   const [tab, setTab] = useState<Tab>('all')
-  const showingDemo = bets.length === 0
-  const visibleBets = showingDemo ? makeDemoBets(roundId, phase, multiplier, crashPoint) : bets
-  const visibleCount = showingDemo ? DEMO_PLAYERS.length : Math.max(betsCount, bets.length)
+  // Keep simulated spectators in the same visible list as real bets on every round.
+  // They are presentation-only and are explicitly marked so they cannot be mistaken
+  // for funded player transactions.
+  const demoBets = makeDemoBets(roundId, phase, multiplier, crashPoint)
+  const visibleBets = [...bets, ...demoBets]
+  const realBetsCount = Math.max(betsCount, bets.length)
+  const visibleCount = realBetsCount + demoBets.length
   const totalWin = visibleBets.reduce((sum, bet) => sum + (bet.payout ?? 0), 0)
   const winningBets = visibleBets.filter((bet) => bet.status === 'won').length
   const progressPercent = visibleCount > 0 ? Math.min(100, (winningBets / visibleCount) * 100) : 0
@@ -139,12 +143,12 @@ export const AviatorBetsList = memo(function AviatorBetsList({ bets, betsCount, 
               </div>
               <p className="text-sm text-muted-foreground">
                 <span className="font-semibold text-foreground">{winningBets}</span>/{visibleCount} Bets
-                {showingDemo ? <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-400"></span> : null}
+                <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-400">WAMEJUMUISHWA WACHEZAJI WA MFANO</span>
               </p>
             </div>
             <div className="text-right">
               <p className="text-2xl font-bold tabular-nums text-foreground">{formatTzs(totalWin)}</p>
-              <p className="text-xs text-muted-foreground">{showingDemo ? ' win TZS' : 'Total win TZS'}</p>
+              <p className="text-xs text-muted-foreground">Jumla ya ushindi unaoonekana (TZS)</p>
             </div>
           </div>
           <div
@@ -158,7 +162,7 @@ export const AviatorBetsList = memo(function AviatorBetsList({ bets, betsCount, 
             <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${progressPercent}%` }} />
           </div>
           <BetsTable
-            rows={visibleBets.map((bet, index) => ({ key: `${bet.player}-${index}`, label: bet.player, stake: bet.stake, multiplier: bet.multiplier, payout: bet.payout, avatar: avatarForPlayer(bet.player), status: bet.status }))}
+            rows={visibleBets.map((bet, index) => ({ key: `${bet.player}-${index}`, label: bet.player, stake: bet.stake, multiplier: bet.multiplier, payout: bet.payout, avatar: avatarForPlayer(bet.player), status: bet.status, simulated: index >= bets.length }))}
             empty="No bets in this round yet."
             labelHeader="Player"
           />
@@ -185,7 +189,7 @@ export const AviatorBetsList = memo(function AviatorBetsList({ bets, betsCount, 
 
       {tab === 'top' ? (
         <BetsTable
-          rows={topWins.map((bet, index) => ({ key: `${bet.player}-${index}`, label: bet.player, stake: bet.stake, multiplier: bet.multiplier, payout: bet.payout, avatar: avatarForPlayer(bet.player), status: bet.status }))}
+          rows={topWins.map((bet, index) => ({ key: `${bet.player}-${index}`, label: bet.player, stake: bet.stake, multiplier: bet.multiplier, payout: bet.payout, avatar: avatarForPlayer(bet.player), status: bet.status, simulated: demoBets.some((demo) => demo.player === bet.player) }))}
           empty="No wins in this round yet."
           labelHeader="Player"
         />
@@ -194,7 +198,7 @@ export const AviatorBetsList = memo(function AviatorBetsList({ bets, betsCount, 
   )
 })
 
-type Row = { key: string; label: string; stake: number; multiplier: number | null; payout: number | null; avatar?: number; status?: 'active' | 'won' | 'lost' }
+type Row = { key: string; label: string; stake: number; multiplier: number | null; payout: number | null; avatar?: number; status?: 'active' | 'won' | 'lost'; simulated?: boolean }
 
 function BetsTable({ rows, empty, labelHeader }: { rows: Row[]; empty: string; labelHeader: string }) {
   if (rows.length === 0) return <p className="py-6 text-center text-sm text-muted-foreground">{empty}</p>
@@ -218,7 +222,7 @@ function BetsTable({ rows, empty, labelHeader }: { rows: Row[]; empty: string; l
               <td className="rounded-l-xl px-2 py-2 text-left font-medium">
                 <span className="flex min-w-0 items-center gap-2">
                   {row.avatar ? <img src={`/images/aviator-avatars/${row.avatar}.webp`} alt="" width={30} height={30} loading="lazy" decoding="async" className="size-[30px] shrink-0 rounded-full border border-white/15 object-cover" /> : null}
-                  <span className="truncate">{row.label}</span>
+                  <span className="flex min-w-0 flex-col"><span className="truncate">{row.label}</span>{row.simulated ? <span className="text-[9px] font-semibold uppercase tracking-wide text-amber-400">Mchezaji wa mfano</span> : null}</span>
                 </span>
               </td>
               <td className="px-3 py-2.5 text-right tabular-nums">{formatTzs(row.stake)}</td>
