@@ -12,7 +12,7 @@ type FormView = AuthMode | 'forgot' | 'verify'
 export default function AuthForm({
   initialMode,
   allowSignup = true,
-  nextPath = '/account',
+  nextPath = '/',
   heading,
 }: {
   initialMode: AuthMode
@@ -20,7 +20,7 @@ export default function AuthForm({
   nextPath?: string
   heading?: string
 }) {
-  const safeNextPath = nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/account'
+  const safeNextPath = nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/'
   const [view, setView] = useState<FormView>(initialMode)
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')

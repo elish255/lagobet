@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { FormEvent, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import SportsCarousel from '@/components/sports-carousel'
 import { useRouter } from 'next/navigation'
@@ -97,6 +97,9 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
   const [marketCategory, setMarketCategory] = useState<string>('all')
   const [marketSearches, setMarketSearches] = useState<Record<string, string>>({})
   const requestKey = useRef<string | null>(null)
+  const [bookingCodeInput, setBookingCodeInput] = useState('')
+  const [sharedCode, setSharedCode] = useState<{ code: string; signature: string } | null>(null)
+  const [bookingBusy, setBookingBusy] = useState(false)
   const router = useRouter()
   const { language, toggleLanguage } = useLanguage()
 
@@ -115,6 +118,38 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
       return new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime()
     })
   }, [activeTab, searchedEvents])
+  const eventViews = useMemo(() => shownEvents.map((event, eventIndex) => {
+    const kickoffDate = new Date(event.starts_at)
+    const previousEvent = shownEvents[eventIndex - 1]
+    const disabledMarketIds = new Set(event.disabled_market_ids ?? [])
+    const availableMarkets: OddsMarket[] = (event.odds_markets ?? []).filter((market) => !disabledMarketIds.has(market.market_id))
+    const resultMarkets = availableMarkets.filter((market) => matchesMarketCategory('result', market))
+    const featuredMarket = resultMarkets.find((candidate) => resultMarkets
+      .filter((market) => market.market_id === candidate.market_id && market.market_name === candidate.market_name)
+      .every((market) => outcomeRank(outcomeShortLabel(event, market.outcome)) < 3)) ?? resultMarkets[0]
+    const featuredOutcomes = featuredMarket
+      ? availableMarkets
+          .filter((market) => market.market_id === featuredMarket.market_id && market.market_name === featuredMarket.market_name)
+          .slice(0, 3)
+          .map((market) => ({ market, label: outcomeShortLabel(event, market.outcome) }))
+          .sort((left, right) => outcomeRank(left.label) - outcomeRank(right.label))
+      : []
+    return {
+      event,
+      eventIndex,
+      kickoff: kickoffDate.toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }),
+      kickoffDay: kickoffDate.toLocaleDateString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', weekday: 'short' }),
+      kickoffDayMonth: kickoffDate.toLocaleDateString('en-GB', { timeZone: 'Africa/Dar_es_Salaam', day: '2-digit', month: '2-digit' }),
+      kickoffTime: kickoffDate.toLocaleTimeString('en-GB', { timeZone: 'Africa/Dar_es_Salaam', hour: '2-digit', minute: '2-digit' }),
+      startsSection: !previousEvent || previousEvent.status !== event.status || previousEvent.competition !== event.competition,
+      sportLabel: sports.find((sport) => sport.key === event.sport)?.label ?? 'Mchezo',
+      availableMarkets,
+      marketCount: new Set(availableMarkets.map((market) => `${market.market_id}:${market.market_name}`)).size,
+      hasBettingOdds: availableMarkets.length > 0,
+      availableCategories: marketCategories.filter((category) => category.key === 'all' || availableMarkets.some((market) => matchesMarketCategory(category.key, market))),
+      featuredOutcomes,
+    }
+  }), [shownEvents])
   const activeFeedStatus = sportFilter === 'all' ? null : feedStatuses[sportFilter]
   const allFeedsUnavailable = sports.filter((sport) => sport.key !== 'formula1').every(({ key }) => ['unavailable', 'missing_key'].includes(feedStatuses[key]))
   const totalOdds = selections.reduce((total, item) => total * item.odds, 1)
@@ -190,6 +225,76 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
     } finally {
       setBusy(false)
     }
+  }
+
+  const selectionSignature = selections.map(({ event, market_id, outcome }) => `${event.id}:${market_id}:${outcome}`).join('|')
+  const currentSharedCode = sharedCode?.signature === selectionSignature ? sharedCode.code : null
+
+  async function createBookingCode() {
+    if (!user) {
+      router.push('/auth?mode=login')
+      return
+    }
+    setBookingBusy(true)
+    try {
+      const response = await fetch('/api/booking-codes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selections: selections.map(({ event, market_id, outcome }) => ({ event_id: event.id, market_id, outcome })) }),
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        notify(result.error ?? 'Imeshindikana kutengeneza booking code.')
+        return
+      }
+      setSharedCode({ code: result.code, signature: selectionSignature })
+    } catch {
+      notify('Mtandao haupatikani. Jaribu tena.')
+    } finally {
+      setBookingBusy(false)
+    }
+  }
+
+  async function loadBetslip(code: string) {
+    setBookingBusy(true)
+    try {
+      const response = await fetch(`/api/booking-codes?code=${encodeURIComponent(code)}`)
+      const result = await response.json()
+      if (!response.ok) {
+        notify(result.error ?? 'Imeshindikana kupakia mkeka.')
+        return
+      }
+      const shared = result.selections as { event_id: string; market_id: number; outcome: string }[]
+      const loaded = shared.flatMap(({ event_id, market_id, outcome }) => {
+        const event = events.find((item) => item.id === event_id)
+        const market = event?.odds_markets?.find((item) => item.market_id === market_id && item.outcome === outcome)
+        if (!event || !market || event.status === 'live' || event.disabled_market_ids?.includes(market_id)) return []
+        return [{ event, ...market }]
+      })
+      if (loaded.length === 0) {
+        notify('Mechi za mkeka huu hazipatikani tena.')
+        return
+      }
+      requestKey.current = null
+      setSelections(loaded)
+      setBookingCodeInput('')
+      setActiveTab('betslip')
+      notify(loaded.length === shared.length ? 'Mkeka umepakiwa.' : `Mechi ${shared.length - loaded.length} hazipatikani tena, zilizobaki zimepakiwa.`)
+    } catch {
+      notify('Mtandao haupatikani. Jaribu tena.')
+    } finally {
+      setBookingBusy(false)
+    }
+  }
+
+  function submitBookingCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const code = bookingCodeInput.trim().toUpperCase()
+    if (!code) {
+      notify('Weka booking code kwanza.')
+      return
+    }
+    void loadBetslip(code)
   }
 
   return (
@@ -312,20 +417,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
             </div>
           ) : (
             <div className="space-y-3">
-              {shownEvents.map((event, eventIndex) => {
-                const kickoff = new Date(event.starts_at).toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })
-                const kickoffDate = new Date(event.starts_at)
-                const kickoffDay = kickoffDate.toLocaleDateString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', weekday: 'short' })
-                const kickoffDayMonth = kickoffDate.toLocaleDateString('en-GB', { timeZone: 'Africa/Dar_es_Salaam', day: '2-digit', month: '2-digit' })
-                const kickoffTime = kickoffDate.toLocaleTimeString('en-GB', { timeZone: 'Africa/Dar_es_Salaam', hour: '2-digit', minute: '2-digit' })
-                const previousEvent = shownEvents[eventIndex - 1]
-                const startsSection = !previousEvent || previousEvent.status !== event.status || previousEvent.competition !== event.competition
-                const disabledMarketIds = new Set(event.disabled_market_ids ?? [])
-                const availableMarkets: OddsMarket[] = (event.odds_markets ?? []).filter((market) => !disabledMarketIds.has(market.market_id))
-                const marketCount = new Set(availableMarkets.map((market) => `${market.market_id}:${market.market_name}`)).size
-                const hasBettingOdds = availableMarkets.length > 0
+              {eventViews.map(({ event, eventIndex, kickoff, kickoffDay, kickoffDayMonth, kickoffTime, startsSection, sportLabel, availableMarkets, marketCount, hasBettingOdds, availableCategories, featuredOutcomes }) => {
                 const selectedCategory = marketCategories.find((category) => category.key === marketCategory) ?? marketCategories[0]
-                const availableCategories = marketCategories.filter((category) => category.key === 'all' || availableMarkets.some((market) => matchesMarketCategory(category.key, market)))
                 const marketSearch = marketSearches[event.id] ?? ''
                 const normalizedMarketSearch = marketSearch.trim().toLocaleLowerCase()
                 const visibleMarkets = availableMarkets.filter((market) => {
@@ -338,19 +431,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
                   groups.set(key, [...(groups.get(key) ?? []), market])
                   return groups
                 }, new Map<string, OddsMarket[]>()).entries())
-                const sportLabel = sports.find((sport) => sport.key === event.sport)?.label ?? 'Mchezo'
                 const isExpanded = expandedEvents.includes(event.id)
-                const resultMarkets = availableMarkets.filter((market) => matchesMarketCategory('result', market))
-                const featuredMarket = resultMarkets.find((candidate) => resultMarkets
-                  .filter((market) => market.market_id === candidate.market_id && market.market_name === candidate.market_name)
-                  .every((market) => outcomeRank(outcomeShortLabel(event, market.outcome)) < 3)) ?? resultMarkets[0]
-                const featuredOutcomes = featuredMarket
-                  ? availableMarkets
-                      .filter((market) => market.market_id === featuredMarket.market_id && market.market_name === featuredMarket.market_name)
-                      .slice(0, 3)
-                      .map((market) => ({ market, label: outcomeShortLabel(event, market.outcome) }))
-                      .sort((left, right) => outcomeRank(left.label) - outcomeRank(right.label))
-                  : []
                 return (
                   <div key={event.id}>
                     {startsSection && <h3 className="mb-2 mt-5 flex items-center gap-2 text-xs font-black uppercase tracking-widest text-muted-foreground first:mt-0"><span className={`size-2 rounded-full ${event.status === 'live' ? 'bg-primary' : 'bg-muted-foreground'}`} />{event.status === 'live' ? 'Mechi za live' : event.competition}</h3>}
@@ -431,6 +512,11 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
             <button onClick={() => { requestKey.current = null; setSelections([]) }} disabled={!selections.length} className="text-sm font-semibold text-primary-foreground/80 underline underline-offset-4 disabled:opacity-50">Futa yote</button>
           </div>
           <div className="p-4 sm:p-5">
+            <form onSubmit={submitBookingCode} className="mb-5 rounded-xl border border-border bg-background p-3">
+              <label htmlFor="booking-code" className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Booking Code</label>
+              <input id="booking-code" type="text" autoComplete="off" autoCapitalize="characters" maxLength={12} value={bookingCodeInput} onChange={(event) => setBookingCodeInput(event.target.value.toUpperCase())} placeholder="Weka booking code" className="mt-2 min-h-12 w-full rounded-lg border border-border bg-card px-3 text-sm font-bold uppercase tracking-wider text-foreground placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-muted-foreground" />
+              <button type="submit" disabled={bookingBusy} className="mt-3 min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black uppercase text-primary-foreground transition hover:brightness-110 disabled:opacity-60">{bookingBusy ? 'Inapakia…' : 'Load betslip'}</button>
+            </form>
             {selections.length === 0 ? <div className="flex flex-col items-center gap-2 py-6 text-center">
               <span className="grid size-12 place-items-center rounded-full bg-primary/15 text-primary"><Ticket size={22} /></span>
               <p className="text-base font-bold">Bet slip yako iko tupu</p>
@@ -440,6 +526,9 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
                 <div><p className="text-sm font-bold">{event.home_team} dhidi ya {event.away_team}</p><p className="mt-1 text-sm text-muted-foreground">{market_name}: {outcome} · <span className="font-bold text-primary">@ {odds.toFixed(2)}</span></p></div>
                 <button aria-label={`Ondoa dau la ${event.home_team} dhidi ya ${event.away_team}`} onClick={() => { requestKey.current = null; setSelections((items) => items.filter((item) => item.event.id !== event.id)) }} className="grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-card hover:text-foreground"><X size={18} /></button>
               </div>)}
+            </div>}
+            {selections.length > 0 && <div className="mt-4 flex flex-col gap-2">
+              {currentSharedCode ? <p className="rounded-lg bg-background p-3 text-sm text-muted-foreground">Booking code yako: <span className="font-mono text-base font-black tracking-wider text-primary">{currentSharedCode}</span></p> : <button type="button" onClick={createBookingCode} disabled={bookingBusy} className="min-h-11 w-full rounded-lg border border-primary px-4 text-sm font-black text-primary transition hover:bg-primary/10 disabled:opacity-60">{bookingBusy ? 'Inatengenezwa…' : 'Tengeneza booking code'}</button>}
             </div>}
             <div className="mt-5 grid gap-4">
               <div>
