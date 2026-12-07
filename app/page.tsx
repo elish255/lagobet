@@ -9,14 +9,14 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 export default async function Home() {
   const supabase = await createClient()
-  const [{ data: authData }, apiFootballFeed] = await Promise.all([
+  const [{ data: authData }, apiFootballFeed, oddsFeed] = await Promise.all([
     supabase.auth.getUser(),
     getApiFootballEvents(),
+    getOddsApiEvents(),
   ])
   const hasApiFootballOdds = apiFootballFeed.events.some((event) => event.odds_markets.length > 0)
   const primaryFootballFeed = hasApiFootballOdds ? apiFootballFeed : await getSportmonksEvents()
   const hasPrimaryFootballEvents = primaryFootballFeed.events.length > 0
-  const oddsFeed = await getOddsApiEvents()
   const oddsFootballEvents = oddsFeed.events.filter((event) => event.sport === 'football')
   const isSameFootballMatch = (left: { home_team: string; away_team: string }, right: { home_team: string; away_team: string }) =>
     left.home_team.toLowerCase() === right.home_team.toLowerCase() && left.away_team.toLowerCase() === right.away_team.toLowerCase()

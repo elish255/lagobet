@@ -49,12 +49,12 @@
   color-scheme: light;
 --background: #ffffff;
 --foreground: #0b1020;
---card: #f3f5f9;
+--card: #eceff5;
   --primary: #c8fa00;
   --primary-foreground: #101512;
   --brand-text: #3f6100;
---muted-foreground: #5b6478;
---border: #dfe4ee;
+--muted-foreground: #4a5367;
+--border: #c7cfdd;
   --ring: #c8fa00;
   --destructive: #d7a352;
   --crash: #f0425a;
