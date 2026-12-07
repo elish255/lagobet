@@ -27,8 +27,8 @@
   --color-accent: var(--card);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--card);
-  --color-secondary-foreground: var(--foreground);
-  --color-secondary: var(--card);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
   --color-brand-text: var(--brand-text);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
@@ -53,6 +53,8 @@
   --primary: #c8fa00;
   --primary-foreground: #101512;
   --brand-text: #3f6100;
+  --secondary: #1f5fa8;
+  --secondary-foreground: #ffffff;
 --muted-foreground: #4a5367;
 --border: #c7cfdd;
   --ring: #c8fa00;
