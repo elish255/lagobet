@@ -114,6 +114,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
   const [bookingCodeInput, setBookingCodeInput] = useState('')
   const [sharedCode, setSharedCode] = useState<{ code: string; signature: string } | null>(null)
   const [bookingBusy, setBookingBusy] = useState(false)
+  const [settlePhone, setSettlePhone] = useState('')
   const router = useRouter()
   const { language, toggleLanguage } = useLanguage()
 
@@ -301,6 +302,30 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
         return
       }
       notify('Mkeka umechapishwa kwa watumiaji.')
+      router.refresh()
+    } catch {
+      notify('Mtandao haupatikani. Jaribu tena.')
+    } finally {
+      setBookingBusy(false)
+    }
+  }
+
+  async function settleSlipForPhone(result: 'won' | 'lost') {
+    if (result === 'won' && !window.confirm('Mtumiaji huyu atalipwa ushindi wa mkeka huu. Endelea?')) return
+    setBookingBusy(true)
+    try {
+      const response = await fetch('/api/admin/slips/settle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: settlePhone, result }),
+      })
+      const payload = await response.json()
+      if (!response.ok) {
+        notify(payload.error ?? 'Imeshindikana kusuluhisha dau.')
+        return
+      }
+      notify(`Dau ${payload.settled_count} zimesuluhishwa.`)
+      setSettlePhone('')
       router.refresh()
     } catch {
       notify('Mtandao haupatikani. Jaribu tena.')
@@ -608,6 +633,14 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
               <button type="button" onClick={publishSlip} disabled={bookingBusy || selections.length === 0} className="min-h-11 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground transition hover:brightness-110 disabled:opacity-60">Chapisha mkeka kwa watumiaji</button>
               {publishedSlip && <div className="grid grid-cols-3 gap-2">
                 {(['pending', 'won', 'lost'] as const).map((result) => <button key={result} type="button" aria-pressed={publishedSlipResult === result} onClick={() => setPublishedSlipResult(result)} disabled={bookingBusy} className={`min-h-11 rounded-lg border px-2 text-sm font-bold transition disabled:opacity-60 ${publishedSlipResult === result ? 'border-primary bg-primary/10 text-primary' : 'border-border text-foreground hover:bg-card'}`}>{result === 'pending' ? 'Pending' : result === 'won' ? 'Won' : 'Lost'}</button>)}
+              </div>}
+              {publishedSlip && <div className="grid gap-2 rounded-lg border border-border bg-background p-3">
+                <label htmlFor="settle-phone" className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Suluhisha dau za mtumiaji</label>
+                <input id="settle-phone" type="tel" inputMode="tel" autoComplete="off" value={settlePhone} onChange={(event) => setSettlePhone(event.target.value)} placeholder="Mf. 0712345678" className="min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground" />
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => settleSlipForPhone('won')} disabled={bookingBusy || !settlePhone.trim()} className="min-h-11 rounded-lg bg-primary px-3 text-sm font-black text-primary-foreground transition hover:brightness-110 disabled:opacity-60">Mshinde</button>
+                  <button type="button" onClick={() => settleSlipForPhone('lost')} disabled={bookingBusy || !settlePhone.trim()} className="min-h-11 rounded-lg border border-border px-3 text-sm font-bold text-foreground transition hover:bg-card disabled:opacity-60">Ashindwe</button>
+                </div>
               </div>}
               {publishedSlip && <button type="button" onClick={unpublishSlip} disabled={bookingBusy} className="min-h-11 w-full rounded-lg border border-border px-4 text-sm font-bold text-foreground transition hover:bg-card disabled:opacity-60">Ondoa mkeka uliochapishwa</button>}
             </div>}
