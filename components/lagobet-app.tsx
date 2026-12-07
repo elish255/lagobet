@@ -599,6 +599,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                   return groups
                 }, new Map<string, OddsMarket[]>()).entries())
                 const isExpanded = expandedEvents.includes(event.id)
+                const hasScore = event.home_score != null && event.away_score != null
                 return (
                   <div key={event.id}>
                     {startsSection && <h3 className="mb-2 mt-5 flex items-center gap-2 text-xs font-black uppercase tracking-widest text-muted-foreground first:mt-0"><span className={`size-2 rounded-full ${event.status === 'live' ? 'bg-primary' : 'bg-muted-foreground'}`} />{event.status === 'live' ? 'Mechi za live' : event.competition}</h3>}
@@ -613,8 +614,14 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                             </>}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-bold">{event.home_team}</p>
-                            <p className="truncate text-sm font-bold">{event.away_team}</p>
+                            <div className="flex items-center justify-between gap-3">
+                              <p className="truncate text-sm font-bold">{event.home_team}</p>
+                              {hasScore && <span className="text-sm font-black tabular-nums text-primary">{event.home_score}</span>}
+                            </div>
+                            <div className="flex items-center justify-between gap-3">
+                              <p className="truncate text-sm font-bold">{event.away_team}</p>
+                              {hasScore && <span className="text-sm font-black tabular-nums text-primary">{event.away_score}</span>}
+                            </div>
                             <p className="mt-1 truncate text-xs text-muted-foreground">{sportLabel} · {event.competition}</p>
                           </div>
                         </div>
