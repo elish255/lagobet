@@ -5,9 +5,11 @@ import Link from 'next/link'
 import SportsCarousel from '@/components/sports-carousel'
 import JackpotBanner from '@/components/jackpot-banner'
 import CasinoGames from '@/components/casino/casino-games'
-import { useRouter } from 'next/navigation'
-import { Activity, ArrowDown, ArrowUp, Bomb, CalendarDays, CircleHelp, Clock3, ClipboardList, Dices, Gamepad2, Gift, House, Languages, Lock, Plane, ShieldCheck, Ticket, Trophy, UserRound, Wallet, X } from 'lucide-react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { Activity, ArrowDown, ArrowUp, Bomb, CalendarDays, CircleHelp, Clock3, ClipboardList, Dices, Gamepad2, Gift, House, Languages, Lock, Plane, ShieldCheck, Ticket, Trophy, Wallet, X } from 'lucide-react'
 import { useLanguage } from '@/components/language-provider'
+import { setBetslipCount } from '@/components/bottom-nav'
+import { isLockedLiveOutcome } from '@/lib/live-odds-lock'
 
 type SportKey = 'football' | 'afl' | 'baseball' | 'basketball' | 'cricket' | 'formula1' | 'golf' | 'handball' | 'hockey' | 'mma' | 'nba' | 'nfl' | 'rugby' | 'tennis' | 'volleyball'
 type EventRow = {
@@ -19,6 +21,8 @@ type EventRow = {
   starts_at: string
   status: 'open' | 'live'
   minute?: number | null
+  home_score?: number | null
+  away_score?: number | null
   odds_home: number | null
   odds_draw: number | null
   odds_away: number | null
@@ -136,10 +140,24 @@ const sports: { key: SportKey; label: string }[] = [
   { key: 'volleyball', label: 'Volleyball' },
 ]
 
+type ActiveTab = 'all' | 'live' | 'betslip'
+
+function parseActiveTab(value: string | null): ActiveTab {
+  return value === 'live' || value === 'betslip' ? value : 'all'
+}
+
 export default function LagobetApp({ events, feedStatuses, user, walletBalance, isAdmin, publishedSlip, publishedSlipResult }: Props) {
-  const [activeTab, setActiveTab] = useState<'all' | 'live' | 'betslip'>('all')
+  const searchParams = useSearchParams()
+  const activeTab = parseActiveTab(searchParams.get('tab'))
+  function setActiveTab(tab: ActiveTab) {
+    window.history.pushState(null, '', tab === 'all' ? '/' : `/?tab=${tab}`)
+  }
   const [sportFilter, setSportFilter] = useState<SportKey | 'all'>('all')
   const [selections, setSelections] = useState<Selection[]>([])
+  useEffect(() => {
+    setBetslipCount(selections.length)
+    return () => setBetslipCount(0)
+  }, [selections.length])
   const [stake, setStake] = useState('1000')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -312,7 +330,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
     const loaded = shared.flatMap(({ event_id, market_id, outcome }) => {
       const event = events.find((item) => item.id === event_id)
       const market = event?.odds_markets?.find((item) => item.market_id === market_id && item.outcome === outcome)
-      if (!event || !market || event.status === 'live' || event.disabled_market_ids?.includes(market_id)) return []
+      if (!event || !market || event.disabled_market_ids?.includes(market_id)) return []
       return [{ event, ...market }]
     })
     if (loaded.length === 0) {
@@ -597,13 +615,13 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-bold">{event.home_team}</p>
                             <p className="truncate text-sm font-bold">{event.away_team}</p>
-                            <p className="mt-1 truncate text-xs text-muted-foreground">{sportLabel} · {event.competition}{event.status === 'live' && ' · dau limefungwa'}</p>
+                            <p className="mt-1 truncate text-xs text-muted-foreground">{sportLabel} · {event.competition}</p>
                           </div>
                         </div>
                         <div className="flex items-stretch gap-2 md:w-96 md:shrink-0">
                           {featuredOutcomes.length > 0 ? featuredOutcomes.map(({ market, label }) => {
                             const selected = selections.some((item) => item.event.id === event.id && item.market_id === market.market_id && item.outcome === market.outcome)
-                            return <button key={`${market.market_id}:${market.outcome}`} type="button" disabled={event.status === 'live'} aria-pressed={selected} aria-label={`${market.outcome}, ${event.home_team} dhidi ya ${event.away_team}, odds ${market.odds.toFixed(2)}`} onClick={() => toggleSelection(event, market)} className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded-lg border px-2.5 text-xs transition sm:px-3 ${selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:border-primary/60'} disabled:opacity-50`}><span className="truncate">{label}</span><span className={`text-sm font-black ${selected ? 'text-primary-foreground' : 'text-foreground'}`}>{event.status === 'live' ? <Lock size={14} aria-hidden="true" /> : <OddsValue odds={market.odds} movement={oddsMovements[oddsKey(event.id, market)]} selected={selected} />}</span></button>
+                            return <button key={`${market.market_id}:${market.outcome}`} type="button" disabled={isLockedLiveOutcome(event, market)} aria-pressed={selected} aria-label={`${market.outcome}, ${event.home_team} dhidi ya ${event.away_team}, odds ${market.odds.toFixed(2)}`} onClick={() => toggleSelection(event, market)} className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded-lg border px-2.5 text-xs transition sm:px-3 ${selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:border-primary/60'} disabled:opacity-50`}><span className="truncate">{label}</span><span className={`text-sm font-black ${selected ? 'text-primary-foreground' : 'text-foreground'}`}>{isLockedLiveOutcome(event, market) ? <Lock size={14} aria-hidden="true" /> : <OddsValue odds={market.odds} movement={oddsMovements[oddsKey(event.id, market)]} selected={selected} />}</span></button>
                           }) : <p className="flex min-h-11 flex-1 items-center rounded-lg bg-background px-3 text-xs text-muted-foreground">{hasBettingOdds ? 'Fungua masoko kuona odds' : 'Ratiba tu · odds bado hazijapatikana'}</p>}
                           {hasBettingOdds && <button type="button" aria-expanded={isExpanded} aria-controls={`markets-${event.id}`} aria-label={isExpanded ? 'Funga masoko' : `Masoko yote ${marketCount} ya ${event.home_team} dhidi ya ${event.away_team}`} onClick={() => setExpandedEvents((current) => current.includes(event.id) ? current.filter((id) => id !== event.id) : [...current, event.id])} className={`grid min-h-11 min-w-12 shrink-0 place-items-center rounded-lg border px-2 text-xs font-black transition ${isExpanded ? 'border-brand-text bg-primary text-primary-foreground' : 'border-brand-text/60 bg-background text-brand-text hover:border-brand-text'}`}>{isExpanded ? '−' : `+${marketCount}`}</button>}
                         </div>
@@ -632,7 +650,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                               {markets.map((market) => {
                                 const selected = selections.some((item) => item.event.id === event.id && item.market_id === market.market_id && item.outcome === market.outcome)
-                                return <button key={`${market.market_id}:${market.outcome}`} disabled={event.status === 'live'} aria-label={`${market.market_name}: ${market.outcome}, odds ${market.odds.toFixed(2)}${event.status === 'live' ? ', dau limefungwa' : ''}`} aria-pressed={selected} onClick={() => toggleSelection(event, market)} className={`flex min-h-12 items-center justify-between gap-3 rounded-lg border px-3 text-sm transition ${selected ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground'} disabled:cursor-not-allowed disabled:opacity-50`}><span className="text-left">{market.outcome}</span><span className="font-black text-foreground">{event.status === 'live' ? <Lock size={14} aria-hidden="true" /> : <OddsValue odds={market.odds} movement={oddsMovements[oddsKey(event.id, market)]} selected={selected} />}</span></button>
+                                return <button key={`${market.market_id}:${market.outcome}`} disabled={isLockedLiveOutcome(event, market)} aria-label={`${market.market_name}: ${market.outcome}, odds ${market.odds.toFixed(2)}`} aria-pressed={selected} onClick={() => toggleSelection(event, market)} className={`flex min-h-12 items-center justify-between gap-3 rounded-lg border px-3 text-sm transition ${selected ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground'} disabled:cursor-not-allowed disabled:opacity-50`}><span className="text-left">{market.outcome}</span><span className="font-black text-foreground">{isLockedLiveOutcome(event, market) ? <Lock size={14} aria-hidden="true" /> : <OddsValue odds={market.odds} movement={oddsMovements[oddsKey(event.id, market)]} selected={selected} />}</span></button>
                               })}
                             </div>
                           </div>)}
@@ -756,13 +774,6 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
           </div>
         </div>
       </footer>}
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-background/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden" aria-label="Urambazaji wa chini">
-        <button type="button" onClick={goHome} aria-pressed={activeTab === 'all' && sportFilter === 'all'} className={`flex flex-col items-center gap-1 rounded-lg py-1 text-xs font-bold transition ${activeTab === 'all' && sportFilter === 'all' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}><House size={19} /><span>Home</span></button>
-        <button type="button" onClick={() => navigateToTab('all')} aria-pressed={activeTab === 'all'} className={`flex flex-col items-center gap-1 rounded-lg py-1 text-xs font-bold transition ${activeTab === 'all' && sportFilter !== 'all' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}><CalendarDays size={19} /><span>Upcoming</span></button>
-        <button type="button" onClick={() => navigateToTab('betslip')} aria-pressed={activeTab === 'betslip'} aria-label={`Betslip, machaguo ${selections.length}`} className="relative -mt-7 flex flex-col items-center gap-1 text-xs font-black text-primary"><span className="relative grid size-14 place-items-center rounded-full bg-primary text-primary-foreground ring-4 ring-background"><Ticket size={22} />{selections.length > 0 && <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-foreground text-xs text-background">{selections.length}</span>}</span><span>BETSLIP</span></button>
-        <Link href={user ? '/account#bets-history' : '/auth?mode=login'} className="flex flex-col items-center gap-1 py-1 text-xs font-bold text-foreground"><ClipboardList size={19} /><span>My Bets</span></Link>
-        <Link href={user ? '/account' : '/auth?mode=login'} className="flex flex-col items-center gap-1 py-1 text-xs font-bold text-muted-foreground"><UserRound size={19} /><span>Me</span></Link>
-      </nav>
     </div>
   )
 }

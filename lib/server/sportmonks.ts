@@ -44,12 +44,18 @@ type SportmonksPeriod = {
   ticking?: boolean
 }
 
+type SportmonksScore = {
+  description?: string
+  score?: { goals?: number; participant?: string }
+}
+
 type SportmonksFixture = {
   id?: number
   league?: { name?: string }
   state?: { id?: number; name?: string; short_name?: string }
   participants?: SportmonksParticipant[]
   periods?: SportmonksPeriod[]
+  scores?: SportmonksScore[]
   odds?: SportmonksOdds[]
   starting_at?: string
   has_odds?: boolean
@@ -142,15 +148,79 @@ function liveMinute(periods: SportmonksPeriod[] | undefined) {
   return minute === null ? null : Math.floor(minute)
 }
 
+export function footballMatchKey(homeTeam: string, awayTeam: string) {
+  return `${homeTeam.trim().toLowerCase()}|${awayTeam.trim().toLowerCase()}`
+}
+
+function fixtureTeams(fixture: SportmonksFixture) {
+  const participants = fixture.participants ?? []
+  const home = participants.find((participant) => participant.meta?.location?.toLowerCase() === 'home') ?? participants[0]
+  const away = participants.find((participant) => participant.meta?.location?.toLowerCase() === 'away') ?? participants[1]
+  if (!home?.name || !away?.name) return null
+  return { home: home.name, away: away.name }
+}
+
+export type LiveMatchState = {
+  minute: number | null
+  home_score: number | null
+  away_score: number | null
+}
+
+function currentScore(scores: SportmonksScore[] | undefined, side: 'home' | 'away') {
+  return scores?.find((score) => score.description === 'CURRENT' && score.score?.participant === side)?.score?.goals ?? null
+}
+
+export async function getSportmonksLiveMatches(): Promise<Map<string, LiveMatchState>> {
+  const matches = new Map<string, LiveMatchState>()
+  const include = encodeURIComponent('participants;periods;scores')
+  const response = await fetchSportmonks<SportmonksFixture[]>(`/livescores/inplay?include=${include}`)
+  for (const fixture of response?.data ?? []) {
+    const teams = fixtureTeams(fixture)
+    if (!teams) continue
+    matches.set(footballMatchKey(teams.home, teams.away), {
+      minute: liveMinute(fixture.periods),
+      home_score: currentScore(fixture.scores, 'home'),
+      away_score: currentScore(fixture.scores, 'away'),
+    })
+  }
+  return matches
+}
+
+export async function syncLiveMatchStates(matches: Map<string, LiveMatchState>) {
+  try {
+    const admin = createAdminClient()
+    const { data: liveEvents, error } = await admin
+      .from('lagobet_events')
+      .select('id, home_team, away_team')
+      .eq('status', 'live')
+      .eq('is_demo', false)
+    if (error || !liveEvents) return
+
+    await Promise.all(
+      liveEvents.map((event) => {
+        const state = matches.get(footballMatchKey(event.home_team, event.away_team))
+        return admin
+          .from('lagobet_events')
+          .update({
+            minute: state?.minute ?? null,
+            home_score: state?.home_score ?? null,
+            away_score: state?.away_score ?? null,
+          })
+          .eq('id', event.id)
+      }),
+    )
+  } catch {
+    return
+  }
+}
+
 function mapFixture(fixture: SportmonksFixture): FootballEvent | null {
   const id = fixture.id
   const startsAtValue = fixture.starting_at
   if (!id || !startsAtValue) return null
 
-  const participants = fixture.participants ?? []
-  const home = participants.find((participant) => participant.meta?.location?.toLowerCase() === 'home') ?? participants[0]
-  const away = participants.find((participant) => participant.meta?.location?.toLowerCase() === 'away') ?? participants[1]
-  if (!home?.name || !away?.name) return null
+  const teams = fixtureTeams(fixture)
+  if (!teams) return null
 
   const parsedDate = new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(startsAtValue) ? startsAtValue : `${startsAtValue.replace(' ', 'T')}Z`)
   if (!Number.isFinite(parsedDate.getTime())) return null
@@ -164,8 +234,8 @@ function mapFixture(fixture: SportmonksFixture): FootballEvent | null {
     id: `football:${id}`,
     sport: 'football',
     competition: fixture.league?.name ?? 'Soka',
-    home_team: home.name,
-    away_team: away.name,
+    home_team: teams.home,
+    away_team: teams.away,
     starts_at: parsedDate.toISOString(),
     status: isLive ? 'live' : 'open',
     minute: isLive ? liveMinute(fixture.periods) : null,
@@ -235,7 +305,7 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
       odds_draw: event.odds_draw,
       odds_away: event.odds_away,
       odds_markets: event.odds_markets,
-      is_active: event.status === 'open' && event.odds_markets.length > 0,
+      is_active: (event.status === 'open' || event.status === 'live') && event.odds_markets.length > 0,
       is_demo: false,
       updated_at: now,
     }))

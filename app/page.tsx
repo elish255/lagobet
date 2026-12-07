@@ -1,6 +1,6 @@
 import LagobetApp from '@/components/lagobet-app'
 import { getFootballEvents as getApiFootballEvents } from '@/lib/server/api-football'
-import { getFootballEvents as getSportmonksEvents } from '@/lib/server/sportmonks'
+import { footballMatchKey, getFootballEvents as getSportmonksEvents, getSportmonksLiveMatches, syncLiveMatchStates } from '@/lib/server/sportmonks'
 import { getOddsApiEvents } from '@/lib/server/the-odds-api'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -10,10 +10,11 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 export default async function Home() {
   const supabase = await createClient()
-  const [{ data: authData }, apiFootballFeed, oddsFeed] = await Promise.all([
+  const [{ data: authData }, apiFootballFeed, oddsFeed, sportmonksLiveMatches] = await Promise.all([
     supabase.auth.getUser(),
     getApiFootballEvents(),
     getOddsApiEvents(),
+    getSportmonksLiveMatches(),
   ])
   const hasApiFootballOdds = apiFootballFeed.events.some((event) => event.odds_markets.length > 0)
   const primaryFootballFeed = hasApiFootballOdds ? apiFootballFeed : await getSportmonksEvents()
@@ -28,7 +29,20 @@ export default async function Home() {
     ? { events: [...primaryFootballFeed.events, ...liveOddsFootballEvents], status: primaryFootballFeed.status }
     : { events: oddsFootballEvents, status: oddsFeed.statuses.football }
 
-  const feedEvents = [...oddsFeed.events.filter((event) => event.sport !== 'football'), ...footballFeed.events]
+  const footballEvents = footballFeed.events.map((event) => {
+    if (event.status !== 'live') return event
+    const liveState = sportmonksLiveMatches.get(footballMatchKey(event.home_team, event.away_team))
+    if (!liveState) return event
+    return {
+      ...event,
+      minute: event.minute ?? liveState.minute,
+      home_score: liveState.home_score,
+      away_score: liveState.away_score,
+    }
+  })
+  await syncLiveMatchStates(sportmonksLiveMatches)
+
+  const feedEvents = [...oddsFeed.events.filter((event) => event.sport !== 'football'), ...footballEvents]
   const storedEventIds = feedEvents.map((event) => event.id).filter((id) => UUID_PATTERN.test(id))
   const { data: marketSettings, error: marketSettingsError } = storedEventIds.length
     ? await createAdminClient().from('lagobet_events').select('id, disabled_market_ids').in('id', storedEventIds)

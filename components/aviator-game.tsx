@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import useSWR from 'swr'
 import { Maximize2, ShieldCheck, Volume2, VolumeX, Wallet, X } from 'lucide-react'
@@ -118,6 +119,14 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
   const myBets = data?.my_bets ?? []
   const lastCrashed = data?.history[0]
 
+  const router = useRouter()
+  const hasOpenBet = myBets.some((bet) => bet.status === 'active')
+
+  const exitAviator = () => {
+    if (hasOpenBet && !window.confirm('Una dau bado liko live kwenye raundi hii. Ukitoka sasa dau lako litaendelea bila wewe. Una uhakika unataka kutoka?')) return
+    router.push('/')
+  }
+
   const refresh = () => {
     void mutate()
   }
@@ -129,10 +138,10 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 rounded-2xl bg-background p-3 text-foreground sm:p-4" style={AVIATOR_THEME}>
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link href="/" aria-label="Exit Aviator" className="flex items-center gap-2 rounded-full bg-card px-3 py-2 text-sm font-semibold text-foreground">
+          <button type="button" onClick={exitAviator} aria-label="Exit Aviator" className="flex items-center gap-2 rounded-full bg-card px-3 py-2 text-sm font-semibold text-foreground">
             <X className="size-4" aria-hidden="true" />
             EXIT
-          </Link>
+          </button>
           <h1 className="text-2xl font-black italic tracking-tight text-crash">Aviator</h1>
         </div>
         <div className="flex items-center gap-2">

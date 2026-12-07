@@ -1,7 +1,7 @@
 import { ShieldCheck } from 'lucide-react'
 import { AviatorRays } from '@/components/aviator/aviator-rays'
 
-export const AVIATOR_LOADER_MS = 2600
+export const AVIATOR_LOADER_MS = 1200
 
 const PARTNERS = ['Lagobet']
 
@@ -39,7 +39,7 @@ export function AviatorLoader({ done }: Props) {
       </div>
 
       <div className="relative h-1.5 w-48 overflow-hidden rounded-full bg-card">
-        <div className="h-full origin-left animate-[aviator-load_2.4s_ease-out_forwards] bg-crash motion-reduce:transform-none" />
+        <div className="h-full origin-left animate-[aviator-load_1.2s_ease-out_forwards] bg-crash motion-reduce:transform-none" />
       </div>
     </div>
   )

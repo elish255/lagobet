@@ -11,6 +11,7 @@ export type SportsEvent = {
   away_team: string
   starts_at: string
   status: 'open' | 'live'
+  minute?: number | null
   odds_home: number | null
   odds_draw: number | null
   odds_away: number | null
@@ -143,7 +144,7 @@ async function saveEvents(sports: SportBucket[], events: SportsEvent[]) {
     odds_draw: event.odds_draw,
     odds_away: event.odds_away,
     odds_markets: event.odds_markets,
-    is_active: event.status === 'open' && event.odds_markets.length > 0,
+    is_active: (event.status === 'open' || event.status === 'live') && event.odds_markets.length > 0,
     is_demo: false,
     updated_at: now,
   }))

@@ -267,7 +267,7 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
       odds_draw: event.odds_draw,
       odds_away: event.odds_away,
       odds_markets: event.odds_markets,
-      is_active: event.status === 'open' && event.odds_markets.length > 0,
+      is_active: (event.status === 'open' || event.status === 'live') && event.odds_markets.length > 0,
       is_demo: false,
       updated_at: now,
     }))
