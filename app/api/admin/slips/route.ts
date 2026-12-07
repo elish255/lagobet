@@ -117,3 +117,38 @@ export async function DELETE(request: NextRequest) {
 
   return NextResponse.json({ ok: true })
 }
+
+export async function PATCH(request: NextRequest) {
+  const context = await requireAdmin(request)
+  if ('response' in context) return context.response
+  const { user, admin } = context
+
+  let body: { result?: unknown }
+  try {
+    body = await request.json()
+  } catch {
+    return jsonError('Taarifa za matokeo si sahihi.', 400)
+  }
+  const result = body.result
+  if (result !== 'pending' && result !== 'won' && result !== 'lost') {
+    return jsonError('Matokeo ya mkeka si sahihi.', 400)
+  }
+
+  const { data: slip, error: updateError } = await admin
+    .from('lagobet_admin_slips')
+    .update({ result, result_updated_at: new Date().toISOString() })
+    .eq('is_active', true)
+    .select('id')
+    .maybeSingle()
+  if (updateError) return jsonError('Imeshindikana kubadili matokeo.', 503)
+  if (!slip) return jsonError('Hakuna mkeka uliochapishwa.', 404)
+
+  await admin.from('lagobet_admin_audit_log').insert({
+    admin_id: user.id,
+    reference_id: slip.id,
+    action: 'slip_result_updated',
+    details: { result },
+  })
+
+  return NextResponse.json({ ok: true, result })
+}

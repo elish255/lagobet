@@ -35,6 +35,15 @@ type Props = {
   walletBalance: number | null
   isAdmin: boolean
   publishedSlip: SharedSelection[] | null
+  publishedSlipResult: SlipResult
+}
+
+type SlipResult = 'pending' | 'won' | 'lost'
+
+const slipResultLabels: Record<SlipResult, string> = {
+  pending: 'Inasubiri matokeo',
+  won: 'Mkeka umeshinda',
+  lost: 'Mkeka umeshindwa',
 }
 
 const money = (value: number) => `TZS ${value.toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
@@ -90,7 +99,7 @@ const sports: { key: SportKey; label: string }[] = [
   { key: 'volleyball', label: 'Volleyball' },
 ]
 
-export default function LagobetApp({ events, feedStatuses, user, walletBalance, isAdmin, publishedSlip }: Props) {
+export default function LagobetApp({ events, feedStatuses, user, walletBalance, isAdmin, publishedSlip, publishedSlipResult }: Props) {
   const [activeTab, setActiveTab] = useState<'all' | 'live' | 'betslip'>('all')
   const [sportFilter, setSportFilter] = useState<SportKey | 'all'>('all')
   const [selections, setSelections] = useState<Selection[]>([])
@@ -310,6 +319,28 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
         return
       }
       notify('Mkeka umeondolewa.')
+      router.refresh()
+    } catch {
+      notify('Mtandao haupatikani. Jaribu tena.')
+    } finally {
+      setBookingBusy(false)
+    }
+  }
+
+  async function setPublishedSlipResult(result: SlipResult) {
+    setBookingBusy(true)
+    try {
+      const response = await fetch('/api/admin/slips', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ result }),
+      })
+      const payload = await response.json()
+      if (!response.ok) {
+        notify(payload.error ?? 'Imeshindikana kubadili matokeo.')
+        return
+      }
+      notify(`Mkeka umewekwa: ${slipResultLabels[result]}.`)
       router.refresh()
     } catch {
       notify('Mtandao haupatikani. Jaribu tena.')
@@ -570,10 +601,14 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
             {publishedSlip && publishedSlip.length > 0 && <div className="mb-5 rounded-xl border border-primary/40 bg-background p-3">
               <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Mkeka wa admin</p>
               <p className="mt-1 text-sm text-muted-foreground">Mechi {publishedSlip.length} zimechapishwa na admin.</p>
+              <p className="mt-2 text-sm font-black text-foreground">{slipResultLabels[publishedSlipResult]}</p>
               <button type="button" onClick={() => applySharedSelections(publishedSlip)} disabled={bookingBusy} className="mt-3 min-h-11 w-full rounded-lg border border-primary px-4 text-sm font-black text-primary transition hover:bg-primary/10 disabled:opacity-60">Pakia mkeka wa admin</button>
             </div>}
             {isAdmin && <div className="mb-5 grid gap-2">
               <button type="button" onClick={publishSlip} disabled={bookingBusy || selections.length === 0} className="min-h-11 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground transition hover:brightness-110 disabled:opacity-60">Chapisha mkeka kwa watumiaji</button>
+              {publishedSlip && <div className="grid grid-cols-3 gap-2">
+                {(['pending', 'won', 'lost'] as const).map((result) => <button key={result} type="button" aria-pressed={publishedSlipResult === result} onClick={() => setPublishedSlipResult(result)} disabled={bookingBusy} className={`min-h-11 rounded-lg border px-2 text-sm font-bold transition disabled:opacity-60 ${publishedSlipResult === result ? 'border-primary bg-primary/10 text-primary' : 'border-border text-foreground hover:bg-card'}`}>{result === 'pending' ? 'Pending' : result === 'won' ? 'Won' : 'Lost'}</button>)}
+              </div>}
               {publishedSlip && <button type="button" onClick={unpublishSlip} disabled={bookingBusy} className="min-h-11 w-full rounded-lg border border-border px-4 text-sm font-bold text-foreground transition hover:bg-card disabled:opacity-60">Ondoa mkeka uliochapishwa</button>}
             </div>}
             <form onSubmit={submitBookingCode} className="mb-5 rounded-xl border border-border bg-background p-3">

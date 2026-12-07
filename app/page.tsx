@@ -54,13 +54,14 @@ export default async function Home() {
     getAdminContext(),
     createAdminClient()
       .from('lagobet_admin_slips')
-      .select('selections')
+      .select('selections, result')
       .eq('is_active', true)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle(),
   ])
   const publishedSlip = (publishedSlipRow?.selections ?? null) as { event_id: string; market_id: number; outcome: string }[] | null
+  const publishedSlipResult = (publishedSlipRow?.result ?? 'pending') as 'pending' | 'won' | 'lost'
 
   if (user) {
     const { data: wallet } = await supabase.from('lagobet_wallets').select('balance_tzs').eq('user_id', user.id).maybeSingle()
@@ -75,6 +76,7 @@ export default async function Home() {
       walletBalance={walletBalance}
       isAdmin={isAdmin}
       publishedSlip={publishedSlip}
+      publishedSlipResult={publishedSlipResult}
     />
   )
 }
