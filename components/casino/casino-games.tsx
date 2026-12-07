@@ -58,13 +58,25 @@ function CasinoTile({ game }: { game: CasinoGame }) {
   )
 }
 
-export default function CasinoGames() {
+type CasinoGamesVariant = 'grid' | 'scroll'
+
+const listClassName: Record<CasinoGamesVariant, string> = {
+  grid: 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6',
+  scroll: 'flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:none]',
+}
+
+const itemClassName: Record<CasinoGamesVariant, string | undefined> = {
+  grid: undefined,
+  scroll: 'w-36 shrink-0 snap-start sm:w-40',
+}
+
+export default function CasinoGames({ variant = 'grid' }: { variant?: CasinoGamesVariant }) {
   return (
     <section aria-labelledby="casino-games-heading" className="flex flex-col gap-3">
       <h2 id="casino-games-heading" className="text-lg font-black">Michezo ya kasino</h2>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+      <ul className={listClassName[variant]}>
         {casinoGames.map((game) => (
-          <li key={game.name}>
+          <li key={game.name} className={itemClassName[variant]}>
             <CasinoTile game={game} />
           </li>
         ))}

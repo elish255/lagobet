@@ -4,6 +4,7 @@ import { FormEvent, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import SportsCarousel from '@/components/sports-carousel'
 import JackpotBanner from '@/components/jackpot-banner'
+import CasinoGames from '@/components/casino/casino-games'
 import { useRouter } from 'next/navigation'
 import { Activity, Bomb, CalendarDays, CircleHelp, Clock3, ClipboardList, Dices, Gamepad2, Gift, House, Languages, Plane, ShieldCheck, Ticket, Trophy, UserRound, Wallet, X } from 'lucide-react'
 import { useLanguage } from '@/components/language-provider'
@@ -374,6 +375,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
           <section id="matches" className={`min-w-0 scroll-mt-32 ${activeTab === 'betslip' ? 'hidden lg:block' : ''}`} aria-labelledby="matches-heading">
           <SportsCarousel />
 <JackpotBanner />
+        <CasinoGames variant="scroll" />
           <div className="my-4 grid grid-cols-4 gap-2 sm:gap-3" role="group" aria-label="Njia za haraka">
             <button type="button" onClick={() => showSport('football')} className={quickTileClass}>
               <span className={quickIconClass}><Trophy size={20} /></span>
