@@ -9,7 +9,7 @@ import { formatDate, formatMoney } from '@/lib/wallet'
 import { DEFAULT_DEPOSIT_LIMITS, fetchPublicSettings, type PublicSettings } from '@/lib/settings'
 import WalletTransactions from '@/components/wallet-transactions'
 import BetCashout, { cashoutBetStatuses } from '@/components/bet-cashout'
-import { ArrowDownToLine, ArrowUpFromLine, Eye, EyeOff, History, LogOut, ReceiptText, Settings, ShieldCheck } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, Eye, EyeOff, History, LogOut, ReceiptText, Settings, ShieldCheck } from 'lucide-react'
 
 const providers = ['Tigo', 'Airtel', 'Halopesa', 'Azampesa', 'Mpesa'] as const
 
@@ -29,7 +29,20 @@ type Props = {
   transactions: Transaction[]
 }
 
+const betTabs = [
+  { value: 'open', label: 'Open', emptyMessage: 'Huna dau zilizo wazi kwa sasa.' },
+  { value: 'settled', label: 'Settled', emptyMessage: 'Bado hakuna dau zilizomalizika.' },
+  { value: 'jackpot', label: 'Jackpot', emptyMessage: 'Hakuna jackpot kwa sasa.' },
+] as const
+type BetTab = (typeof betTabs)[number]['value']
+
+function isOpenBet(bet: Bet) {
+  return bet.status === 'placed' && !bet.cashed_out_at
+}
+
 export default function AccountDashboard({ phone, displayName, username, referralCode, balance, deposits, withdrawals, bets, transactions }: Props) {
+  const [betTab, setBetTab] = useState<BetTab>('open')
+  const visibleBets = betTab === 'jackpot' ? [] : bets.filter((bet) => (betTab === 'open' ? isOpenBet(bet) : !isOpenBet(bet)))
   const [amount, setAmount] = useState('25000')
   const [depositPhone, setDepositPhone] = useState('')
   const [provider, setProvider] = useState<(typeof providers)[number]>('Mpesa')
@@ -198,31 +211,37 @@ export default function AccountDashboard({ phone, displayName, username, referra
         </div>
       </header>
 
-      <section className="bg-card px-4 pb-6 pt-5 md:rounded-2xl md:border md:border-border">
+      <section className="mx-4 mt-4 rounded-2xl border border-border bg-card p-4 sm:p-5 md:mx-0">
         <div className="flex items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex size-14 shrink-0 items-center justify-center rounded-full border-2 border-primary bg-background text-xl font-black text-primary" aria-hidden="true">{(displayName || username || 'L').charAt(0).toUpperCase()}</div>
-            <div className="min-w-0"><h1 className="truncate text-xl font-black">{displayName || (username ? `@${username}` : 'Mchezaji')}</h1><p className="mt-1 truncate text-sm text-muted-foreground">{phone || 'Namba ya simu haipo'}{username && displayName ? ` · @${username}` : ''}</p></div>
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-background text-lg font-black text-primary" aria-hidden="true">{(displayName || username || 'L').charAt(0).toUpperCase()}</div>
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-black">{displayName || (username ? `@${username}` : 'Mchezaji')}</h1>
+              <p className="mt-0.5 truncate text-sm text-muted-foreground">{phone || 'Namba ya simu haipo'}{username && displayName ? ` · @${username}` : ''}</p>
+            </div>
           </div>
-          <Link href="#account-details" aria-label="Mipangilio ya akaunti" className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border text-foreground"><Settings aria-hidden="true" size={20} /></Link>
+          <Link href="#account-details" aria-label="Mipangilio ya akaunti" className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border text-foreground"><Settings aria-hidden="true" size={18} /></Link>
         </div>
 
-        <div className="mt-7 flex items-end justify-between gap-3">
-          <div><p className="text-sm font-semibold text-muted-foreground">Salio lote</p><p className="mt-1 text-3xl font-black tracking-tight sm:text-4xl">{balanceVisible ? formatMoney(balance) : 'TZS ••••••'}</p></div>
-          <button type="button" onClick={() => setBalanceVisible((visible) => !visible)} aria-label={balanceVisible ? 'Ficha salio' : 'Onyesha salio'} className="mb-1 flex size-10 items-center justify-center rounded-full text-muted-foreground">{balanceVisible ? <Eye aria-hidden="true" size={20} /> : <EyeOff aria-hidden="true" size={20} />}</button>
+        <div className="mt-5 rounded-xl bg-background p-4">
+          <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Salio lote</p>
+          <div className="mt-1 flex items-center justify-between gap-3">
+            <p className="text-2xl font-black tracking-tight tabular-nums">{balanceVisible ? formatMoney(balance) : 'TZS ••••••'}</p>
+            <button type="button" onClick={() => setBalanceVisible((visible) => !visible)} aria-label={balanceVisible ? 'Ficha salio' : 'Onyesha salio'} className="flex size-10 items-center justify-center rounded-full text-muted-foreground">{balanceVisible ? <Eye aria-hidden="true" size={20} /> : <EyeOff aria-hidden="true" size={20} />}</button>
+          </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-3">
-          <Link href="#deposit" className="flex min-h-14 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-center font-black text-primary-foreground"><ArrowDownToLine aria-hidden="true" size={18} /> Weka fedha</Link>
-          <Link href="#withdraw" className="flex min-h-14 items-center justify-center gap-2 rounded-lg border border-primary px-3 text-center font-black text-primary"><ArrowUpFromLine aria-hidden="true" size={18} /> Toa fedha</Link>
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <Link href="#deposit" className="flex min-h-12 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-center text-sm font-black text-primary-foreground"><ArrowDownToLine aria-hidden="true" size={18} /> Weka fedha</Link>
+          <Link href="#withdraw" className="flex min-h-12 items-center justify-center gap-2 rounded-lg border border-primary px-3 text-center text-sm font-black text-primary"><ArrowUpFromLine aria-hidden="true" size={18} /> Toa fedha</Link>
         </div>
         <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><ShieldCheck aria-hidden="true" size={16} className="text-primary" /> 18+ · Cheza kwa uwajibikaji</p>
       </section>
 
-      <nav className="mx-4 mt-4 grid grid-cols-3 divide-x divide-border overflow-hidden rounded-xl border border-border bg-card md:mx-0" aria-label="Historia ya akaunti">
-        <Link href="#bets-history" className="flex min-h-24 flex-col items-center justify-center gap-2 px-2 text-center text-sm font-semibold hover:bg-background"><ReceiptText aria-hidden="true" size={22} className="text-primary" /><span>Dau ({bets.length})</span></Link>
-        <Link href="#wallet-transactions" className="flex min-h-24 flex-col items-center justify-center gap-2 px-2 text-center text-sm font-semibold hover:bg-background"><History aria-hidden="true" size={22} className="text-primary" /><span>Miamala ({transactions.length})</span></Link>
-        <Link href="#withdrawal-history" className="flex min-h-24 flex-col items-center justify-center gap-2 px-2 text-center text-sm font-semibold hover:bg-background"><ArrowUpFromLine aria-hidden="true" size={22} className="text-primary" /><span>Utoaji ({withdrawals.length})</span></Link>
+      <nav className="mx-4 mt-4 overflow-hidden rounded-2xl border border-border bg-card md:mx-0" aria-label="Historia ya akaunti">
+        <Link href="#bets-history" className="flex min-h-14 items-center gap-3 border-b border-border px-4 text-sm font-semibold hover:bg-background"><ReceiptText aria-hidden="true" size={18} className="text-primary" /><span className="flex-1">Dau zangu ({bets.length})</span><ChevronRight aria-hidden="true" size={18} className="text-muted-foreground" /></Link>
+        <Link href="#wallet-transactions" className="flex min-h-14 items-center gap-3 border-b border-border px-4 text-sm font-semibold hover:bg-background"><History aria-hidden="true" size={18} className="text-primary" /><span className="flex-1">Miamala ({transactions.length})</span><ChevronRight aria-hidden="true" size={18} className="text-muted-foreground" /></Link>
+        <Link href="#withdrawal-history" className="flex min-h-14 items-center gap-3 px-4 text-sm font-semibold hover:bg-background"><ArrowUpFromLine aria-hidden="true" size={18} className="text-primary" /><span className="flex-1">Utoaji ({withdrawals.length})</span><ChevronRight aria-hidden="true" size={18} className="text-muted-foreground" /></Link>
       </nav>
 
       <section className="mt-5 grid gap-4 px-4 lg:grid-cols-2 md:px-0">
@@ -283,7 +302,17 @@ export default function AccountDashboard({ phone, displayName, username, referra
       </section>
 
       <section className="mt-5 grid gap-4 px-4 lg:grid-cols-2 md:px-0">
-        <article id="bets-history" className="rounded-xl border border-border bg-card p-5 sm:p-6"><h2 className="text-xl font-black">Historia ya dau</h2>{bets.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna dau.</p> : <ul className="mt-4 divide-y divide-border">{bets.map((bet) => <li key={bet.id} className="flex items-center justify-between gap-4 py-3"><div><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p>{bet.cashed_out_at ? <p className="mt-1 text-sm font-semibold text-primary">Umelipwa kwa cash out: {formatMoney(bet.cashout_tzs ?? 0)}</p> : cashoutBetStatuses.includes(bet.status as (typeof cashoutBetStatuses)[number]) && <BetCashout betId={bet.id} />}</div><span className="text-sm font-semibold capitalize">{bet.cashed_out_at ? 'cash out' : bet.status}</span></li>)}</ul>}</article>
+        <article id="bets-history" className="rounded-xl border border-border bg-card p-5 sm:p-6">
+          <h2 className="text-xl font-black">Dau zangu</h2>
+          <div role="tablist" aria-label="Aina ya dau" className="mt-4 grid grid-cols-3 border-b border-border">
+            {betTabs.map((tab) => (
+              <button key={tab.value} type="button" role="tab" id={`bet-tab-${tab.value}`} aria-selected={betTab === tab.value} aria-controls="bets-tabpanel" onClick={() => setBetTab(tab.value)} className={`min-h-11 border-b-2 text-sm font-bold uppercase tracking-wide ${betTab === tab.value ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>{tab.label}</button>
+            ))}
+          </div>
+          <div id="bets-tabpanel" role="tabpanel" aria-labelledby={`bet-tab-${betTab}`}>
+            {visibleBets.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">{betTabs.find((tab) => tab.value === betTab)?.emptyMessage}</p> : <ul className="mt-4 divide-y divide-border">{visibleBets.map((bet) => <li key={bet.id} className="flex items-center justify-between gap-4 py-3"><div><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p>{bet.cashed_out_at ? <p className="mt-1 text-sm font-semibold text-primary">Umelipwa kwa cash out: {formatMoney(bet.cashout_tzs ?? 0)}</p> : cashoutBetStatuses.includes(bet.status as (typeof cashoutBetStatuses)[number]) && <BetCashout betId={bet.id} />}</div><span className="text-sm font-semibold capitalize">{bet.cashed_out_at ? 'cash out' : bet.status}</span></li>)}</ul>}
+          </div>
+        </article>
         <WalletTransactions transactions={transactions} />
       </section>
       <p className="mt-6 text-sm leading-relaxed text-muted-foreground"><Link href="/" className="underline underline-offset-4">Rudi kwenye mechi</Link></p>

@@ -150,10 +150,11 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
             {sound.enabled ? <Volume2 className="size-4" aria-hidden="true" /> : <VolumeX className="size-4" aria-hidden="true" />}
           </button>
           {signedIn ? (
-            <div className="flex items-center gap-2 rounded-full bg-card px-3 py-2 text-sm">
+            <div className="flex items-center gap-2 rounded-full bg-card py-1 pl-3 pr-1 text-sm">
               <Wallet className="size-4 text-muted-foreground" aria-hidden="true" />
               <span className="sr-only">Salio</span>
               <span className="font-bold tabular-nums text-primary">TZS {formatTzs(balance)}</span>
+              <Link href="/account#deposit" className="flex min-h-9 items-center rounded-full bg-primary px-3 text-xs font-black uppercase text-primary-foreground">Weka</Link>
             </div>
           ) : (
             <Link href="/auth?next=/aviator" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Login</Link>
