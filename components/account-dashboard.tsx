@@ -206,8 +206,8 @@ export default function AccountDashboard({ phone, displayName, username, referra
       <header className="flex items-center justify-between px-4 py-4 md:px-0">
         <Link href="/" className="text-lg font-black tracking-wide">LAGO<span className="text-primary">BET</span></Link>
         <div className="flex items-center gap-2">
-          <Link href="/" className="rounded-lg px-3 py-2 text-sm font-bold text-muted-foreground">Mechi</Link>
-          <button type="button" onClick={signOut} className="flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-sm font-bold"><LogOut aria-hidden="true" size={16} /> Toka</button>
+          <Link href="/" className="rounded-lg px-3 py-2 text-sm font-bold text-foreground hover:bg-background">Mechi</Link>
+          <button type="button" onClick={signOut} className="flex min-h-10 items-center gap-2 rounded-lg border border-foreground/30 px-3 text-sm font-bold text-foreground hover:bg-background"><LogOut aria-hidden="true" size={16} /> Toka</button>
         </div>
       </header>
 
@@ -220,7 +220,7 @@ export default function AccountDashboard({ phone, displayName, username, referra
               <p className="mt-0.5 truncate text-sm text-muted-foreground">{phone || 'Namba ya simu haipo'}{username && displayName ? ` · @${username}` : ''}</p>
             </div>
           </div>
-          <Link href="#account-details" aria-label="Mipangilio ya akaunti" className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border text-foreground"><Settings aria-hidden="true" size={18} /></Link>
+          <Link href="#account-details" aria-label="Mipangilio ya akaunti" className="flex size-10 shrink-0 items-center justify-center rounded-full border border-foreground/30 text-foreground hover:bg-background"><Settings aria-hidden="true" size={18} /></Link>
         </div>
 
         <div className="mt-5 rounded-xl bg-background p-4">
@@ -249,11 +249,11 @@ export default function AccountDashboard({ phone, displayName, username, referra
           <h2 className="text-xl font-black">Taarifa za akaunti</h2>
           <form className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={updateUsername}>
             <label htmlFor="account-username" className="flex flex-1 flex-col gap-2 text-sm font-semibold">Username<input id="account-username" minLength={3} maxLength={20} pattern="[a-zA-Z0-9_]{3,20}" required value={newUsername} onChange={(event) => setNewUsername(event.target.value)} className="min-h-12 rounded-lg border border-border bg-background px-3 text-sm" /></label>
-            <button type="submit" className="min-h-12 rounded-lg border border-border px-4 text-sm font-bold">Hifadhi</button>
+            <button type="submit" className="min-h-12 rounded-lg border border-foreground/30 px-4 text-sm font-bold text-foreground hover:bg-background">Hifadhi</button>
           </form>
           <div className="mt-5 border-t border-border pt-4">
             <p className="text-sm font-semibold">Referral code yako</p>
-            <div className="mt-2 flex flex-wrap items-center gap-3"><code className="rounded-lg bg-background px-3 py-2 text-sm font-black tracking-wide">{referralCode || '—'}</code><button type="button" onClick={copyReferralCode} disabled={!referralCode} className="rounded-lg border border-border px-3 py-2 text-sm font-bold disabled:opacity-50">Nakili code</button></div>
+            <div className="mt-2 flex flex-wrap items-center gap-3"><code className="rounded-lg bg-background px-3 py-2 text-sm font-black tracking-wide">{referralCode || '—'}</code><button type="button" onClick={copyReferralCode} disabled={!referralCode} className="rounded-lg border border-foreground/30 px-3 py-2 text-sm font-bold text-foreground hover:bg-background disabled:opacity-50">Nakili code</button></div>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Rafiki akitumia code hii na kuthibitisha deposit yake ya kwanza ya angalau TZS 50,000, wewe na rafiki mtapata TZS 15,000 kila mmoja. Promo code tofauti huongeza TZS 15,000 kwa mtumiaji mpya.</p>
           </div>
           {profileMessage && <p role="status" aria-live="polite" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm">{profileMessage}</p>}
@@ -268,7 +268,7 @@ export default function AccountDashboard({ phone, displayName, username, referra
             <button disabled={busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{busy ? 'Tafadhali subiri…' : 'Tuma ombi la malipo'}</button>
           </form>
           {message && <p role="status" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{message}</p>}
-          {paymentId && <button onClick={() => refreshPayment()} disabled={busy} className="mt-3 rounded-lg border border-border px-4 py-2.5 text-sm font-bold disabled:opacity-60">Angalia hali ya malipo</button>}
+          {paymentId && <button onClick={() => refreshPayment()} disabled={busy} className="mt-3 rounded-lg border border-foreground/30 px-4 py-2.5 text-sm font-bold text-foreground hover:bg-background disabled:opacity-60">Angalia hali ya malipo</button>}
         </article>
 
         <article id="deposit-history" className="rounded-xl border border-border bg-card p-5 sm:p-6">
