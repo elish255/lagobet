@@ -306,7 +306,7 @@ export default function AccountDashboard({ phone, displayName, username, referra
           <h2 className="text-xl font-black">Dau zangu</h2>
           <div role="tablist" aria-label="Aina ya dau" className="mt-4 grid grid-cols-3 border-b border-border">
             {betTabs.map((tab) => (
-              <button key={tab.value} type="button" role="tab" id={`bet-tab-${tab.value}`} aria-selected={betTab === tab.value} aria-controls="bets-tabpanel" onClick={() => setBetTab(tab.value)} className={`min-h-11 border-b-2 text-sm font-bold uppercase tracking-wide ${betTab === tab.value ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>{tab.label}</button>
+              <button key={tab.value} type="button" role="tab" id={`bet-tab-${tab.value}`} aria-selected={betTab === tab.value} aria-controls="bets-tabpanel" onClick={() => setBetTab(tab.value)} className={`min-h-11 border-b-2 text-sm font-bold uppercase tracking-wide ${betTab === tab.value ? 'border-primary bg-primary text-primary-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>{tab.label}</button>
             ))}
           </div>
           <div id="bets-tabpanel" role="tabpanel" aria-labelledby={`bet-tab-${betTab}`}>

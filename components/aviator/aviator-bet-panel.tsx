@@ -45,6 +45,7 @@ export function AviatorBetPanel({ slot, roundId, phase, multiplier, bet, signedI
   const [queued, setQueued] = useState(false)
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
+  const [winPopup, setWinPopup] = useState<{ multiplier: number; payout: number } | null>(null)
 
   const autoNumber = Number(autoValue)
   const autoInvalid = autoEnabled && (!Number.isFinite(autoNumber) || autoNumber < AVIATOR_MIN_AUTO || autoNumber > AVIATOR_MAX_AUTO)
@@ -92,6 +93,7 @@ export function AviatorBetPanel({ slot, roundId, phase, multiplier, bet, signedI
       const result = await postBetAction({ action, betId: bet.id })
       if (action === 'cashout' && typeof result.payout === 'number') {
         setMessage(`Umetoa kwa ${Number(result.multiplier).toFixed(2)}x na kushinda TZS ${formatTzs(result.payout)}.`)
+        setWinPopup({ multiplier: Number(result.multiplier), payout: result.payout })
       }
       onChanged()
     } catch (error) {
@@ -129,7 +131,7 @@ export function AviatorBetPanel({ slot, roundId, phase, multiplier, bet, signedI
     )
   } else if (bet?.status === 'won') {
     action = (
-      <div className={`${ACTION_CLASS} border border-primary text-primary`}>
+      <div className={`${ACTION_CLASS} bg-primary text-primary-foreground`}>
         <span className="text-sm font-semibold">Umeshinda {bet.multiplier?.toFixed(2)}x</span>
         <span className="text-xl font-bold tabular-nums">TZS {formatTzs(bet.payout ?? 0)}</span>
       </div>
@@ -243,6 +245,32 @@ export function AviatorBetPanel({ slot, roundId, phase, multiplier, bet, signedI
       {autoInvalid ? <p className="text-sm text-crash sm:col-span-2">Auto cashout iwe kati ya {AVIATOR_MIN_AUTO}x na {AVIATOR_MAX_AUTO}x.</p> : null}
       {stakeInvalid ? <p className="text-sm text-crash">Dau liwe kati ya TZS {formatTzs(AVIATOR_MIN_STAKE)} na TZS {formatTzs(AVIATOR_MAX_STAKE)}.</p> : null}
       {message ? <p role="status" className="text-sm text-muted-foreground">{message}</p> : null}
+
+      {winPopup ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4" onClick={() => setWinPopup(null)}>
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={`win-popup-title-${slot}`}
+            aria-describedby={`win-popup-desc-${slot}`}
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl border border-primary bg-card p-6 text-center"
+          >
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Umeshinda</p>
+            <h2 id={`win-popup-title-${slot}`} className="mt-2 text-3xl font-black tabular-nums text-foreground">TZS {formatTzs(winPopup.payout)}</h2>
+            <p id={`win-popup-desc-${slot}`} className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Umetoa kwa {winPopup.multiplier.toFixed(2)}x. Kiasi kimeingia kwenye salio lako.
+            </p>
+            <button
+              type="button"
+              onClick={() => setWinPopup(null)}
+              className="mt-6 min-h-12 w-full rounded-xl bg-primary text-sm font-black uppercase text-primary-foreground"
+            >
+              Sawa
+            </button>
+          </div>
+        </div>
+      ) : null}
     </section>
   )
 }
