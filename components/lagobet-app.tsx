@@ -4,7 +4,7 @@ import { FormEvent, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import SportsCarousel from '@/components/sports-carousel'
 import { useRouter } from 'next/navigation'
-import { Activity, CalendarDays, CircleHelp, Clock3, ClipboardList, Gift, House, Languages, Plane, ShieldCheck, Ticket, Trophy, UserRound, Wallet, X } from 'lucide-react'
+import { Activity, Bomb, CalendarDays, CircleHelp, Clock3, ClipboardList, Dices, Gift, House, Languages, Plane, ShieldCheck, Ticket, Trophy, UserRound, Wallet, X } from 'lucide-react'
 import { useLanguage } from '@/components/language-provider'
 
 type SportKey = 'football' | 'afl' | 'baseball' | 'basketball' | 'cricket' | 'formula1' | 'golf' | 'handball' | 'hockey' | 'mma' | 'nba' | 'nfl' | 'rugby' | 'tennis' | 'volleyball'
@@ -311,6 +311,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
               <button type="button" onClick={() => showSport('football')} aria-pressed={activeTab === 'all' && sportFilter === 'football'} className={topNavClass(activeTab === 'all' && sportFilter === 'football')}>Soka</button>
               <button type="button" onClick={() => navigateToTab('live')} aria-pressed={activeTab === 'live'} className={topNavClass(activeTab === 'live')}>Live</button>
               <Link href="/aviator" className={topNavClass(false)}>Aviator</Link>
+              <Link href="/dice" className={topNavClass(false)}>Dice</Link>
+              <Link href="/mines" className={topNavClass(false)}>Mines</Link>
               <Link href="/promosheni" className={topNavClass(false)}>Promosheni</Link>
               <Link href={user ? '/account' : '/auth?mode=login'} className={topNavClass(false)}>Dau zangu</Link>
             </nav>
@@ -336,6 +338,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
           <button type="button" onClick={() => navigateToTab('betslip')} aria-pressed={activeTab === 'betslip'} className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold transition ${activeTab === 'betslip' ? 'bg-card text-primary' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`}><Ticket size={16} /> Bet slip ({selections.length})</button>
           <Link href="/promosheni" className="inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold text-muted-foreground transition hover:bg-card hover:text-foreground"><Gift size={16} /> Promosheni</Link>
   <Link href="/aviator" className="inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold text-muted-foreground transition hover:bg-card hover:text-foreground"><Plane size={16} /> Aviator</Link>
+          <Link href="/dice" className="inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold text-muted-foreground transition hover:bg-card hover:text-foreground"><Dices size={16} /> Dice</Link>
+          <Link href="/mines" className="inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold text-muted-foreground transition hover:bg-card hover:text-foreground"><Bomb size={16} /> Mines</Link>
           <span className="ml-auto hidden shrink-0 items-center gap-2 pr-2 text-sm text-muted-foreground lg:flex"><ShieldCheck size={16} className="text-primary" /> Cheza kwa uwajibikaji</span>
         </nav>
       </header>
@@ -348,6 +352,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
               <button type="button" onClick={() => showSport('football')} className={sideNavClass(activeTab === 'all' && sportFilter === 'football')}><Trophy size={16} /> Soka</button>
               <button type="button" onClick={() => navigateToTab('live')} className={sideNavClass(activeTab === 'live')}><Activity size={16} /> Live</button>
               <Link href="/aviator" className={sideNavClass(false)}><Plane size={16} /> Aviator</Link>
+              <Link href="/dice" className={sideNavClass(false)}><Dices size={16} /> Dice</Link>
+              <Link href="/mines" className={sideNavClass(false)}><Bomb size={16} /> Mines</Link>
               <Link href="/promosheni" className={sideNavClass(false)}><Gift size={16} /> Promosheni</Link>
               <Link href={user ? '/account' : '/auth?mode=login'} className={sideNavClass(false)}><ClipboardList size={16} /> Dau zangu</Link>
               <Link href={user ? '/account' : '/auth?mode=login'} className={sideNavClass(false)}><Wallet size={16} /> Pochi</Link>
