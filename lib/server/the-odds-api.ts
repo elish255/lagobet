@@ -12,6 +12,8 @@ export type SportsEvent = {
   starts_at: string
   status: 'open' | 'live'
   minute?: number | null
+  home_score?: number | null
+  away_score?: number | null
   odds_home: number | null
   odds_draw: number | null
   odds_away: number | null
@@ -22,6 +24,8 @@ type ApiSport = { key: string; active: boolean; title: string; group: string }
 type ApiOutcome = { name: string; price: number; point?: number }
 type ApiBookmaker = { title: string; markets?: Array<{ key: string; outcomes?: ApiOutcome[] }> }
 type ApiEvent = { id: string; commence_time: string; home_team: string; away_team: string; bookmakers?: ApiBookmaker[] }
+type ApiScoreEvent = { id: string; home_team: string; away_team: string; scores?: Array<{ name: string; score: string }> | null }
+type LiveScore = { home: number; away: number }
 type SportBucket = Exclude<SportKey, 'formula1'>
 
 const API_ROOT = 'https://api.the-odds-api.com/v4'
@@ -120,6 +124,29 @@ function mapEvent(event: ApiEvent, sport: SportBucket, competition: string): Spo
   }
 }
 
+const SCORES_LOOKBACK_DAYS = 1
+
+async function fetchLiveScores(apiSportKey: string) {
+  const url = new URL(`${API_ROOT}/sports/${encodeURIComponent(apiSportKey)}/scores`)
+  url.searchParams.set('daysFrom', String(SCORES_LOOKBACK_DAYS))
+  const response = await request<ApiScoreEvent[]>(url)
+  const scores = new Map<string, LiveScore>()
+  for (const event of response ?? []) {
+    const home = event.scores?.find((score) => score.name === event.home_team)
+    const away = event.scores?.find((score) => score.name === event.away_team)
+    const homeScore = Number(home?.score ?? NaN)
+    const awayScore = Number(away?.score ?? NaN)
+    if (!Number.isFinite(homeScore) || !Number.isFinite(awayScore)) continue
+    scores.set(`oddsapi:${event.id}`, { home: homeScore, away: awayScore })
+  }
+  return scores
+}
+
+function withLiveScore(event: SportsEvent, scores: Map<string, LiveScore>): SportsEvent {
+  const score = scores.get(event.id)
+  return score ? { ...event, home_score: score.home, away_score: score.away } : event
+}
+
 async function saveEvents(sports: SportBucket[], events: SportsEvent[]) {
   const admin = createAdminClient()
   const now = new Date().toISOString()
@@ -140,6 +167,9 @@ async function saveEvents(sports: SportBucket[], events: SportsEvent[]) {
     away_team: event.away_team,
     starts_at: event.starts_at,
     status: event.status,
+    minute: event.minute ?? null,
+    home_score: event.home_score ?? null,
+    away_score: event.away_score ?? null,
     odds_home: event.odds_home,
     odds_draw: event.odds_draw,
     odds_away: event.odds_away,
@@ -208,7 +238,9 @@ export async function getOddsApiEvents(options: { excludeSports?: SportKey[] } =
       .sort((left, right) => new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime())
       .slice(0, MAX_EVENTS_PER_SPORT)
     statuses[sport] = events.length > 0 ? 'ready' : 'empty'
-    return { sport, successful: true, events }
+    const hasLiveEvent = events.some((event) => event.status === 'live')
+    const liveScores = hasLiveEvent ? await fetchLiveScores(apiSport.key) : new Map<string, LiveScore>()
+    return { sport, successful: true, events: events.map((event) => withLiveScore(event, liveScores)) }
   }))
 
   const successfulSports = results.filter((result) => result.successful).map((result) => result.sport)

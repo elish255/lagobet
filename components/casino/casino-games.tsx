@@ -1,18 +1,16 @@
 import Image from 'next/image'
 import Link from 'next/link'
-import { Bomb, Dices, type LucideIcon } from 'lucide-react'
 
 type CasinoGame = {
   name: string
   image?: string
   href?: string
-  icon?: LucideIcon
 }
 
 const casinoGames: CasinoGame[] = [
   { name: 'Aviator', href: '/aviator', image: 'https://cdnimages3.gcdn.co/IKAJSUDD/images/SC/Sunny/egs/Aviator_513x767-2@x2.webp' },
-  { name: 'Mines', href: '/mines', icon: Bomb },
-  { name: 'Dice', href: '/dice', icon: Dices },
+  { name: 'Mines', href: '/mines', image: '/images/mines-card.png' },
+  { name: 'Dice', href: '/dice', image: '/images/dice-card.png' },
   { name: 'Gates of Leon', image: 'https://cdnimages3.gcdn.co/IKAJSUDD/images/SC/Sunny/egs/GatesofLeon%40513x767-1775832984844-a4fe@x2.webp' },
   { name: 'Chicken Road', image: 'https://cdnimages3.gcdn.co/IKAJSUDD/images/SC/Sunny/egs/ChickenRoad_1x@x2.webp' },
   { name: 'Burning Coins 100', image: 'https://cdnimages3.gcdn.co/IKAJSUDD/images/SC/Sunny/egs/BurningCoins100%40513x767@x2.webp' },
@@ -27,13 +25,10 @@ const casinoGames: CasinoGame[] = [
 ]
 
 function CasinoTile({ game }: { game: CasinoGame }) {
-  const Icon = game.icon
   const media = (
     <span className="relative flex aspect-[513/767] w-full items-center justify-center overflow-hidden rounded-lg bg-card">
       {game.image ? (
         <Image src={game.image} alt={game.name} width={513} height={767} unoptimized className="size-full object-cover" />
-      ) : Icon ? (
-        <Icon aria-hidden="true" className="size-12 text-brand-text" />
       ) : null}
       {!game.href && (
         <span className="absolute left-2 top-2 rounded-md bg-background/90 px-2 py-1 text-xs font-bold text-muted-foreground">Hivi karibuni</span>
