@@ -4,6 +4,7 @@ import { getFootballEvents as getSportmonksEvents } from '@/lib/server/sportmonk
 import { getOddsApiEvents } from '@/lib/server/the-odds-api'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { getAdminContext } from '@/lib/server/admin'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -49,6 +50,17 @@ export default async function Home() {
 
   const user = authData.user
   let walletBalance: number | null = null
+  const [{ isAdmin }, { data: publishedSlipRow }] = await Promise.all([
+    getAdminContext(),
+    createAdminClient()
+      .from('lagobet_admin_slips')
+      .select('selections')
+      .eq('is_active', true)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ])
+  const publishedSlip = (publishedSlipRow?.selections ?? null) as { event_id: string; market_id: number; outcome: string }[] | null
 
   if (user) {
     const { data: wallet } = await supabase.from('lagobet_wallets').select('balance_tzs').eq('user_id', user.id).maybeSingle()
@@ -61,6 +73,8 @@ export default async function Home() {
       feedStatuses={feedStatuses}
       user={user ? { id: user.id, phone: user.phone ?? '' } : null}
       walletBalance={walletBalance}
+      isAdmin={isAdmin}
+      publishedSlip={publishedSlip}
     />
   )
 }

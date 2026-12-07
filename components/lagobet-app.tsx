@@ -27,11 +27,14 @@ type EventRow = {
 type OddsMarket = { market_id: number; market_name: string; outcome: string; odds: number }
 type Selection = { event: EventRow; market_id: number; market_name: string; outcome: string; odds: number }
 type FeedStatus = 'ready' | 'missing_key' | 'unavailable' | 'empty' | 'limited'
+type SharedSelection = { event_id: string; market_id: number; outcome: string }
 type Props = {
   events: EventRow[]
   feedStatuses: Record<SportKey, FeedStatus>
   user: { id: string; phone: string } | null
   walletBalance: number | null
+  isAdmin: boolean
+  publishedSlip: SharedSelection[] | null
 }
 
 const money = (value: number) => `TZS ${value.toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
@@ -87,7 +90,7 @@ const sports: { key: SportKey; label: string }[] = [
   { key: 'volleyball', label: 'Volleyball' },
 ]
 
-export default function LagobetApp({ events, feedStatuses, user, walletBalance }: Props) {
+export default function LagobetApp({ events, feedStatuses, user, walletBalance, isAdmin, publishedSlip }: Props) {
   const [activeTab, setActiveTab] = useState<'all' | 'live' | 'betslip'>('all')
   const [sportFilter, setSportFilter] = useState<SportKey | 'all'>('all')
   const [selections, setSelections] = useState<Selection[]>([])
@@ -257,6 +260,64 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
     }
   }
 
+  function applySharedSelections(shared: SharedSelection[]) {
+    const loaded = shared.flatMap(({ event_id, market_id, outcome }) => {
+      const event = events.find((item) => item.id === event_id)
+      const market = event?.odds_markets?.find((item) => item.market_id === market_id && item.outcome === outcome)
+      if (!event || !market || event.status === 'live' || event.disabled_market_ids?.includes(market_id)) return []
+      return [{ event, ...market }]
+    })
+    if (loaded.length === 0) {
+      notify('Mechi za mkeka huu hazipatikani tena.')
+      return false
+    }
+    requestKey.current = null
+    setSelections(loaded)
+    setActiveTab('betslip')
+    notify(loaded.length === shared.length ? 'Mkeka umepakiwa.' : `Mechi ${shared.length - loaded.length} hazipatikani tena, zilizobaki zimepakiwa.`)
+    return true
+  }
+
+  async function publishSlip() {
+    setBookingBusy(true)
+    try {
+      const response = await fetch('/api/admin/slips', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selections: selections.map(({ event, market_id, outcome }) => ({ event_id: event.id, market_id, outcome })) }),
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        notify(result.error ?? 'Imeshindikana kuchapisha mkeka.')
+        return
+      }
+      notify('Mkeka umechapishwa kwa watumiaji.')
+      router.refresh()
+    } catch {
+      notify('Mtandao haupatikani. Jaribu tena.')
+    } finally {
+      setBookingBusy(false)
+    }
+  }
+
+  async function unpublishSlip() {
+    setBookingBusy(true)
+    try {
+      const response = await fetch('/api/admin/slips', { method: 'DELETE' })
+      const result = await response.json()
+      if (!response.ok) {
+        notify(result.error ?? 'Imeshindikana kuondoa mkeka.')
+        return
+      }
+      notify('Mkeka umeondolewa.')
+      router.refresh()
+    } catch {
+      notify('Mtandao haupatikani. Jaribu tena.')
+    } finally {
+      setBookingBusy(false)
+    }
+  }
+
   async function loadBetslip(code: string) {
     setBookingBusy(true)
     try {
@@ -266,22 +327,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
         notify(result.error ?? 'Imeshindikana kupakia mkeka.')
         return
       }
-      const shared = result.selections as { event_id: string; market_id: number; outcome: string }[]
-      const loaded = shared.flatMap(({ event_id, market_id, outcome }) => {
-        const event = events.find((item) => item.id === event_id)
-        const market = event?.odds_markets?.find((item) => item.market_id === market_id && item.outcome === outcome)
-        if (!event || !market || event.status === 'live' || event.disabled_market_ids?.includes(market_id)) return []
-        return [{ event, ...market }]
-      })
-      if (loaded.length === 0) {
-        notify('Mechi za mkeka huu hazipatikani tena.')
-        return
-      }
-      requestKey.current = null
-      setSelections(loaded)
-      setBookingCodeInput('')
-      setActiveTab('betslip')
-      notify(loaded.length === shared.length ? 'Mkeka umepakiwa.' : `Mechi ${shared.length - loaded.length} hazipatikani tena, zilizobaki zimepakiwa.`)
+      if (applySharedSelections(result.selections as SharedSelection[])) setBookingCodeInput('')
     } catch {
       notify('Mtandao haupatikani. Jaribu tena.')
     } finally {
@@ -521,6 +567,15 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
             <button onClick={() => { requestKey.current = null; setSelections([]) }} disabled={!selections.length} className="text-sm font-semibold text-primary-foreground/80 underline underline-offset-4 disabled:opacity-50">Futa yote</button>
           </div>
           <div className="p-4 sm:p-5">
+            {publishedSlip && publishedSlip.length > 0 && <div className="mb-5 rounded-xl border border-primary/40 bg-background p-3">
+              <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Mkeka wa admin</p>
+              <p className="mt-1 text-sm text-muted-foreground">Mechi {publishedSlip.length} zimechapishwa na admin.</p>
+              <button type="button" onClick={() => applySharedSelections(publishedSlip)} disabled={bookingBusy} className="mt-3 min-h-11 w-full rounded-lg border border-primary px-4 text-sm font-black text-primary transition hover:bg-primary/10 disabled:opacity-60">Pakia mkeka wa admin</button>
+            </div>}
+            {isAdmin && <div className="mb-5 grid gap-2">
+              <button type="button" onClick={publishSlip} disabled={bookingBusy || selections.length === 0} className="min-h-11 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground transition hover:brightness-110 disabled:opacity-60">Chapisha mkeka kwa watumiaji</button>
+              {publishedSlip && <button type="button" onClick={unpublishSlip} disabled={bookingBusy} className="min-h-11 w-full rounded-lg border border-border px-4 text-sm font-bold text-foreground transition hover:bg-card disabled:opacity-60">Ondoa mkeka uliochapishwa</button>}
+            </div>}
             <form onSubmit={submitBookingCode} className="mb-5 rounded-xl border border-border bg-background p-3">
               <label htmlFor="booking-code" className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Booking Code</label>
               <input id="booking-code" type="text" autoComplete="off" autoCapitalize="characters" maxLength={12} value={bookingCodeInput} onChange={(event) => setBookingCodeInput(event.target.value.toUpperCase())} placeholder="Weka booking code" className="mt-2 min-h-12 w-full rounded-lg border border-border bg-card px-3 text-sm font-bold uppercase tracking-wider text-foreground placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-muted-foreground" />
