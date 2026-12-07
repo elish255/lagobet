@@ -33,7 +33,7 @@ export default function SportsCarousel() {
   return (
     <section className="relative isolate flex min-h-48 overflow-hidden rounded-xl border border-border bg-card sm:min-h-56" aria-label="Mabango ya michezo" aria-roledescription="carousel">
       <Image key={slide.src} src={slide.src} alt={slide.alt} fill loading="eager" sizes="(max-width: 768px) 100vw, 1200px" className="-z-20 object-cover object-center" />
-      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-background/95 via-background/75 to-background/10" />
+      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-background/85 via-background/40 to-transparent" />
       <div className="flex w-full items-center justify-between gap-3 px-5 py-5 sm:px-9">
         <div className="max-w-xl">
           <span className="inline-flex items-center gap-2 rounded-full border border-primary/40 bg-background/80 px-3 py-1.5 text-xs font-bold text-brand-text sm:text-sm"><Activity size={15} /> Michezo, kwa uwazi</span>
