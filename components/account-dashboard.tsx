@@ -233,7 +233,7 @@ export default function AccountDashboard({ phone, displayName, username, referra
 
         <div className="mt-4 grid grid-cols-2 gap-3">
           <Link href="#deposit" className="flex min-h-12 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-center text-sm font-black text-primary-foreground"><ArrowDownToLine aria-hidden="true" size={18} /> Weka fedha</Link>
-          <Link href="#withdraw" className="flex min-h-12 items-center justify-center gap-2 rounded-lg border border-primary px-3 text-center text-sm font-black text-primary"><ArrowUpFromLine aria-hidden="true" size={18} /> Toa fedha</Link>
+          <Link href="#withdraw" className="flex min-h-12 items-center justify-center gap-2 rounded-lg border border-lime-400 px-3 text-center text-sm font-black text-lime-400"><ArrowUpFromLine aria-hidden="true" size={18} /> Toa fedha</Link>
         </div>
         <p className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><ShieldCheck aria-hidden="true" size={16} className="text-primary" /> 18+ · Cheza kwa uwajibikaji</p>
       </section>
