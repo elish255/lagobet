@@ -8,13 +8,14 @@ import useSWR from 'swr'
 import { formatDate, formatMoney } from '@/lib/wallet'
 import { DEFAULT_DEPOSIT_LIMITS, fetchPublicSettings, type PublicSettings } from '@/lib/settings'
 import WalletTransactions from '@/components/wallet-transactions'
+import BetCashout, { cashoutBetStatuses } from '@/components/bet-cashout'
 import { ArrowDownToLine, ArrowUpFromLine, Eye, EyeOff, History, LogOut, ReceiptText, Settings, ShieldCheck } from 'lucide-react'
 
 const providers = ['Tigo', 'Airtel', 'Halopesa', 'Azampesa', 'Mpesa'] as const
 
 type Deposit = { id: string; amount_tzs: number | string; status: string; created_at: string; provider_reference: string | null }
 type Withdrawal = { id: string; amount_tzs: number | string; status: string; created_at: string; provider_reference: string | null }
-type Bet = { id: string; stake_tzs: number | string; total_odds: number | string; possible_payout_tzs: number | string; status: string; created_at: string }
+type Bet = { id: string; stake_tzs: number | string; total_odds: number | string; possible_payout_tzs: number | string; status: string; created_at: string; cashed_out_at: string | null; cashout_tzs: number | string | null }
 type Transaction = { id: string; kind: string; delta_tzs: number | string; balance_after_tzs: number | string; created_at: string }
 type Props = {
   phone: string
@@ -282,7 +283,7 @@ export default function AccountDashboard({ phone, displayName, username, referra
       </section>
 
       <section className="mt-5 grid gap-4 px-4 lg:grid-cols-2 md:px-0">
-        <article id="bets-history" className="rounded-xl border border-border bg-card p-5 sm:p-6"><h2 className="text-xl font-black">Historia ya dau</h2>{bets.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna dau.</p> : <ul className="mt-4 divide-y divide-border">{bets.map((bet) => <li key={bet.id} className="flex items-center justify-between gap-4 py-3"><div><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p></div><span className="text-sm font-semibold capitalize">{bet.status}</span></li>)}</ul>}</article>
+        <article id="bets-history" className="rounded-xl border border-border bg-card p-5 sm:p-6"><h2 className="text-xl font-black">Historia ya dau</h2>{bets.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna dau.</p> : <ul className="mt-4 divide-y divide-border">{bets.map((bet) => <li key={bet.id} className="flex items-center justify-between gap-4 py-3"><div><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p>{bet.cashed_out_at ? <p className="mt-1 text-sm font-semibold text-primary">Umelipwa kwa cash out: {formatMoney(bet.cashout_tzs ?? 0)}</p> : cashoutBetStatuses.includes(bet.status as (typeof cashoutBetStatuses)[number]) && <BetCashout betId={bet.id} />}</div><span className="text-sm font-semibold capitalize">{bet.cashed_out_at ? 'cash out' : bet.status}</span></li>)}</ul>}</article>
         <WalletTransactions transactions={transactions} />
       </section>
       <p className="mt-6 text-sm leading-relaxed text-muted-foreground"><Link href="/" className="underline underline-offset-4">Rudi kwenye mechi</Link></p>
