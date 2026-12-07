@@ -1,12 +1,12 @@
 'use client'
 
-import { FormEvent, useMemo, useRef, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import SportsCarousel from '@/components/sports-carousel'
 import JackpotBanner from '@/components/jackpot-banner'
 import CasinoGames from '@/components/casino/casino-games'
 import { useRouter } from 'next/navigation'
-import { Activity, Bomb, CalendarDays, CircleHelp, Clock3, ClipboardList, Dices, Gamepad2, Gift, House, Languages, Lock, Plane, ShieldCheck, Ticket, Trophy, UserRound, Wallet, X } from 'lucide-react'
+import { Activity, ArrowDown, ArrowUp, Bomb, CalendarDays, CircleHelp, Clock3, ClipboardList, Dices, Gamepad2, Gift, House, Languages, Lock, Plane, ShieldCheck, Ticket, Trophy, UserRound, Wallet, X } from 'lucide-react'
 import { useLanguage } from '@/components/language-provider'
 
 type SportKey = 'football' | 'afl' | 'baseball' | 'basketball' | 'cricket' | 'formula1' | 'golf' | 'handball' | 'hockey' | 'mma' | 'nba' | 'nfl' | 'rugby' | 'tennis' | 'volleyball'
@@ -76,6 +76,42 @@ function outcomeShortLabel(event: EventRow, outcome: string) {
 }
 
 const outcomeRank = (label: string) => ({ '1': 0, X: 1, '2': 2 } as Record<string, number>)[label] ?? 3
+
+type OddsMovement = 'up' | 'down'
+const oddsKey = (eventId: string, market: OddsMarket) => `${eventId}:${market.market_id}:${market.outcome}`
+
+function useOddsMovement(events: EventRow[]) {
+  const previousOdds = useRef(new Map<string, number>())
+  const [movements, setMovements] = useState<Record<string, OddsMovement>>({})
+
+  useEffect(() => {
+    const nextOdds = new Map<string, number>()
+    const changes: Record<string, OddsMovement> = {}
+    for (const event of events) {
+      for (const market of event.odds_markets ?? []) {
+        const key = oddsKey(event.id, market)
+        const before = previousOdds.current.get(key)
+        nextOdds.set(key, market.odds)
+        if (before !== undefined && before !== market.odds) changes[key] = market.odds > before ? 'up' : 'down'
+      }
+    }
+    previousOdds.current = nextOdds
+    if (Object.keys(changes).length > 0) setMovements((current) => ({ ...current, ...changes }))
+  }, [events])
+
+  return movements
+}
+
+function OddsValue({ odds, movement, selected }: { odds: number; movement?: OddsMovement; selected: boolean }) {
+  const Icon = movement === 'up' ? ArrowUp : ArrowDown
+  const movementClass = selected ? '' : movement === 'up' ? 'text-primary' : 'text-crash'
+  return (
+    <span className="inline-flex items-center gap-1 tabular-nums">
+      {movement && <Icon size={12} aria-hidden="true" className={movementClass} />}
+      {odds.toFixed(2)}
+    </span>
+  )
+}
 const topNavClass = (active: boolean) => `rounded-lg px-3 py-2 text-sm font-bold transition ${active ? 'bg-card text-brand-text' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`
 const sideNavClass = (active: boolean) => `flex min-h-11 items-center gap-3 rounded-lg px-3 text-left text-sm font-bold transition ${active ? 'bg-primary/15 text-brand-text' : 'text-muted-foreground hover:bg-background hover:text-foreground'}`
 const quickTileClass = 'flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card p-3 text-center transition hover:border-primary sm:flex-row sm:justify-start sm:gap-3 sm:text-left'
@@ -115,6 +151,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
   const [sharedCode, setSharedCode] = useState<{ code: string; signature: string } | null>(null)
   const [bookingBusy, setBookingBusy] = useState(false)
   const [settlePhone, setSettlePhone] = useState('')
+  const oddsMovements = useOddsMovement(events)
   const router = useRouter()
   const { language, toggleLanguage } = useLanguage()
 
@@ -565,7 +602,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                         <div className="flex items-stretch gap-2 md:w-96 md:shrink-0">
                           {featuredOutcomes.length > 0 ? featuredOutcomes.map(({ market, label }) => {
                             const selected = selections.some((item) => item.event.id === event.id && item.market_id === market.market_id && item.outcome === market.outcome)
-                            return <button key={`${market.market_id}:${market.outcome}`} type="button" disabled={event.status === 'live'} aria-pressed={selected} aria-label={`${market.outcome}, ${event.home_team} dhidi ya ${event.away_team}, odds ${market.odds.toFixed(2)}`} onClick={() => toggleSelection(event, market)} className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded-lg border px-2.5 text-xs transition sm:px-3 ${selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:border-primary/60'} disabled:opacity-50`}><span className="truncate">{label}</span><span className={`text-sm font-black ${selected ? 'text-primary-foreground' : 'text-foreground'}`}>{event.status === 'live' ? <Lock size={14} aria-hidden="true" /> : market.odds.toFixed(2)}</span></button>
+                            return <button key={`${market.market_id}:${market.outcome}`} type="button" disabled={event.status === 'live'} aria-pressed={selected} aria-label={`${market.outcome}, ${event.home_team} dhidi ya ${event.away_team}, odds ${market.odds.toFixed(2)}`} onClick={() => toggleSelection(event, market)} className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded-lg border px-2.5 text-xs transition sm:px-3 ${selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-muted-foreground hover:border-primary/60'} disabled:opacity-50`}><span className="truncate">{label}</span><span className={`text-sm font-black ${selected ? 'text-primary-foreground' : 'text-foreground'}`}>{event.status === 'live' ? <Lock size={14} aria-hidden="true" /> : <OddsValue odds={market.odds} movement={oddsMovements[oddsKey(event.id, market)]} selected={selected} />}</span></button>
                           }) : <p className="flex min-h-11 flex-1 items-center rounded-lg bg-background px-3 text-xs text-muted-foreground">{hasBettingOdds ? 'Fungua masoko kuona odds' : 'Ratiba tu · odds bado hazijapatikana'}</p>}
                           {hasBettingOdds && <button type="button" aria-expanded={isExpanded} aria-controls={`markets-${event.id}`} aria-label={isExpanded ? 'Funga masoko' : `Masoko yote ${marketCount} ya ${event.home_team} dhidi ya ${event.away_team}`} onClick={() => setExpandedEvents((current) => current.includes(event.id) ? current.filter((id) => id !== event.id) : [...current, event.id])} className={`grid min-h-11 min-w-12 shrink-0 place-items-center rounded-lg border px-2 text-xs font-black transition ${isExpanded ? 'border-brand-text bg-primary text-primary-foreground' : 'border-brand-text/60 bg-background text-brand-text hover:border-brand-text'}`}>{isExpanded ? '−' : `+${marketCount}`}</button>}
                         </div>
@@ -594,7 +631,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                               {markets.map((market) => {
                                 const selected = selections.some((item) => item.event.id === event.id && item.market_id === market.market_id && item.outcome === market.outcome)
-                                return <button key={`${market.market_id}:${market.outcome}`} disabled={event.status === 'live'} aria-label={`${market.market_name}: ${market.outcome}, odds ${market.odds.toFixed(2)}${event.status === 'live' ? ', dau limefungwa' : ''}`} aria-pressed={selected} onClick={() => toggleSelection(event, market)} className={`flex min-h-12 items-center justify-between gap-3 rounded-lg border px-3 text-sm transition ${selected ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground'} disabled:cursor-not-allowed disabled:opacity-50`}><span className="text-left">{market.outcome}</span><span className="font-black text-foreground">{event.status === 'live' ? <Lock size={14} aria-hidden="true" /> : market.odds.toFixed(2)}</span></button>
+                                return <button key={`${market.market_id}:${market.outcome}`} disabled={event.status === 'live'} aria-label={`${market.market_name}: ${market.outcome}, odds ${market.odds.toFixed(2)}${event.status === 'live' ? ', dau limefungwa' : ''}`} aria-pressed={selected} onClick={() => toggleSelection(event, market)} className={`flex min-h-12 items-center justify-between gap-3 rounded-lg border px-3 text-sm transition ${selected ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-foreground'} disabled:cursor-not-allowed disabled:opacity-50`}><span className="text-left">{market.outcome}</span><span className="font-black text-foreground">{event.status === 'live' ? <Lock size={14} aria-hidden="true" /> : <OddsValue odds={market.odds} movement={oddsMovements[oddsKey(event.id, market)]} selected={selected} />}</span></button>
                               })}
                             </div>
                           </div>)}
