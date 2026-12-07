@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { Minus, Plus } from 'lucide-react'
+import { Minus, Plus, X } from 'lucide-react'
 import {
   AVIATOR_MAX_AUTO,
   AVIATOR_MAX_STAKE,
@@ -15,6 +15,7 @@ import {
 
 const QUICK_STAKES = [500, 1000, 2000, 5000]
 const ACTION_CLASS = 'flex h-14 w-full shrink-0 flex-col items-center justify-center rounded-xl sm:w-44 sm:self-stretch sm:h-auto'
+const WIN_TOAST_MS = 4000
 
 type Props = {
   slot: 1 | 2
@@ -45,12 +46,18 @@ export function AviatorBetPanel({ slot, roundId, phase, multiplier, bet, signedI
   const [queued, setQueued] = useState(false)
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
-  const [winPopup, setWinPopup] = useState<{ multiplier: number; payout: number } | null>(null)
+  const [winToast, setWinToast] = useState<{ multiplier: number; payout: number } | null>(null)
 
   const autoNumber = Number(autoValue)
   const autoInvalid = autoEnabled && (!Number.isFinite(autoNumber) || autoNumber < AVIATOR_MIN_AUTO || autoNumber > AVIATOR_MAX_AUTO)
   const stakeInvalid = !Number.isSafeInteger(stake) || stake < AVIATOR_MIN_STAKE || stake > AVIATOR_MAX_STAKE
   const locked = Boolean(bet) || queued || pending
+
+  useEffect(() => {
+    if (!winToast) return
+    const timer = window.setTimeout(() => setWinToast(null), WIN_TOAST_MS)
+    return () => window.clearTimeout(timer)
+  }, [winToast])
 
   async function placeBet(targetRoundId: number) {
     if (stakeInvalid || autoInvalid) return
@@ -93,7 +100,7 @@ export function AviatorBetPanel({ slot, roundId, phase, multiplier, bet, signedI
       const result = await postBetAction({ action, betId: bet.id })
       if (action === 'cashout' && typeof result.payout === 'number') {
         setMessage(`Umetoa kwa ${Number(result.multiplier).toFixed(2)}x na kushinda TZS ${formatTzs(result.payout)}.`)
-        setWinPopup({ multiplier: Number(result.multiplier), payout: result.payout })
+        setWinToast({ multiplier: Number(result.multiplier), payout: result.payout })
       }
       onChanged()
     } catch (error) {
@@ -117,7 +124,7 @@ export function AviatorBetPanel({ slot, roundId, phase, multiplier, bet, signedI
     )
   } else if (bet?.status === 'active' && phase === 'flying') {
     action = (
-      <button type="button" onClick={() => runBetAction('cashout')} disabled={pending} className={`${ACTION_CLASS} bg-crash text-foreground disabled:opacity-70`}>
+      <button type="button" onClick={() => runBetAction('cashout')} disabled={pending} className={`${ACTION_CLASS} bg-khaki text-primary-foreground disabled:opacity-70`}>
         <span className="text-sm font-semibold uppercase">Toa</span>
         <span className="text-xl font-bold tabular-nums">TZS {formatTzs(bet.stake * multiplier)}</span>
       </button>
@@ -246,27 +253,25 @@ export function AviatorBetPanel({ slot, roundId, phase, multiplier, bet, signedI
       {stakeInvalid ? <p className="text-sm text-crash">Dau liwe kati ya TZS {formatTzs(AVIATOR_MIN_STAKE)} na TZS {formatTzs(AVIATOR_MAX_STAKE)}.</p> : null}
       {message ? <p role="status" className="text-sm text-muted-foreground">{message}</p> : null}
 
-      {winPopup ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4" onClick={() => setWinPopup(null)}>
+      {winToast ? (
+        <div className="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-center px-4">
           <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby={`win-popup-title-${slot}`}
-            aria-describedby={`win-popup-desc-${slot}`}
-            onClick={(event) => event.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl border border-primary bg-card p-6 text-center"
+            role="status"
+            aria-live="polite"
+            className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-2xl border border-primary bg-card p-4 shadow-lg"
           >
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Umeshinda</p>
-            <h2 id={`win-popup-title-${slot}`} className="mt-2 text-3xl font-black tabular-nums text-foreground">TZS {formatTzs(winPopup.payout)}</h2>
-            <p id={`win-popup-desc-${slot}`} className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              Umetoa kwa {winPopup.multiplier.toFixed(2)}x. Kiasi kimeingia kwenye salio lako.
-            </p>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Umeshinda</p>
+              <p className="mt-1 text-2xl font-black tabular-nums text-foreground">TZS {formatTzs(winToast.payout)}</p>
+              <p className="mt-1 text-sm text-muted-foreground">Umetoa kwa {winToast.multiplier.toFixed(2)}x.</p>
+            </div>
             <button
               type="button"
-              onClick={() => setWinPopup(null)}
-              className="mt-6 min-h-12 w-full rounded-xl bg-primary text-sm font-black uppercase text-primary-foreground"
+              onClick={() => setWinToast(null)}
+              aria-label="Funga arifa ya ushindi"
+              className="shrink-0 rounded-full p-1 text-muted-foreground hover:text-foreground"
             >
-              Sawa
+              <X className="size-4" aria-hidden="true" />
             </button>
           </div>
         </div>

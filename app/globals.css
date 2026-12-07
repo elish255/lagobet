@@ -23,6 +23,7 @@
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-crash: var(--crash);
+  --color-khaki: var(--khaki);
   --color-accent-foreground: var(--foreground);
   --color-accent: var(--card);
   --color-muted-foreground: var(--muted-foreground);
@@ -60,6 +61,7 @@
   --ring: #22d34a;
   --destructive: #d7a352;
   --crash: #f0425a;
+    --khaki: #c98a12;
   --aviator-glow: #1f5fa8;
   --radius: 0.75rem;
 }
