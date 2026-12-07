@@ -15,6 +15,7 @@ export type FootballEvent = {
   away_team: string
   starts_at: string
   status: 'open' | 'live'
+  minute?: number | null
   odds_home: number | null
   odds_draw: number | null
   odds_away: number | null
@@ -24,7 +25,7 @@ export type FootballEvent = {
 export type FootballFeedStatus = 'ready' | 'missing_key' | 'unavailable' | 'empty'
 
 type ApiFootballFixture = {
-  fixture?: { id?: number; date?: string; status?: { short?: string } }
+  fixture?: { id?: number; date?: string; status?: { short?: string; elapsed?: number | null } }
   league?: { name?: string }
   teams?: { home?: { name?: string }; away?: { name?: string } }
 }
@@ -164,6 +165,7 @@ function mapOdds(
       away_team: away,
       starts_at: startsAt,
       status: isLive ? 'live' : 'open',
+      minute: isLive ? (fixture?.fixture?.status?.elapsed ?? null) : null,
       odds_home: odds?.home ?? null,
       odds_draw: odds?.draw ?? null,
       odds_away: odds?.away ?? null,

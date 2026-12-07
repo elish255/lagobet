@@ -18,6 +18,7 @@ type EventRow = {
   away_team: string
   starts_at: string
   status: 'open' | 'live'
+  minute?: number | null
   odds_home: number | null
   odds_draw: number | null
   odds_away: number | null
@@ -587,7 +588,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                       <div className="flex flex-col gap-3 p-3 sm:p-4 md:flex-row md:items-center md:gap-4">
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           <div className="flex w-14 shrink-0 flex-col items-center text-center leading-tight">
-                            {event.status === 'live' ? <span className="rounded bg-primary px-2 py-1 text-xs font-black text-primary-foreground">LIVE</span> : <>
+                            {event.status === 'live' ? <span className="rounded bg-primary px-2 py-1 text-xs font-black text-primary-foreground">{event.minute != null ? `${event.minute}'` : 'LIVE'}</span> : <>
                               <span className="text-xs text-muted-foreground">{kickoffDay}</span>
                               <span className="text-xs text-muted-foreground">{kickoffDayMonth}</span>
                               <span className="mt-0.5 text-base font-black text-brand-text">{kickoffTime}</span>
@@ -612,7 +613,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                         <div className="flex min-h-36 flex-col justify-end gap-3 bg-cover bg-center px-4 py-4 sm:px-5" style={{ backgroundImage: "linear-gradient(0deg, rgba(10,16,32,.98), rgba(10,16,32,.38)), url('/images/football-night.png')" }}>
                           <div className="flex items-center justify-between gap-3 text-[11px] font-bold uppercase tracking-wider text-foreground/80"><span>{event.competition}</span><span>{event.status === 'live' ? 'Live' : 'Inakuja'}</span></div>
                           <div className="flex items-center justify-between gap-3"><span className="min-w-0 flex-1 text-right text-sm font-black sm:text-lg">{event.home_team}</span><span className="text-2xl font-black text-primary">VS</span><span className="min-w-0 flex-1 text-sm font-black sm:text-lg">{event.away_team}</span></div>
-                          <div className="flex items-center justify-center gap-2 text-xs text-foreground/75"><Clock3 size={14} /> {event.status === 'live' ? 'Mechi inaendelea' : `Mwanzo ${kickoff}`}</div>
+                          <div className="flex items-center justify-center gap-2 text-xs text-foreground/75"><Clock3 size={14} /> {event.status === 'live' ? (event.minute != null ? `Dakika ${event.minute}` : 'Mechi inaendelea') : `Mwanzo ${kickoff}`}</div>
                           <p className="text-center text-[11px] font-semibold text-muted-foreground">{marketCount} masoko · {availableMarkets.length} machaguo ya odds</p>
                         </div>
                         <label className="flex flex-col gap-2 px-4 pt-4 text-xs font-bold text-muted-foreground sm:px-5">

@@ -15,6 +15,7 @@ export type FootballEvent = {
   away_team: string
   starts_at: string
   status: 'open' | 'live'
+  minute?: number | null
   odds_home: number | null
   odds_draw: number | null
   odds_away: number | null
@@ -38,11 +39,17 @@ type SportmonksOdds = {
   market?: { id?: number; name?: string; developer_name?: string }
 }
 
+type SportmonksPeriod = {
+  minutes?: number
+  ticking?: boolean
+}
+
 type SportmonksFixture = {
   id?: number
   league?: { name?: string }
   state?: { id?: number; name?: string; short_name?: string }
   participants?: SportmonksParticipant[]
+  periods?: SportmonksPeriod[]
   odds?: SportmonksOdds[]
   starting_at?: string
   has_odds?: boolean
@@ -128,6 +135,13 @@ function normalizedOdds(odds: SportmonksOdds[] | undefined) {
   }
 }
 
+function liveMinute(periods: SportmonksPeriod[] | undefined) {
+  const activePeriod = periods?.find((period) => period.ticking && Number.isFinite(period.minutes))
+  const latestMinute = Math.max(...(periods ?? []).map((period) => period.minutes ?? -1))
+  const minute = activePeriod?.minutes ?? (latestMinute >= 0 ? latestMinute : null)
+  return minute === null ? null : Math.floor(minute)
+}
+
 function mapFixture(fixture: SportmonksFixture): FootballEvent | null {
   const id = fixture.id
   const startsAtValue = fixture.starting_at
@@ -154,6 +168,7 @@ function mapFixture(fixture: SportmonksFixture): FootballEvent | null {
     away_team: away.name,
     starts_at: parsedDate.toISOString(),
     status: isLive ? 'live' : 'open',
+    minute: isLive ? liveMinute(fixture.periods) : null,
     ...normalizedOdds(fixture.odds),
   }
 }
@@ -167,7 +182,7 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
   const dates = Array.from({ length: 7 }, (_, offset) => darEsSalaamDate(offset))
   const responses = await Promise.all(dates.map((date) => {
     const encodedDate = encodeURIComponent(date)
-    const include = encodeURIComponent('participants;league;state;odds.market')
+    const include = encodeURIComponent('participants;league;state;periods;odds.market')
     return fetchSportmonks<SportmonksFixture[]>(`/fixtures/date/${encodedDate}?include=${include}&per_page=50`)
   }))
 
