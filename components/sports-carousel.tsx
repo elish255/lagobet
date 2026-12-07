@@ -36,9 +36,9 @@ export default function SportsCarousel() {
       <div className="absolute inset-0 -z-10 bg-gradient-to-r from-background/95 via-background/75 to-background/10" />
       <div className="flex w-full items-center justify-between gap-3 px-5 py-5 sm:px-9">
         <div className="max-w-xl">
-          <span className="inline-flex items-center gap-2 rounded-full border border-primary/40 bg-background/80 px-3 py-1.5 text-xs font-bold text-primary sm:text-sm"><Activity size={15} /> Michezo, kwa uwazi</span>
+          <span className="inline-flex items-center gap-2 rounded-full border border-primary/40 bg-background/80 px-3 py-1.5 text-xs font-bold text-brand-text sm:text-sm"><Activity size={15} /> Michezo, kwa uwazi</span>
           <div className="mt-3" aria-live="off" aria-atomic="true">
-            <p className="text-2xl font-black leading-tight text-balance sm:text-4xl">{slide.title}<br /><span className="text-primary">{slide.highlight}</span></p>
+            <p className="text-2xl font-black leading-tight text-balance sm:text-4xl">{slide.title}<br /><span className="text-brand-text">{slide.highlight}</span></p>
             <p className="mt-2 max-w-md text-xs leading-relaxed text-muted-foreground sm:text-sm">{slide.description}</p>
           </div>
           <a href="#matches" className="mt-3 inline-flex min-h-10 items-center rounded-lg bg-primary px-4 text-xs font-black text-primary-foreground transition hover:brightness-110 sm:mt-4 sm:text-sm">Angalia mechi</a>

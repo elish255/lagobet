@@ -29,6 +29,7 @@
   --color-muted: var(--card);
   --color-secondary-foreground: var(--foreground);
   --color-secondary: var(--card);
+  --color-brand-text: var(--brand-text);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
   --color-popover-foreground: var(--foreground);
@@ -45,14 +46,15 @@
 }
 
 :root {
-  color-scheme: dark;
-  --background: #0a1020;
-  --foreground: #f5f7fb;
-  --card: #121d35;
+  color-scheme: light;
+--background: #ffffff;
+--foreground: #0b1020;
+--card: #f3f5f9;
   --primary: #c8fa00;
   --primary-foreground: #101512;
-  --muted-foreground: #a6b1c8;
-  --border: #253452;
+  --brand-text: #3f6100;
+--muted-foreground: #5b6478;
+--border: #dfe4ee;
   --ring: #c8fa00;
   --destructive: #d7a352;
   --crash: #f0425a;

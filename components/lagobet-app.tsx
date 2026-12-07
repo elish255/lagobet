@@ -3,8 +3,9 @@
 import { FormEvent, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import SportsCarousel from '@/components/sports-carousel'
+import JackpotBanner from '@/components/jackpot-banner'
 import { useRouter } from 'next/navigation'
-import { Activity, Bomb, CalendarDays, CircleHelp, Clock3, ClipboardList, Dices, Gift, House, Languages, Plane, ShieldCheck, Ticket, Trophy, UserRound, Wallet, X } from 'lucide-react'
+import { Activity, Bomb, CalendarDays, CircleHelp, Clock3, ClipboardList, Dices, Gamepad2, Gift, House, Languages, Plane, ShieldCheck, Ticket, Trophy, UserRound, Wallet, X } from 'lucide-react'
 import { useLanguage } from '@/components/language-provider'
 
 type SportKey = 'football' | 'afl' | 'baseball' | 'basketball' | 'cricket' | 'formula1' | 'golf' | 'handball' | 'hockey' | 'mma' | 'nba' | 'nfl' | 'rugby' | 'tennis' | 'volleyball'
@@ -62,8 +63,8 @@ function outcomeShortLabel(event: EventRow, outcome: string) {
 }
 
 const outcomeRank = (label: string) => ({ '1': 0, X: 1, '2': 2 } as Record<string, number>)[label] ?? 3
-const topNavClass = (active: boolean) => `rounded-lg px-3 py-2 text-sm font-bold transition ${active ? 'bg-card text-primary' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`
-const sideNavClass = (active: boolean) => `flex min-h-11 items-center gap-3 rounded-lg px-3 text-left text-sm font-bold transition ${active ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:bg-background hover:text-foreground'}`
+const topNavClass = (active: boolean) => `rounded-lg px-3 py-2 text-sm font-bold transition ${active ? 'bg-card text-brand-text' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`
+const sideNavClass = (active: boolean) => `flex min-h-11 items-center gap-3 rounded-lg px-3 text-left text-sm font-bold transition ${active ? 'bg-primary/15 text-brand-text' : 'text-muted-foreground hover:bg-background hover:text-foreground'}`
 const quickTileClass = 'flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card p-3 text-center transition hover:border-primary sm:flex-row sm:justify-start sm:gap-3 sm:text-left'
 const quickIconClass = 'grid size-10 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary'
 
@@ -313,7 +314,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
               <Link href="/aviator" className={topNavClass(false)}>Aviator</Link>
               <Link href="/dice" className={topNavClass(false)}>Dice</Link>
               <Link href="/mines" className={topNavClass(false)}>Mines</Link>
-              <Link href="/promosheni" className={topNavClass(false)}>Promosheni</Link>
+              <Link href="/casino" className={topNavClass(false)}>Kasino</Link> <Link href="/promosheni" className={topNavClass(false)}>Promosheni</Link>
               <Link href={user ? '/account' : '/auth?mode=login'} className={topNavClass(false)}>Dau zangu</Link>
             </nav>
           </div>
@@ -354,7 +355,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
               <Link href="/aviator" className={sideNavClass(false)}><Plane size={16} /> Aviator</Link>
               <Link href="/dice" className={sideNavClass(false)}><Dices size={16} /> Dice</Link>
               <Link href="/mines" className={sideNavClass(false)}><Bomb size={16} /> Mines</Link>
-              <Link href="/promosheni" className={sideNavClass(false)}><Gift size={16} /> Promosheni</Link>
+              <Link href="/casino" className={sideNavClass(false)}><Gamepad2 size={16} /> Kasino</Link> <Link href="/promosheni" className={sideNavClass(false)}><Gift size={16} /> Promosheni</Link>
               <Link href={user ? '/account' : '/auth?mode=login'} className={sideNavClass(false)}><ClipboardList size={16} /> Dau zangu</Link>
               <Link href={user ? '/account' : '/auth?mode=login'} className={sideNavClass(false)}><Wallet size={16} /> Pochi</Link>
             </nav>
@@ -372,6 +373,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance }
 
           <section id="matches" className={`min-w-0 scroll-mt-32 ${activeTab === 'betslip' ? 'hidden lg:block' : ''}`} aria-labelledby="matches-heading">
           <SportsCarousel />
+<JackpotBanner />
           <div className="my-4 grid grid-cols-4 gap-2 sm:gap-3" role="group" aria-label="Njia za haraka">
             <button type="button" onClick={() => showSport('football')} className={quickTileClass}>
               <span className={quickIconClass}><Trophy size={20} /></span>
