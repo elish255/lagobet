@@ -88,8 +88,9 @@ async function fetchApi<T extends { errors?: Record<string, unknown> | string[] 
   try {
     const response = await fetch(`${API_ROOT}${path}`, {
       headers: { 'x-apisports-key': key },
-      next: { revalidate: API_CACHE_SECONDS },
-    })
+    next: { revalidate: API_CACHE_SECONDS },
+    signal: AbortSignal.timeout(8_000),
+  })
     if (!response.ok) return null
 
     const data = (await response.json()) as T

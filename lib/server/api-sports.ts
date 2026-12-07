@@ -121,8 +121,9 @@ async function fetchProviderDay(host: string, endpoint: string, date: string) {
   try {
     const response = await fetch(`https://${host}/${endpoint}?date=${date}`, {
       headers: { 'x-apisports-key': key },
-      next: { revalidate: API_CACHE_SECONDS },
-    })
+  next: { revalidate: API_CACHE_SECONDS },
+  signal: AbortSignal.timeout(8_000),
+  })
     if (!response.ok) return null
     const data = (await response.json()) as { errors?: Record<string, unknown> | string[]; response?: unknown[] }
     if (data.errors && Object.keys(data.errors).length > 0) return null

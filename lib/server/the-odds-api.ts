@@ -53,7 +53,7 @@ async function request<T>(url: URL): Promise<T | null> {
   if (!key) return null
   url.searchParams.set('apiKey', key)
   try {
-    const response = await fetch(url, { next: { revalidate: CACHE_SECONDS } })
+    const response = await fetch(url, { next: { revalidate: CACHE_SECONDS }, signal: AbortSignal.timeout(8_000) })
     if (!response.ok) return null
     return (await response.json()) as T
   } catch {

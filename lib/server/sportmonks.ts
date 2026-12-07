@@ -107,7 +107,7 @@ async function fetchSportmonks<T>(path: string): Promise<SportmonksResponse<T> |
   try {
     const url = new URL(`${API_ROOT}${path}`)
     url.searchParams.set('api_token', token)
-    const response = await fetch(url, { next: { revalidate: API_CACHE_SECONDS } })
+    const response = await fetch(url, { next: { revalidate: API_CACHE_SECONDS }, signal: AbortSignal.timeout(8_000) })
     if (!response.ok) return null
     const data = (await response.json()) as SportmonksResponse<T>
     if (!data || typeof data !== 'object' || !Array.isArray(data.data)) return null
