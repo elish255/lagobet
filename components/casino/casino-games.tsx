@@ -43,7 +43,7 @@ function CasinoTile({ game }: { game: CasinoGame }) {
 
   if (!game.href) {
     return (
-      <div aria-disabled="true" className="block opacity-80">
+      <div aria-disabled="true" className="block">
         {media}
         <span className="mt-2 block truncate text-sm font-bold">{game.name}</span>
       </div>
