@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import useSWR from 'swr'
 import { Maximize2, ShieldCheck, Volume2, VolumeX, Wallet, X } from 'lucide-react'
 import { fetchPublicSettings, type PublicSettings } from '@/lib/settings'
@@ -11,6 +11,7 @@ import { elapsedForMultiplier, formatTzs, multiplierAt, type AviatorPhase, type 
 import { AviatorStage } from '@/components/aviator/aviator-stage'
 import { AviatorBetPanel } from '@/components/aviator/aviator-bet-panel'
 import { AviatorBetsList, multiplierStyle } from '@/components/aviator/aviator-bets-list'
+import { AviatorWinToast, type AviatorWinNotice } from '@/components/aviator/aviator-win-toast'
 import { AVIATOR_LOADER_MS, AviatorLoader } from '@/components/aviator/aviator-loader'
 
 const STALE_SYNC_MS = 2500
@@ -119,6 +120,20 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
   const myBets = data?.my_bets ?? []
   const lastCrashed = data?.history[0]
 
+  const [winNotice, setWinNotice] = useState<(AviatorWinNotice & { id: number }) | null>(null)
+  const dismissWinNotice = useCallback(() => setWinNotice(null), [])
+  const previousBetStatuses = useRef(new Map<string, string>())
+  const { playCashout } = sound
+  useEffect(() => {
+    const previous = previousBetStatuses.current
+    previousBetStatuses.current = new Map(myBets.map((bet) => [bet.id, bet.status]))
+    const cashedOut = myBets.filter((bet) => bet.status === 'won' && previous.get(bet.id) === 'active')
+    const latest = cashedOut[cashedOut.length - 1]
+    if (!latest) return
+    playCashout()
+    setWinNotice({ id: Date.now(), multiplier: Number(latest.multiplier ?? 1), payout: Number(latest.payout ?? 0) })
+  }, [myBets, playCashout])
+
   const router = useRouter()
   const hasOpenBet = myBets.some((bet) => bet.status === 'active')
 
@@ -170,6 +185,8 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
           )}
         </div>
       </header>
+
+      {winNotice ? <AviatorWinToast key={winNotice.id} notice={winNotice} onDismiss={dismissWinNotice} /> : null}
 
       <ol aria-label="Raundi zilizopita" className="flex gap-2 overflow-x-auto pb-1">
         {(data?.history ?? []).map((item) => (

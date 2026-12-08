@@ -120,6 +120,28 @@ function playSynthCrash(context: AudioContext) {
   whoosh.onended = () => master.disconnect()
 }
 
+// A short rising two-note chime, played once when a bet is cashed out.
+function playSynthCashout(context: AudioContext) {
+  const now = context.currentTime
+  const master = context.createGain()
+  master.gain.value = 0.5
+  master.connect(context.destination)
+
+  for (const [index, frequency] of [660, 990].entries()) {
+    const start = now + index * 0.09
+    const tone = context.createOscillator()
+    tone.type = 'triangle'
+    tone.frequency.value = frequency
+    const envelope = context.createGain()
+    envelope.gain.setValueAtTime(0.0001, start)
+    envelope.gain.exponentialRampToValueAtTime(0.5, start + 0.02)
+    envelope.gain.exponentialRampToValueAtTime(0.0001, start + 0.35)
+    tone.connect(envelope).connect(master)
+    tone.start(start)
+    tone.stop(start + 0.4)
+  }
+}
+
 export function useAviatorSound({ phase, multiplier, flyUrl, crashUrl }: { phase: AviatorPhase; multiplier: number; flyUrl: string | null; crashUrl: string | null }) {
   const [enabled, setEnabled] = useState(false)
   const contextRef = useRef<AudioContext | null>(null)
@@ -231,6 +253,12 @@ export function useAviatorSound({ phase, multiplier, flyUrl, crashUrl }: { phase
     contextRef.current = null
   }, [stopFlying])
 
+  const playCashout = useCallback(() => {
+    if (!enabled) return
+    const context = ensureContext()
+    if (context && context.state === 'running') playSynthCashout(context)
+  }, [enabled, ensureContext])
+
   const toggle = useCallback(() => {
     const next = !enabled
     window.localStorage.setItem(STORAGE_KEY, next ? 'on' : 'off')
@@ -238,5 +266,5 @@ export function useAviatorSound({ phase, multiplier, flyUrl, crashUrl }: { phase
     setEnabled(next)
   }, [enabled, ensureContext])
 
-  return { enabled, toggle }
+  return { enabled, toggle, playCashout }
 }
