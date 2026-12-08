@@ -656,8 +656,7 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 md:px-8">
           <div className="flex min-w-0 items-center gap-6">
             <Link href="/" className="flex items-center gap-2 text-xl font-black tracking-tight" aria-label="Lagobet nyumbani">
-              <span className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground"><Trophy size={19} /></span>
-              <span>LAGO<span className="text-primary">BET</span></span>
+              <img src="/images/logo.png" alt="" width={40} height={40} className="size-10 object-contain" />
             </Link>
             <nav className="hidden items-center gap-1 lg:flex" aria-label="Urambazaji wa juu">
               <button type="button" onClick={goHome} aria-pressed={activeTab === 'all' && sportFilter === 'all'} className={topNavClass(activeTab === 'all' && sportFilter === 'all')}>Nyumbani</button>
@@ -993,8 +992,7 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 md:px-8 lg:grid-cols-[1.4fr_1fr_1fr_1.4fr]">
           <div>
             <Link href="/" className="inline-flex items-center gap-2 text-lg font-black tracking-tight" aria-label="Lagobet nyumbani">
-              <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground"><Trophy size={16} /></span>
-              <span>LAGO<span className="text-primary">BET</span></span>
+              <img src="/images/logo.png" alt="" width={36} height={36} className="size-9 object-contain" />
             </Link>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted-foreground">Ratiba na odds halisi zinazoonyeshwa kulingana na data inayopatikana. Hakuna matokeo au ushindi wa kubuni.</p>
           </div>
