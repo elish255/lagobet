@@ -214,13 +214,16 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
   }
   for (const event of mapOdds(live?.response, fixtureById, 'live')) events.set(event.id, event)
 
-  const sortedEvents = [...events.values()].sort((left, right) => {
-    if (left.status !== right.status) return left.status === 'live' ? -1 : 1
-    const leftHasOdds = left.odds_markets.length > 0
-    const rightHasOdds = right.odds_markets.length > 0
-    if (leftHasOdds !== rightHasOdds) return leftHasOdds ? -1 : 1
-    return new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime()
-  })
+  // Fixtures are cached for hours, so drop kickoffs that already passed and live games without a score; the place-bet RPC rejects both.
+  const now = Date.now()
+  const sortedEvents = [...events.values()]
+    .filter((event) => event.status === 'live'
+      ? event.home_score != null && event.away_score != null
+      : new Date(event.starts_at).getTime() > now)
+    .sort((left, right) => {
+      if (left.status !== right.status) return left.status === 'live' ? -1 : 1
+      return new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime()
+    })
 
   if (sortedEvents.length === 0) {
     await deactivateApiEvents()
@@ -235,7 +238,7 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
       .update({ is_active: false, updated_at: now })
       .eq('sport', 'football')
       .eq('is_demo', false)
-      .not('provider_event_id', 'is', null)
+      .like('provider_event_id', 'apisports:%')
     if (deactivateError) return { events: [], status: 'unavailable' }
     const rows = sortedEvents.map((event) => ({
       provider_event_id: event.id,

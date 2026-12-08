@@ -14,6 +14,7 @@ import { isLockedLiveOutcome } from '@/lib/live-odds-lock'
 import useSWR from 'swr'
 import { DEFAULT_BET_LIMITS, fetchPublicSettings, type PublicSettings } from '@/lib/settings'
 import { isInsufficientBalanceMessage, showInsufficientBalance } from '@/lib/insufficient-balance'
+import { BetPlacedDialog, BetResultWatcher, Toast, type PlacedTicket } from '@/components/bet-popups'
 
 type SportKey = 'football' | 'afl' | 'baseball' | 'basketball' | 'cricket' | 'formula1' | 'golf' | 'handball' | 'hockey' | 'mma' | 'nba' | 'nfl' | 'rugby' | 'tennis' | 'volleyball'
 type EventRow = {
@@ -190,6 +191,21 @@ const sports: { key: SportKey; label: string }[] = [
   { key: 'volleyball', label: 'Volleyball' },
 ]
 
+const TIME_ZONE = 'Africa/Dar_es_Salaam'
+const dayKey = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: TIME_ZONE })
+
+function dayLabel(iso: string) {
+  const key = dayKey(iso)
+  const today = dayKey(new Date().toISOString())
+  const tomorrow = dayKey(new Date(Date.now() + 86_400_000).toISOString())
+  const full = new Date(iso).toLocaleDateString('sw-TZ', { timeZone: TIME_ZONE, weekday: 'long', day: 'numeric', month: 'long' })
+  if (key === today) return `Leo · ${full}`
+  if (key === tomorrow) return `Kesho · ${full}`
+  return full
+}
+
+const STAKE_PRESETS = [1000, 2000, 5000, 10000]
+
 type ActiveTab = 'all' | 'live' | 'betslip'
 
 function parseActiveTab(value: string | null): ActiveTab {
@@ -222,6 +238,9 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
   const [sharedCode, setSharedCode] = useState<{ code: string; signature: string } | null>(null)
   const [bookingBusy, setBookingBusy] = useState(false)
   const [settlePhone, setSettlePhone] = useState('')
+  const [placedTicket, setPlacedTicket] = useState<{ ticket: PlacedTicket; shared: SharedSelection[]; code: string | null } | null>(null)
+  const noticeTimer = useRef<number | null>(null)
+  const loadedCodeParam = useRef(false)
   const oddsMovements = useOddsMovement(events)
   const liveClock = useLiveClock(events)
   const router = useRouter()
@@ -233,10 +252,12 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
   }, [router])
   const { language, toggleLanguage } = useLanguage()
 
+  const clockNow = liveClock?.now ?? null
   const bettableEvents = useMemo(() => events.filter((event) => {
+    if (event.status === 'open' && clockNow !== null && new Date(event.starts_at).getTime() <= clockNow) return false
     const disabled = new Set(event.disabled_market_ids ?? [])
     return (event.odds_markets ?? []).some((market) => !disabled.has(market.market_id))
-  }), [events])
+  }), [events, clockNow])
   const sportEvents = useMemo(() => sportFilter === 'all' ? bettableEvents : bettableEvents.filter((event) => event.sport === sportFilter), [bettableEvents, sportFilter])
   const searchedEvents = useMemo(() => {
     const query = eventSearch.trim().toLocaleLowerCase()
@@ -246,14 +267,15 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
     const filtered = activeTab === 'live' ? searchedEvents.filter((event) => event.status === 'live') : searchedEvents
     return [...filtered].sort((left, right) => {
       if (left.status !== right.status) return left.status === 'live' ? -1 : 1
-      if ((left.sport === 'football') !== (right.sport === 'football')) return left.sport === 'football' ? -1 : 1
+      const timeOrder = new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime()
+      if (timeOrder !== 0) return timeOrder
       const competitionOrder = left.competition.localeCompare(right.competition)
       if (competitionOrder !== 0) return competitionOrder
-      return new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime()
+      return left.home_team.localeCompare(right.home_team)
     })
   }, [activeTab, searchedEvents])
   const eventViews = useMemo(() => {
-    const sectionKey = (event: EventRow) => `${event.status}:${event.competition}`
+    const sectionKey = (event: EventRow) => event.status === 'live' ? 'live' : dayKey(event.starts_at)
     const sectionCounts = new Map<string, number>()
     for (const event of shownEvents) sectionCounts.set(sectionKey(event), (sectionCounts.get(sectionKey(event)) ?? 0) + 1)
     return shownEvents.map((event, eventIndex) => {
@@ -280,6 +302,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
       kickoffDayMonth: kickoffDate.toLocaleDateString('en-GB', { timeZone: 'Africa/Dar_es_Salaam', day: '2-digit', month: '2-digit' }),
       kickoffTime: kickoffDate.toLocaleTimeString('en-GB', { timeZone: 'Africa/Dar_es_Salaam', hour: '2-digit', minute: '2-digit' }),
       startsSection: !previousEvent || sectionKey(previousEvent) !== sectionKey(event),
+      sectionLabel: event.status === 'live' ? 'Mechi zinazoendelea sasa' : dayLabel(event.starts_at),
       sectionCount: sectionCounts.get(sectionKey(event)) ?? 1,
       sportLabel: sports.find((sport) => sport.key === event.sport)?.label ?? 'Mchezo',
       availableMarkets,
@@ -319,7 +342,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
 
   function notify(message: string) {
     setNotice(message)
-    window.setTimeout(() => setNotice(''), 4000)
+    if (noticeTimer.current) window.clearTimeout(noticeTimer.current)
+    noticeTimer.current = window.setTimeout(() => setNotice(''), 5000)
   }
 
   function navigateToTab(tab: 'all' | 'live' | 'betslip') {
@@ -384,8 +408,18 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
         return
       }
       requestKey.current = null
+      setPlacedTicket({
+        ticket: {
+          betId: String(result.betId),
+          stake: amount,
+          totalOdds,
+          payout: amount * totalOdds,
+          selections: selections.map(({ event, market_name, outcome, odds }) => ({ id: event.id, home: event.home_team, away: event.away_team, market: market_name, outcome, odds })),
+        },
+        shared: selections.map(({ event, market_id, outcome }) => ({ event_id: event.id, market_id, outcome })),
+        code: currentSharedCode,
+      })
       setSelections([])
-      notify('Dau limepokelewa.')
       router.refresh()
     } catch {
       notify('Mtandao haupatikani. Jaribu tena; ombi litatumia kitambulisho kilekile.')
@@ -397,28 +431,49 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
   const selectionSignature = selections.map(({ event, market_id, outcome }) => `${event.id}:${market_id}:${outcome}`).join('|')
   const currentSharedCode = sharedCode?.signature === selectionSignature ? sharedCode.code : null
 
-  async function createBookingCode() {
+  async function requestBookingCode(shared: SharedSelection[]): Promise<string | null> {
     if (!user) {
       router.push('/auth?mode=login')
-      return
+      return null
     }
     setBookingBusy(true)
     try {
       const response = await fetch('/api/booking-codes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ selections: selections.map(({ event, market_id, outcome }) => ({ event_id: event.id, market_id, outcome })) }),
+        body: JSON.stringify({ selections: shared }),
       })
       const result = await response.json()
       if (!response.ok) {
         notify(result.error ?? 'Imeshindikana kutengeneza booking code.')
-        return
+        return null
       }
-      setSharedCode({ code: result.code, signature: selectionSignature })
+      return String(result.code)
     } catch {
       notify('Mtandao haupatikani. Jaribu tena.')
+      return null
     } finally {
       setBookingBusy(false)
+    }
+  }
+
+  async function createBookingCode() {
+    const code = await requestBookingCode(selections.map(({ event, market_id, outcome }) => ({ event_id: event.id, market_id, outcome })))
+    if (code) setSharedCode({ code, signature: selectionSignature })
+  }
+
+  async function shareTicket() {
+    if (!placedTicket) return
+    const code = await requestBookingCode(placedTicket.shared)
+    if (code) setPlacedTicket((current) => current ? { ...current, code } : current)
+  }
+
+  async function copySharedCode(code: string) {
+    try {
+      await navigator.clipboard.writeText(code)
+      notify('Booking code imenakiliwa.')
+    } catch {
+      notify(`Booking code: ${code}`)
     }
   }
 
@@ -542,6 +597,14 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
       setBookingBusy(false)
     }
   }
+
+  const codeParam = searchParams.get('code')
+  useEffect(() => {
+    if (loadedCodeParam.current || !codeParam) return
+    loadedCodeParam.current = true
+    void loadBetslip(codeParam.trim().toUpperCase())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [codeParam])
 
   function submitBookingCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -681,7 +744,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
             </div>
           ) : (
             <div className="space-y-3">
-              {eventViews.map(({ event, eventIndex, kickoff, kickoffDay, kickoffDayMonth, kickoffTime, startsSection, sectionCount, sportLabel, availableMarkets, marketCount, hasBettingOdds, availableCategories, featuredOutcomes }) => {
+              {eventViews.map(({ event, eventIndex, kickoff, kickoffDay, kickoffDayMonth, kickoffTime, startsSection, sectionLabel, sectionCount, sportLabel, availableMarkets, marketCount, hasBettingOdds, availableCategories, featuredOutcomes }) => {
                 const selectedCategory = marketCategories.find((category) => category.key === marketCategory) ?? marketCategories[0]
                 const marketSearch = marketSearches[event.id] ?? ''
                 const normalizedMarketSearch = marketSearch.trim().toLocaleLowerCase()
@@ -702,8 +765,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                   <div key={event.id}>
                     {startsSection && <h3 className="mb-2 mt-5 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 first:mt-0">
                       <span className="flex min-w-0 items-center gap-2 text-sm font-black text-foreground">
-                        {event.status === 'live' ? <span className="shrink-0 rounded bg-crash px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-foreground">Live</span> : <Trophy size={14} aria-hidden="true" className="shrink-0 text-brand-text" />}
-                        <span className="truncate">{event.competition}</span>
+                        {event.status === 'live' ? <span className="shrink-0 rounded bg-crash px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-foreground">Live</span> : <CalendarDays size={14} aria-hidden="true" className="shrink-0 text-brand-text" />}
+                        <span className="truncate capitalize">{sectionLabel}</span>
                       </span>
                       <span className="shrink-0 text-xs font-bold tabular-nums text-muted-foreground">{sectionCount}<span className="sr-only"> mechi</span></span>
                     </h3>}
@@ -827,12 +890,22 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
               </div>)}
             </div>}
             {selections.length > 0 && <div className="mt-4 flex flex-col gap-2">
-              {currentSharedCode ? <p className="rounded-lg bg-background p-3 text-sm text-muted-foreground">Booking code yako: <span className="font-mono text-base font-black tracking-wider text-primary">{currentSharedCode}</span></p> : <button type="button" onClick={createBookingCode} disabled={bookingBusy} className="min-h-11 w-full rounded-lg border border-primary px-4 text-sm font-black text-primary transition hover:bg-primary/10 disabled:opacity-60">{bookingBusy ? 'Inatengenezwa…' : 'Tengeneza booking code'}</button>}
+              {currentSharedCode ? <div className="flex flex-col gap-2 rounded-lg border border-dashed border-primary/60 bg-background p-3">
+                <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Booking code yako</p>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xl font-black tracking-widest text-primary">{currentSharedCode}</span>
+                  <button type="button" onClick={() => copySharedCode(currentSharedCode)} className="min-h-10 rounded-lg border border-border px-3 text-xs font-bold transition hover:border-primary">Nakili</button>
+                </div>
+                <a href={`https://wa.me/?text=${encodeURIComponent(`Mkeka wangu wa Lagobet: ${currentSharedCode}. Ingiza code hii kwenye bet slip kupata mechi zilezile.`)}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center justify-center rounded-lg bg-secondary px-3 text-xs font-black text-secondary-foreground transition hover:brightness-110">Tuma WhatsApp</a>
+              </div> : <button type="button" onClick={createBookingCode} disabled={bookingBusy} className="min-h-11 w-full rounded-lg border border-primary px-4 text-sm font-black uppercase text-primary transition hover:bg-primary/10 disabled:opacity-60">{bookingBusy ? 'Inatengenezwa…' : 'Shea / Book bet'}</button>}
             </div>}
             <div className="mt-5 grid gap-4">
               <div>
                 <label htmlFor="stake" className="text-sm font-semibold text-muted-foreground">Kiasi cha dau (TZS)</label>
                 <input id="stake" inputMode="numeric" type="number" min={betLimits.min_tzs} max={betLimits.max_tzs} step="1" aria-describedby="stake-limits" value={stake} onChange={(event) => { requestKey.current = null; setStake(event.target.value) }} className="mt-2 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm font-bold" />
+                <div className="mt-2 grid grid-cols-4 gap-2" role="group" aria-label="Kiasi cha haraka">
+                  {STAKE_PRESETS.filter((value) => value >= betLimits.min_tzs && value <= betLimits.max_tzs).map((value) => <button key={value} type="button" aria-pressed={Number(stake) === value} onClick={() => { requestKey.current = null; setStake(String(value)) }} className={`min-h-10 rounded-lg border text-xs font-bold tabular-nums transition ${Number(stake) === value ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-background text-foreground hover:border-primary/60'}`}>{value.toLocaleString('en-US')}</button>)}
+                </div>
                 <p id="stake-limits" className="mt-1.5 text-xs text-muted-foreground">Dau la chini {money(betLimits.min_tzs)} · la juu {money(betLimits.max_tzs)}</p>
               </div>
               <div className="flex flex-col justify-center gap-2 rounded-lg bg-background p-3 text-sm">
@@ -886,6 +959,9 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
           </div>
         </div>
       </footer>}
+      <Toast message={notice} />
+      {placedTicket && <BetPlacedDialog ticket={placedTicket.ticket} bookingCode={placedTicket.code} shareBusy={bookingBusy} onShare={shareTicket} onClose={() => setPlacedTicket(null)} />}
+      <BetResultWatcher enabled={Boolean(user)} />
     </div>
   )
 }

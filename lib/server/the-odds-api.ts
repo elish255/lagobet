@@ -147,6 +147,15 @@ function withLiveScore(event: SportsEvent, scores: Map<string, LiveScore>): Spor
   return score ? { ...event, home_score: score.home, away_score: score.away } : event
 }
 
+const MAX_LIVE_AGE_MS = 4 * 60 * 60 * 1000
+
+// The place-bet RPC rejects live events without a score, so the feed would otherwise list matches nobody can bet on.
+function isBettableEvent(event: SportsEvent) {
+  if (event.status === 'open') return new Date(event.starts_at).getTime() > Date.now()
+  const hasScore = event.home_score != null && event.away_score != null
+  return hasScore && Date.now() - new Date(event.starts_at).getTime() < MAX_LIVE_AGE_MS
+}
+
 async function saveEvents(sports: SportBucket[], events: SportsEvent[]) {
   const admin = createAdminClient()
   const now = new Date().toISOString()
@@ -240,7 +249,7 @@ export async function getOddsApiEvents(options: { excludeSports?: SportKey[] } =
     statuses[sport] = events.length > 0 ? 'ready' : 'empty'
     const hasLiveEvent = events.some((event) => event.status === 'live')
     const liveScores = hasLiveEvent ? await fetchLiveScores(apiSport.key) : new Map<string, LiveScore>()
-    return { sport, successful: true, events: events.map((event) => withLiveScore(event, liveScores)) }
+    return { sport, successful: true, events: events.map((event) => withLiveScore(event, liveScores)).filter(isBettableEvent) }
   }))
 
   const successfulSports = results.filter((result) => result.successful).map((result) => result.sport)

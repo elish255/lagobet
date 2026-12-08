@@ -57,7 +57,10 @@ export async function POST(request: NextRequest) {
   if (error) {
     const message = error.message.toLowerCase()
     if (message.includes('insufficient balance')) return NextResponse.json({ error: 'Salio halitoshi kwa dau hili.' }, { status: 409 })
-    if (message.includes('no longer available')) return NextResponse.json({ error: 'Mechi hii haipatikani tena.' }, { status: 409 })
+    if (message.includes('no longer available')) return NextResponse.json({ error: 'Mechi moja au zaidi imeshaanza au haipatikani tena. Iondoe kwenye mkeka kisha ujaribu tena.' }, { status: 409 })
+    if (message.includes('live odds are unavailable')) return NextResponse.json({ error: 'Odds za live za mechi hii hazipatikani kwa sasa. Iondoe kwenye mkeka.' }, { status: 409 })
+    if (message.includes('odds are locked')) return NextResponse.json({ error: 'Odds za timu inayoongoza zimefungwa. Chagua soko jingine.' }, { status: 409 })
+    if (message.includes('payout exceeds')) return NextResponse.json({ error: 'Malipo yanayowezekana yamezidi kikomo. Punguza dau au mechi.' }, { status: 400 })
     if (message.includes('stake outside') || message.includes('invalid') || message.includes('duplicate') || message.includes('select between')) {
       return NextResponse.json({ error: 'Dau au chaguo hazikukubaliwa. Hakiki taarifa kisha ujaribu tena.' }, { status: 400 })
     }
