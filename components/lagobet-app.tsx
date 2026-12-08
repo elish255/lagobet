@@ -390,6 +390,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
       return
     }
 
+    setStakeError('')
     setBusy(true)
     requestKey.current ??= crypto.randomUUID()
     try {
@@ -405,7 +406,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
       const result = await response.json()
       if (!response.ok) {
         if (isInsufficientBalanceMessage(result.error)) showInsufficientBalance({ needed: amount, balance: walletBalance })
-        else notify(result.error ?? 'Imeshindikana kuweka dau.')
+        else setStakeError(result.error ?? 'Imeshindikana kuweka dau.')
         return
       }
       requestKey.current = null
@@ -423,7 +424,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
       setSelections([])
       router.refresh()
     } catch {
-      notify('Mtandao haupatikani. Jaribu tena; ombi litatumia kitambulisho kilekile.')
+      setStakeError('Mtandao haupatikani. Jaribu tena; ombi litatumia kitambulisho kilekile.')
     } finally {
       setBusy(false)
     }
