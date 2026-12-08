@@ -12,6 +12,8 @@ import { Activity, ArrowDown, ArrowUp, Bomb, CalendarDays, CircleHelp, Clock3, C
 import { useLanguage } from '@/components/language-provider'
 import { setBetslipCount } from '@/components/bottom-nav'
 import { isLockedLiveOutcome } from '@/lib/live-odds-lock'
+import { applyLiveScoreOverrides } from '@/lib/live-scores'
+import { useLiveScores } from '@/components/use-live-scores'
 import useSWR from 'swr'
 import { DEFAULT_BET_LIMITS, fetchPublicSettings, type PublicSettings } from '@/lib/settings'
 import { isInsufficientBalanceMessage, showInsufficientBalance } from '@/lib/insufficient-balance'
@@ -213,14 +215,20 @@ function parseActiveTab(value: string | null): ActiveTab {
   return value === 'live' || value === 'betslip' ? value : 'all'
 }
 
-export default function LagobetApp({ events, feedStatuses, user, walletBalance, isAdmin, publishedSlip, publishedSlipResult }: Props) {
+export default function LagobetApp({ events: initialEvents, feedStatuses, user, walletBalance, isAdmin, publishedSlip, publishedSlipResult }: Props) {
   const searchParams = useSearchParams()
+  const { data: liveScores } = useLiveScores(initialEvents.some((event) => event.status === 'live'))
+  const events = useMemo(() => applyLiveScoreOverrides(initialEvents, liveScores), [initialEvents, liveScores])
   const activeTab = parseActiveTab(searchParams.get('tab'))
   function setActiveTab(tab: ActiveTab) {
     window.history.pushState(null, '', tab === 'all' ? '/' : `/?tab=${tab}`)
   }
   const [sportFilter, setSportFilter] = useState<SportKey | 'all'>('all')
   const [selections, setSelections] = useState<Selection[]>([])
+  const unavailableSelections = selections.filter((selection) => {
+    const current = events.find((event) => event.id === selection.event.id) ?? selection.event
+    return isLockedLiveOutcome(current, selection)
+  })
   useEffect(() => {
     setBetslipCount(selections.length)
     return () => setBetslipCount(0)
@@ -391,6 +399,10 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
       return
     }
 
+    if (unavailableSelections.length > 0) {
+      setStakeError('Ondoa mechi zisizopatikana kwenye mkeka kabla ya kuweka dau.')
+      return
+    }
     setStakeError('')
     setBusy(true)
     requestKey.current ??= crypto.randomUUID()
@@ -907,10 +919,21 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
               <p className="text-base font-bold">Bet slip yako iko tupu</p>
               <p className="max-w-56 text-sm leading-relaxed text-muted-foreground">Gusa odds yoyote kuongeza chaguo. Unganisha kadhaa kwa multibet.</p>
             </div> : <div className="space-y-3">
-              {selections.map(({ event, market_name, outcome, odds }) => <div key={event.id} className="flex items-center justify-between gap-4 rounded-lg bg-background p-3">
-                <div><p className="text-sm font-bold">{event.home_team} dhidi ya {event.away_team}</p><p className="mt-1 text-sm text-muted-foreground">{market_name}: {outcome} · <span className="font-bold text-primary">@ {odds.toFixed(2)}</span></p></div>
-                <button aria-label={`Ondoa dau la ${event.home_team} dhidi ya ${event.away_team}`} onClick={() => { requestKey.current = null; setSelections((items) => items.filter((item) => item.event.id !== event.id)) }} className="grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-card hover:text-foreground"><X size={18} /></button>
-              </div>)}
+              {selections.map((selection) => {
+                const { event, market_name, outcome, odds } = selection
+                const unavailable = unavailableSelections.includes(selection)
+                return <div key={event.id} className={`flex items-stretch overflow-hidden rounded-lg border bg-background ${unavailable ? 'border-crash' : 'border-transparent'}`}>
+                  <button type="button" aria-label={`Ondoa dau la ${event.home_team} dhidi ya ${event.away_team}`} onClick={() => { requestKey.current = null; setSelections((items) => items.filter((item) => item.event.id !== event.id)) }} className={`grid w-11 shrink-0 place-items-center transition ${unavailable ? 'bg-crash text-foreground hover:brightness-110' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`}><X size={18} /></button>
+                  <div className="flex min-w-0 flex-1 items-center justify-between gap-3 p-3">
+                    <div className="min-w-0"><p className="text-sm font-bold">{event.home_team} dhidi ya {event.away_team}</p><p className="mt-1 text-sm text-muted-foreground">{market_name}: {outcome} · <span className="font-bold text-primary">@ {odds.toFixed(2)}</span></p></div>
+                    {unavailable && <span className="shrink-0 rounded-md bg-crash px-2 py-1 text-xs font-black text-foreground">Haipatikani</span>}
+                  </div>
+                </div>
+              })}
+            </div>}
+            {unavailableSelections.length > 0 && <div role="alert" className="mt-4 rounded-lg border border-crash/40 bg-crash/10 p-3 text-sm font-semibold leading-relaxed text-crash">
+              <p>Mechi hizi hazipatikani kwa sasa. Iondoe kwenye mkeka ili kuweka dau:</p>
+              <ul className="mt-1 list-inside list-disc">{unavailableSelections.map(({ event }) => <li key={event.id}>{event.home_team} dhidi ya {event.away_team}</li>)}</ul>
             </div>}
             {selections.length > 0 && <div className="mt-4 flex flex-col gap-2">
               {currentSharedCode ? <div className="flex flex-col gap-2 rounded-lg border border-dashed border-primary/60 bg-background p-3">
@@ -938,7 +961,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
               </div>
             </div>
             {user && <p className="mt-3 text-sm text-muted-foreground">Salio la pochi: {walletBalance === null ? 'TZS —' : money(walletBalance)}</p>}
-            <button onClick={placeBet} disabled={busy || !selections.length} className="mt-4 min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50">
+            <button onClick={placeBet} disabled={busy || !selections.length || unavailableSelections.length > 0} className="mt-4 min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50">
               {busy ? 'Inatumwa…' : user ? 'Weka dau' : 'Ingia kuweka dau'}
             </button>
             <p className="mt-3 flex items-start gap-2 text-sm leading-relaxed text-muted-foreground"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-primary" /> Huduma hii ni ya watu wenye miaka 18 na zaidi. Cheza kwa uwajibikaji.</p>

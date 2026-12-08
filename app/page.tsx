@@ -5,8 +5,17 @@ import { getOddsApiEvents } from '@/lib/server/the-odds-api'
 import { createClient } from '@/lib/supabase/server'
 import { after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { liveScoreOverrideFields } from '@/lib/live-scores'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+type EventSettingsRow = {
+  id: string
+  disabled_market_ids: number[] | null
+  score_override_home: number | null
+  score_override_away: number | null
+  minute_override: number | null
+}
 
 export default async function Home() {
   const supabase = await createClient()
@@ -53,8 +62,8 @@ export default async function Home() {
     { data: wallet },
   ] = await Promise.all([
     storedEventIds.length
-      ? admin.from('lagobet_events').select('id, disabled_market_ids').in('id', storedEventIds)
-      : Promise.resolve({ data: [] as { id: string; disabled_market_ids: number[] | null }[], error: null }),
+      ? admin.from('lagobet_events').select('id, disabled_market_ids, score_override_home, score_override_away, minute_override').in('id', storedEventIds)
+      : Promise.resolve({ data: [] as EventSettingsRow[], error: null }),
     user
       ? admin.from('lagobet_admins').select('user_id').eq('user_id', user.id).maybeSingle()
       : Promise.resolve({ data: null }),
@@ -69,14 +78,15 @@ export default async function Home() {
       ? supabase.from('lagobet_wallets').select('balance_tzs').eq('user_id', user.id).maybeSingle()
       : Promise.resolve({ data: null }),
   ])
-  const disabledMarketsByEvent = new Map((marketSettings ?? []).map((row) => [row.id, row.disabled_market_ids]))
+  const settingsByEvent = new Map((marketSettings ?? []).map((row) => [row.id, row]))
   const events = feedEvents.map((event) => {
-    const disabledMarketIds = disabledMarketsByEvent.get(event.id)
+    const settings = settingsByEvent.get(event.id)
     return {
       ...event,
+      ...(event.status === 'live' ? liveScoreOverrideFields(settings) : {}),
       disabled_market_ids: marketSettingsError
         ? (event.odds_markets ?? []).map((market) => market.market_id)
-        : disabledMarketIds ?? [],
+        : settings?.disabled_market_ids ?? [],
     }
   })
   const feedStatuses = {
