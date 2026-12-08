@@ -69,6 +69,12 @@ const translations: Record<string, string> = {
   'Malipo hutumwa baada ya idhini. Kukataa ombi hurejesha kiasi kilichotengwa kwenye pochi kwa transaction moja.': 'Payments are sent after approval. Rejecting a request refunds the reserved amount to the wallet in one transaction.',
   'Kiasi kitaingia moja kwa moja kwenye balance ya mtumiaji. Kila ongezeko huhifadhiwa kwenye ledger na audit log; hatua hii haiwezi kufutwa kwa fomu hii.': 'The amount is added directly to the user wallet. Each adjustment is recorded in the ledger and audit log and cannot be undone from this form.',
   'Promo code imeundwa. Bonus ya TZS 15,000 huongezwa baada ya deposit ya kwanza ya angalau TZS 50,000.': 'Promo code created. A TZS 15,000 bonus is added after the first deposit of at least TZS 50,000.',
+  'Dau limepokelewa': 'Bet placed', 'Tiketi': 'Ticket', 'Mechi za tiketi': 'Ticket selections', 'Dau': 'Stake', 'Ushindi': 'Winnings',
+  'Imenakiliwa': 'Copied', 'Nakili': 'Copy', 'Tuma WhatsApp': 'Send on WhatsApp', 'Funga': 'Close',
+  'Shea mkeka / Book bet': 'Share betslip / Book bet', 'Inatengenezwa…': 'Preparing…', 'Dau zangu': 'My bets', 'Endelea kubeti': 'Keep betting',
+  'Hongera! Umeshinda': 'Congratulations! You won', 'Mkeka umechanika': 'Betslip lost', 'Beti tena': 'Bet again', 'Jaribu tena': 'Try again',
+  'Usikate tamaa. Mechi moja au zaidi haikwenda kama ulivyotarajia.': 'Do not give up. One or more matches did not go as you expected.',
+  'Ushindi umeingizwa kwenye pochi yako.': 'Your winnings have been added to your wallet.',
 }
 
 function translateText(value: string) {
@@ -148,4 +154,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
 export function useLanguage() {
   return useContext(LanguageContext)
+}
+
+export function useTranslate() {
+  const { language } = useLanguage()
+  return (text: string) => (language === 'en' ? translations[text] ?? text : text)
 }
