@@ -648,6 +648,14 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
               <Languages size={16} aria-hidden="true" />
               {language === 'sw' ? 'EN' : 'SW'}
             </button>
+            {user && (
+              <>
+                <span className="inline-flex min-h-10 shrink-0 items-center rounded-lg bg-card px-3 text-xs font-black tabular-nums text-foreground" aria-label={`Salio: ${walletBalance === null ? 'haijulikani' : money(walletBalance)}`}>
+                  {walletBalance === null ? 'TZS —' : money(walletBalance)}
+                </span>
+                <Link href="/account#deposit" className="inline-flex min-h-10 shrink-0 items-center rounded-lg bg-primary px-3 text-xs font-black text-primary-foreground hover:brightness-110">Deposit</Link>
+              </>
+            )}
             {user ? <Link href="/account" className="hidden shrink-0 rounded-lg border border-border px-4 py-2.5 text-sm font-bold hover:border-primary sm:inline-flex">Pochi</Link> : <Link href="/auth?mode=login" className="hidden shrink-0 rounded-lg border border-border px-4 py-2.5 text-sm font-bold hover:border-primary sm:inline-flex">Ingia</Link>}
             <Link href={user ? '/account' : '/auth?mode=signup'} className="hidden rounded-lg bg-primary px-4 py-2.5 text-sm font-black text-primary-foreground hover:brightness-110 sm:inline-flex">{user ? 'Akaunti' : 'Jisajili'}</Link>
           </div>

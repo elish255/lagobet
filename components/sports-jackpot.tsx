@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 import useSWR from 'swr'
 import { ChevronDown, Shuffle, Ticket, Trash2 } from 'lucide-react'
