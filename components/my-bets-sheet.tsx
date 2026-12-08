@@ -298,9 +298,9 @@ function HideLostToggle({ checked, onChange }: { checked: boolean; onChange: (va
   )
 }
 
-export default function MyBetsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function MyBetsSheet({ open, onClose, initialBetId = null }: { open: boolean; onClose: () => void; initialBetId?: string | null }) {
   const [tab, setTab] = useState<BetTab>('open')
-  const [selectedBetId, setSelectedBetId] = useState<string | null>(null)
+  const [selectedBetId, setSelectedBetId] = useState<string | null>(initialBetId)
   const [hideLost, setHideLost] = useState(false)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const pathname = usePathname()

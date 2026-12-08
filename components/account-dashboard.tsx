@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { FormEvent, useRef, useState } from 'react'
+import { FormEvent, useCallback, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import useSWR from 'swr'
@@ -9,7 +9,7 @@ import { formatDate, formatMoney } from '@/lib/wallet'
 import { DEFAULT_DEPOSIT_LIMITS, fetchPublicSettings, type PublicSettings } from '@/lib/settings'
 import type { JackpotEntrySummary } from '@/lib/jackpot'
 import WalletTransactions from '@/components/wallet-transactions'
-import BetCashout, { cashoutBetStatuses } from '@/components/bet-cashout'
+import MyBetsSheet from '@/components/my-bets-sheet'
 import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, Eye, EyeOff, History, LogOut, ReceiptText, Settings, ShieldCheck } from 'lucide-react'
 
 const providers = ['Tigo', 'Airtel', 'Halopesa', 'Azampesa', 'Mpesa'] as const
@@ -47,6 +47,8 @@ function isOpenBet(bet: Bet) {
 
 export default function AccountDashboard({ phone, displayName, username, referralCode, balance, deposits, withdrawals, bets, transactions, jackpotEntries }: Props) {
   const [betTab, setBetTab] = useState<BetTab>('open')
+  const [selectedBetId, setSelectedBetId] = useState<string | null>(null)
+  const closeBetSheet = useCallback(() => setSelectedBetId(null), [])
   const visibleBets = betTab === 'jackpot' ? [] : bets.filter((bet) => (betTab === 'open' ? isOpenBet(bet) : !isOpenBet(bet)))
   const [amount, setAmount] = useState('25000')
   const [depositPhone, setDepositPhone] = useState('')
@@ -317,12 +319,13 @@ export default function AccountDashboard({ phone, displayName, username, referra
           <div id="bets-tabpanel" role="tabpanel" aria-labelledby={`bet-tab-${betTab}`}>
             {betTab === 'jackpot' ? (
               jackpotEntries.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">{betTabs.find((tab) => tab.value === betTab)?.emptyMessage}</p> : <ul className="mt-4 divide-y divide-border">{jackpotEntries.map((entry) => <li key={entry.id} className="flex items-center justify-between gap-4 py-3"><div><p className="text-sm font-bold">{entry.jackpot_title}</p><p className="mt-1 text-sm text-muted-foreground">Dau {formatMoney(entry.stake_tzs)} · Sahihi {entry.correct_count ?? 0}/{entry.picks.length} · {formatDate(entry.created_at)}</p></div><div className="text-right"><span className={`text-sm font-semibold ${entry.status === 'won' ? 'text-primary' : entry.status === 'lost' ? 'text-crash' : ''}`}>{jackpotStatusLabels[entry.status]}</span>{entry.status === 'won' && <p className="mt-1 text-sm font-semibold text-primary">+{formatMoney(entry.payout_tzs)}</p>}</div></li>)}</ul>
-            ) : visibleBets.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">{betTabs.find((tab) => tab.value === betTab)?.emptyMessage}</p> : <ul className="mt-4 divide-y divide-border">{visibleBets.map((bet) => <li key={bet.id} className="flex items-center justify-between gap-4 py-3"><div><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p>{bet.cashed_out_at ? <p className="mt-1 text-sm font-semibold text-primary">Umelipwa kwa cash out: {formatMoney(bet.cashout_tzs ?? 0)}</p> : cashoutBetStatuses.includes(bet.status as (typeof cashoutBetStatuses)[number]) && <BetCashout betId={bet.id} />}</div><span className={`text-sm font-semibold ${bet.status === 'won' ? 'text-primary' : bet.status === 'lost' ? 'text-crash' : ''}`}>{bet.cashed_out_at ? 'Cash out' : betStatusLabels[bet.status] ?? bet.status}</span></li>)}</ul>}
+            ) : visibleBets.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">{betTabs.find((tab) => tab.value === betTab)?.emptyMessage}</p> : <ul className="mt-4 divide-y divide-border">{visibleBets.map((bet) => <li key={bet.id}><button type="button" onClick={() => setSelectedBetId(bet.id)} className="flex w-full items-center justify-between gap-4 py-3 text-left hover:bg-background"><div><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p>{bet.cashed_out_at && <p className="mt-1 text-sm font-semibold text-primary">Umelipwa kwa cash out: {formatMoney(bet.cashout_tzs ?? 0)}</p>}</div><span className={`text-sm font-semibold ${bet.status === 'won' ? 'text-primary' : bet.status === 'lost' ? 'text-crash' : ''}`}>{bet.cashed_out_at ? 'Cash out' : betStatusLabels[bet.status] ?? bet.status}</span></button></li>)}</ul>}
           </div>
         </article>
         <WalletTransactions transactions={transactions} />
       </section>
       <p className="mt-6 text-sm leading-relaxed text-muted-foreground"><Link href="/" className="underline underline-offset-4">Rudi kwenye mechi</Link></p>
+      {selectedBetId && <MyBetsSheet open initialBetId={selectedBetId} onClose={closeBetSheet} />}
     </main>
   )
 }
