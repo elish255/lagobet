@@ -1,6 +1,21 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 
+type SelectionRow = {
+  event_id: string
+  market_name: string | null
+  outcome: string
+  odds_at_placement: number | string | null
+}
+
+type EventRow = {
+  id: string
+  competition: string | null
+  home_team: string
+  away_team: string
+  starts_at: string | null
+}
+
 export async function GET() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -8,11 +23,35 @@ export async function GET() {
 
   const { data, error } = await supabase
     .from('lagobet_bets')
-    .select('id, stake_tzs, total_odds, possible_payout_tzs, status, created_at, cashed_out_at, cashout_tzs')
+    .select('id, stake_tzs, total_odds, possible_payout_tzs, status, created_at, cashed_out_at, cashout_tzs, lagobet_bet_selections(event_id, market_name, outcome, odds_at_placement)')
     .eq('user_id', user.id)
     .order('created_at', { ascending: false })
     .limit(200)
   if (error) return NextResponse.json({ error: 'Dau hazikupatikana kwa sasa.' }, { status: 500 })
 
-  return NextResponse.json({ bets: data ?? [] })
+  const bets = data ?? []
+  const selectionsByBet = bets.map((bet) => (bet.lagobet_bet_selections ?? []) as unknown as SelectionRow[])
+  const eventIds = [...new Set(selectionsByBet.flat().map((selection) => selection.event_id))]
+
+  const { data: events } = eventIds.length > 0
+    ? await supabase.from('lagobet_events').select('id, competition, home_team, away_team, starts_at').in('id', eventIds)
+    : { data: [] as EventRow[] }
+  const eventsById = new Map(((events ?? []) as EventRow[]).map((event) => [event.id, event]))
+
+  return NextResponse.json({
+    bets: bets.map(({ lagobet_bet_selections: _selections, ...bet }, index) => ({
+      ...bet,
+      selections: selectionsByBet[index].map((selection) => {
+        const event = eventsById.get(selection.event_id)
+        return {
+          match: event ? `${event.home_team} vs ${event.away_team}` : 'Mechi haijulikani',
+          competition: event?.competition ?? '',
+          startsAt: event?.starts_at ?? null,
+          marketName: selection.market_name ?? '',
+          outcome: selection.outcome,
+          odds: Number(selection.odds_at_placement ?? 0),
+        }
+      }),
+    })),
+  })
 }

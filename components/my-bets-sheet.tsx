@@ -5,14 +5,25 @@ import useSWR from 'swr'
 import { X } from 'lucide-react'
 import { formatDate, formatMoney } from '@/lib/wallet'
 
+type HistorySelection = {
+  match: string
+  competition: string
+  startsAt: string | null
+  marketName: string
+  outcome: string
+  odds: number
+}
+
 type HistoryBet = {
   id: string
   stake_tzs: number | string
   total_odds: number | string
+  possible_payout_tzs: number | string
   status: string
   created_at: string
   cashed_out_at: string | null
   cashout_tzs: number | string | null
+  selections: HistorySelection[]
 }
 
 type BetTab = 'open' | 'settled'
@@ -39,8 +50,46 @@ function statusText(bet: HistoryBet) {
   return betStatusLabels[bet.status] ?? bet.status
 }
 
+function BetSlipDetails({ bet, id }: { bet: HistoryBet; id: string }) {
+  return (
+    <div id={id} className="mt-3 rounded-lg bg-card p-3">
+      {bet.selections.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Hakuna chaguo lililorekodiwa.</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {bet.selections.map((selection, index) => (
+            <li key={`${bet.id}-${index}`} className="py-2">
+              <p className="text-sm font-bold">{selection.match}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{[selection.competition, selection.marketName].filter(Boolean).join(' · ')}</p>
+              <div className="mt-1 flex items-center justify-between gap-3 text-sm">
+                <span className="font-semibold">{selection.outcome} @ {selection.odds.toFixed(2)}</span>
+                {selection.startsAt && <span className="text-xs text-muted-foreground">{formatDate(selection.startsAt)}</span>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3 text-sm">
+        <div>
+          <dt className="text-xs text-muted-foreground">Stake</dt>
+          <dd className="font-bold">{formatMoney(bet.stake_tzs)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Odds jumla</dt>
+          <dd className="font-bold">{Number(bet.total_odds).toFixed(2)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Malipo</dt>
+          <dd className="font-bold text-primary">{formatMoney(bet.possible_payout_tzs)}</dd>
+        </div>
+      </dl>
+    </div>
+  )
+}
+
 export default function MyBetsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [tab, setTab] = useState<BetTab>('open')
+  const [expandedBetId, setExpandedBetId] = useState<string | null>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const { data, error, isLoading } = useSWR(open ? '/api/bets/history' : null, fetchBetHistory)
 
@@ -91,16 +140,29 @@ export default function MyBetsSheet({ open, onClose }: { open: boolean; onClose:
           {!isLoading && !error && visibleBets.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">{emptyMessage}</p>}
           {!isLoading && !error && visibleBets.length > 0 && (
             <ul className="divide-y divide-border">
-              {visibleBets.map((bet) => (
-                <li key={bet.id} className="flex items-center justify-between gap-4 py-3">
-                  <div>
-                    <p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p>
-                    {bet.cashed_out_at && <p className="mt-1 text-sm font-semibold text-primary">Umelipwa: {formatMoney(bet.cashout_tzs ?? 0)}</p>}
-                  </div>
-                  <span className={`text-sm font-semibold ${bet.status === 'won' ? 'text-primary' : bet.status === 'lost' ? 'text-crash' : ''}`}>{statusText(bet)}</span>
-                </li>
-              ))}
+              {visibleBets.map((bet) => {
+                const detailsId = `bet-slip-${bet.id}`
+                const expanded = expandedBetId === bet.id
+                return (
+                  <li key={bet.id} className="py-3">
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      aria-controls={detailsId}
+                      onClick={() => setExpandedBetId(expanded ? null : bet.id)}
+                      className="flex min-h-11 w-full items-center justify-between gap-4 text-left"
+                    >
+                      <div>
+                        <p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p>
+                        <p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p>
+                        {bet.cashed_out_at && <p className="mt-1 text-sm font-semibold text-primary">Umelipwa: {formatMoney(bet.cashout_tzs ?? 0)}</p>}
+                      </div>
+                      <span className={`text-sm font-semibold ${bet.status === 'won' ? 'text-primary' : bet.status === 'lost' ? 'text-crash' : ''}`}>{statusText(bet)}</span>
+                    </button>
+                    {expanded && <BetSlipDetails bet={bet} id={detailsId} />}
+                  </li>
+                )
+              })}
             </ul>
           )}
         </div>
