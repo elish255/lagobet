@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { DICE_MAX_TARGET, DICE_MIN_TARGET, GAME_MAX_STAKE, GAME_MIN_STAKE } from '@/lib/games/config'
 import { formatMoney } from '@/lib/wallet'
+import { isInsufficientBalanceMessage, showInsufficientBalance } from '@/lib/insufficient-balance'
 import { postGameAction } from '@/components/games/post-game-action'
 import { useGameBalance } from '@/components/games/use-game-balance'
 
@@ -36,7 +37,7 @@ export function DiceGame({ signedIn }: { signedIn: boolean }) {
   async function roll() {
     if (stakeInvalid || pending) return
     if (stake > balance) {
-      setMessage('Salio halitoshi. Weka pesa kwanza.')
+      showInsufficientBalance({ needed: stake, balance })
       return
     }
 
@@ -52,7 +53,9 @@ export function DiceGame({ signedIn }: { signedIn: boolean }) {
       setResult(data)
       void refreshBalance()
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Imeshindikana. Jaribu tena.')
+      const text = error instanceof Error ? error.message : 'Imeshindikana. Jaribu tena.'
+      if (isInsufficientBalanceMessage(text)) showInsufficientBalance({ needed: stake, balance })
+      else setMessage(text)
       void refreshBalance()
     } finally {
       setPending(false)

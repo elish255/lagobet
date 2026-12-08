@@ -11,6 +11,9 @@ import { Activity, ArrowDown, ArrowUp, Bomb, CalendarDays, CircleHelp, Clock3, C
 import { useLanguage } from '@/components/language-provider'
 import { setBetslipCount } from '@/components/bottom-nav'
 import { isLockedLiveOutcome } from '@/lib/live-odds-lock'
+import useSWR from 'swr'
+import { DEFAULT_BET_LIMITS, fetchPublicSettings, type PublicSettings } from '@/lib/settings'
+import { isInsufficientBalanceMessage, showInsufficientBalance } from '@/lib/insufficient-balance'
 
 type SportKey = 'football' | 'afl' | 'baseball' | 'basketball' | 'cricket' | 'formula1' | 'golf' | 'handball' | 'hockey' | 'mma' | 'nba' | 'nfl' | 'rugby' | 'tennis' | 'volleyball'
 type EventRow = {
@@ -206,6 +209,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
     return () => setBetslipCount(0)
   }, [selections.length])
   const [stake, setStake] = useState('1000')
+  const { data: publicSettings } = useSWR<PublicSettings>('/api/settings', fetchPublicSettings, { refreshInterval: 60_000 })
+  const betLimits = publicSettings?.bets ?? DEFAULT_BET_LIMITS
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [expandedEvents, setExpandedEvents] = useState<string[]>([])
@@ -351,8 +356,12 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
       return
     }
     const amount = Number(stake)
-    if (!Number.isSafeInteger(amount) || amount < 500 || amount > 5_000_000 || selections.length === 0) {
-      notify('Dau lazima liwe kati ya TZS 500 na TZS 5,000,000.')
+    if (!Number.isSafeInteger(amount) || amount < betLimits.min_tzs || amount > betLimits.max_tzs || selections.length === 0) {
+      notify(`Dau lazima liwe kati ya ${money(betLimits.min_tzs)} na ${money(betLimits.max_tzs)}.`)
+      return
+    }
+    if (walletBalance !== null && amount > walletBalance) {
+      showInsufficientBalance({ needed: amount, balance: walletBalance })
       return
     }
 
@@ -370,7 +379,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
       })
       const result = await response.json()
       if (!response.ok) {
-        notify(result.error ?? 'Imeshindikana kuweka dau.')
+        if (isInsufficientBalanceMessage(result.error)) showInsufficientBalance({ needed: amount, balance: walletBalance })
+        else notify(result.error ?? 'Imeshindikana kuweka dau.')
         return
       }
       requestKey.current = null
@@ -729,7 +739,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                       </div>
                     {hasBettingOdds && isExpanded && (
                       <section id={`markets-${event.id}`} className="border-t border-border bg-background" aria-label={`Masoko ya ${event.home_team} dhidi ya ${event.away_team}`}>
-                        <div className="flex min-h-36 flex-col justify-end gap-3 bg-cover bg-center px-4 py-4 sm:px-5" style={{ backgroundImage: "linear-gradient(0deg, rgba(10,16,32,.98), rgba(10,16,32,.38)), url('/images/football-night.png')" }}>
+                        <div className="flex min-h-36 flex-col justify-end gap-3 bg-cover bg-center px-4 py-4 sm:px-5" style={{ backgroundImage: "linear-gradient(0deg, rgba(10,16,32,.98), rgba(10,16,32,.38)), url('/images/football-night.webp')" }}>
                           <div className="flex items-center justify-between gap-3 text-[11px] font-bold uppercase tracking-wider text-foreground/80"><span>{event.competition}</span><span>{event.status === 'live' ? 'Live' : 'Inakuja'}</span></div>
                           <div className="flex items-center justify-between gap-3"><span className="min-w-0 flex-1 text-right text-sm font-black sm:text-lg">{event.home_team}</span><span className="text-2xl font-black text-primary">VS</span><span className="min-w-0 flex-1 text-sm font-black sm:text-lg">{event.away_team}</span></div>
                           <div className="flex items-center justify-center gap-2 text-xs text-foreground/75"><Clock3 size={14} /> {event.status === 'live' ? (minuteLabel && minuteLabel !== 'LIVE' ? `Dakika ${minuteLabel}` : 'Mechi inaendelea') : `Mwanzo ${kickoff}`}</div>
@@ -760,7 +770,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                     )}
                     </article>
                     {eventIndex === 5 && activeTab === 'all' && (
-                      <Link href="/aviator" className="mt-3 flex min-h-40 flex-col justify-center gap-2 overflow-hidden rounded-xl border border-border bg-cover bg-center p-5 transition hover:border-primary sm:p-6" style={{ backgroundImage: "linear-gradient(90deg, rgba(10,16,32,.96), rgba(10,16,32,.6) 55%, rgba(10,16,32,.1)), url('/images/aviator-banner.png')" }}>
+                      <Link href="/aviator" className="mt-3 flex min-h-40 flex-col justify-center gap-2 overflow-hidden rounded-xl border border-border bg-cover bg-center p-5 transition hover:border-primary sm:p-6" style={{ backgroundImage: "linear-gradient(90deg, rgba(10,16,32,.96), rgba(10,16,32,.6) 55%, rgba(10,16,32,.1)), url('/images/aviator-banner.webp')" }}>
                         <span className="text-xs font-black uppercase tracking-widest text-primary">Mchezo wa papo hapo · Pesa halisi</span>
                         <span className="text-3xl font-black italic tracking-tight">AVIATOR</span>
                         <span className="max-w-xs text-sm leading-relaxed text-foreground/80">Tazama kizidisho kikipanda. Toa kabla ndege haijaondoka.</span>
@@ -822,7 +832,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
             <div className="mt-5 grid gap-4">
               <div>
                 <label htmlFor="stake" className="text-sm font-semibold text-muted-foreground">Kiasi cha dau (TZS)</label>
-                <input id="stake" inputMode="numeric" type="number" min="500" max="5000000" step="1" value={stake} onChange={(event) => { requestKey.current = null; setStake(event.target.value) }} className="mt-2 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm font-bold" />
+                <input id="stake" inputMode="numeric" type="number" min={betLimits.min_tzs} max={betLimits.max_tzs} step="1" aria-describedby="stake-limits" value={stake} onChange={(event) => { requestKey.current = null; setStake(event.target.value) }} className="mt-2 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm font-bold" />
+                <p id="stake-limits" className="mt-1.5 text-xs text-muted-foreground">Dau la chini {money(betLimits.min_tzs)} · la juu {money(betLimits.max_tzs)}</p>
               </div>
               <div className="flex flex-col justify-center gap-2 rounded-lg bg-background p-3 text-sm">
                 <div className="flex justify-between gap-3"><span className="text-muted-foreground">Odds jumla</span><span className="font-bold">{selections.length ? totalOdds.toFixed(2) : '—'}</span></div>

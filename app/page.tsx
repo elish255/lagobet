@@ -3,8 +3,8 @@ import { getFootballEvents as getApiFootballEvents } from '@/lib/server/api-foot
 import { footballMatchKey, getFootballEvents as getSportmonksEvents, getSportmonksLiveMatches, syncLiveMatchStates } from '@/lib/server/sportmonks'
 import { getOddsApiEvents } from '@/lib/server/the-odds-api'
 import { createClient } from '@/lib/supabase/server'
+import { after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { getAdminContext } from '@/lib/server/admin'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -40,13 +40,35 @@ export default async function Home() {
       away_score: liveState.away_score,
     }
   })
-  await syncLiveMatchStates(sportmonksLiveMatches)
+  after(() => syncLiveMatchStates(sportmonksLiveMatches))
 
   const feedEvents = [...oddsFeed.events.filter((event) => event.sport !== 'football'), ...footballEvents]
   const storedEventIds = feedEvents.map((event) => event.id).filter((id) => UUID_PATTERN.test(id))
-  const { data: marketSettings, error: marketSettingsError } = storedEventIds.length
-    ? await createAdminClient().from('lagobet_events').select('id, disabled_market_ids').in('id', storedEventIds)
-    : { data: [], error: null }
+  const user = authData.user
+  const admin = createAdminClient()
+  const [
+    { data: marketSettings, error: marketSettingsError },
+    { data: adminMembership },
+    { data: publishedSlipRow },
+    { data: wallet },
+  ] = await Promise.all([
+    storedEventIds.length
+      ? admin.from('lagobet_events').select('id, disabled_market_ids').in('id', storedEventIds)
+      : Promise.resolve({ data: [] as { id: string; disabled_market_ids: number[] | null }[], error: null }),
+    user
+      ? admin.from('lagobet_admins').select('user_id').eq('user_id', user.id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    admin
+      .from('lagobet_admin_slips')
+      .select('selections, result')
+      .eq('is_active', true)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    user
+      ? supabase.from('lagobet_wallets').select('balance_tzs').eq('user_id', user.id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ])
   const disabledMarketsByEvent = new Map((marketSettings ?? []).map((row) => [row.id, row.disabled_market_ids]))
   const events = feedEvents.map((event) => {
     const disabledMarketIds = disabledMarketsByEvent.get(event.id)
@@ -62,25 +84,10 @@ export default async function Home() {
     football: footballFeed.status,
   }
 
-  const user = authData.user
-  let walletBalance: number | null = null
-  const [{ isAdmin }, { data: publishedSlipRow }] = await Promise.all([
-    getAdminContext(),
-    createAdminClient()
-      .from('lagobet_admin_slips')
-      .select('selections, result')
-      .eq('is_active', true)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-  ])
+  const isAdmin = Boolean(adminMembership)
+  const walletBalance = wallet ? Number(wallet.balance_tzs) : null
   const publishedSlip = (publishedSlipRow?.selections ?? null) as { event_id: string; market_id: number; outcome: string }[] | null
   const publishedSlipResult = (publishedSlipRow?.result ?? 'pending') as 'pending' | 'won' | 'lost'
-
-  if (user) {
-    const { data: wallet } = await supabase.from('lagobet_wallets').select('balance_tzs').eq('user_id', user.id).maybeSingle()
-    walletBalance = wallet ? Number(wallet.balance_tzs) : null
-  }
 
   return (
     <LagobetApp

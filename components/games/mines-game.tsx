@@ -6,6 +6,7 @@ import useSWR from 'swr'
 import { Bomb, Gem } from 'lucide-react'
 import { GAME_MAX_STAKE, GAME_MIN_STAKE, MINES_GRID_SIZE, MINES_MAX_COUNT, MINES_MIN_COUNT } from '@/lib/games/config'
 import { formatMoney } from '@/lib/wallet'
+import { isInsufficientBalanceMessage, showInsufficientBalance } from '@/lib/insufficient-balance'
 import { postGameAction } from '@/components/games/post-game-action'
 import { useGameBalance } from '@/components/games/use-game-balance'
 
@@ -55,7 +56,9 @@ export function MinesGame({ signedIn }: { signedIn: boolean }) {
       await mutate({ game: nextGame }, { revalidate: false })
       void refreshBalance()
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Imeshindikana. Jaribu tena.')
+      const text = error instanceof Error ? error.message : 'Imeshindikana. Jaribu tena.'
+      if (isInsufficientBalanceMessage(text)) showInsufficientBalance({ needed: stake, balance })
+      else setMessage(text)
       void mutate()
       void refreshBalance()
     } finally {
@@ -66,7 +69,7 @@ export function MinesGame({ signedIn }: { signedIn: boolean }) {
   function startGame() {
     if (stakeInvalid || mineInvalid || pending) return
     if (stake > balance) {
-      setMessage('Salio halitoshi. Weka pesa kwanza.')
+      showInsufficientBalance({ needed: stake, balance })
       return
     }
     void runAction({ action: 'start', stake, mines: mineCount, idempotencyKey: crypto.randomUUID() })

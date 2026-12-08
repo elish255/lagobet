@@ -9,8 +9,11 @@ type CasinoGame = {
 
 const casinoGames: CasinoGame[] = [
   { name: 'Aviator', href: '/aviator', image: 'https://cdnimages3.gcdn.co/IKAJSUDD/images/SC/Sunny/egs/Aviator_513x767-2@x2.webp' },
-  { name: 'Mines', href: '/mines', image: '/images/mines-card.png' },
-  { name: 'Dice', href: '/dice', image: '/images/dice-card.png' },
+  { name: 'Mines', href: '/mines', image: '/images/mines-card.webp' },
+  { name: 'Plinko', href: '/plinko', image: '/images/plinko-card.webp' },
+  { name: 'Dice', href: '/dice', image: '/images/dice-card.webp' },
+  { name: 'Lucky Wheel', href: '/wheel', image: '/images/wheel-card.webp' },
+  { name: 'Coin Flip', href: '/coinflip', image: '/images/coinflip-card.webp' },
   { name: 'Gates of Leon', image: 'https://cdnimages3.gcdn.co/IKAJSUDD/images/SC/Sunny/egs/GatesofLeon%40513x767-1775832984844-a4fe@x2.webp' },
   { name: 'Chicken Road', image: 'https://cdnimages3.gcdn.co/IKAJSUDD/images/SC/Sunny/egs/ChickenRoad_1x@x2.webp' },
   { name: 'Burning Coins 100', image: 'https://cdnimages3.gcdn.co/IKAJSUDD/images/SC/Sunny/egs/BurningCoins100%40513x767@x2.webp' },

@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { Minus, Plus, X } from 'lucide-react'
+import { isInsufficientBalanceMessage, showInsufficientBalance } from '@/lib/insufficient-balance'
 import {
   AVIATOR_MAX_AUTO,
   AVIATOR_MAX_STAKE,
@@ -62,7 +63,8 @@ export function AviatorBetPanel({ slot, roundId, phase, multiplier, bet, signedI
   async function placeBet(targetRoundId: number) {
     if (stakeInvalid || autoInvalid) return
     if (stake > balance) {
-      setMessage('Salio halitoshi. Weka pesa kwanza.')
+      setQueued(false)
+      showInsufficientBalance({ needed: stake, balance })
       return
     }
     setPending(true)
@@ -78,7 +80,9 @@ export function AviatorBetPanel({ slot, roundId, phase, multiplier, bet, signedI
       })
       onChanged()
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Imeshindikana kuweka dau.')
+      const text = error instanceof Error ? error.message : 'Imeshindikana kuweka dau.'
+      if (isInsufficientBalanceMessage(text)) showInsufficientBalance({ needed: stake, balance })
+      else setMessage(text)
     } finally {
       setPending(false)
     }

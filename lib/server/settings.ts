@@ -1,5 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { DEFAULT_DEPOSIT_LIMITS, type AviatorSounds, type DepositLimits } from '@/lib/settings'
+import { BET_MAX_STAKE, BET_MIN_CEILING, BET_MIN_FLOOR, DEFAULT_BET_LIMITS, DEFAULT_DEPOSIT_LIMITS, type AviatorSounds, type BetLimits, type DepositLimits } from '@/lib/settings'
+
+export async function getBetLimits(admin: SupabaseClient): Promise<BetLimits> {
+  const { data } = await admin.from('lagobet_settings').select('value').eq('key', 'bet_limits').maybeSingle()
+  const min = Number(data?.value?.min_tzs)
+  if (!Number.isSafeInteger(min)) return DEFAULT_BET_LIMITS
+  return { min_tzs: Math.min(Math.max(min, BET_MIN_FLOOR), BET_MIN_CEILING), max_tzs: BET_MAX_STAKE }
+}
 
 export const SOUNDS_BUCKET = 'lagobet-sounds'
 

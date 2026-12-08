@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAdminContext } from '@/lib/server/admin'
 import { isSameOriginJsonRequest, isSameOriginRequest } from '@/lib/server/request'
 import { SOUNDS_BUCKET, getAviatorSounds, saveSetting } from '@/lib/server/settings'
-import { DEPOSIT_LIMIT_CEILING, DEPOSIT_LIMIT_FLOOR, SOUND_KINDS, type SoundKind } from '@/lib/settings'
+import { BET_MAX_STAKE, BET_MIN_CEILING, BET_MIN_FLOOR, DEPOSIT_LIMIT_CEILING, DEPOSIT_LIMIT_FLOOR, SOUND_KINDS, type SoundKind } from '@/lib/settings'
 
 const AUDIO_TYPES: Record<string, string> = {
   'audio/mpeg': 'mp3',
@@ -33,11 +33,22 @@ export async function PATCH(request: NextRequest) {
   if ('response' in access) return access.response
   const { user, admin } = access.context
 
-  let body: { depositMin?: unknown; depositMax?: unknown; resetSound?: unknown }
+  let body: { depositMin?: unknown; depositMax?: unknown; resetSound?: unknown; betMin?: unknown }
   try {
     body = await request.json()
   } catch {
     return NextResponse.json({ error: 'Taarifa si sahihi.' }, { status: 400 })
+  }
+
+  if (body.betMin !== undefined) {
+    const betMin = Number(body.betMin)
+    if (!Number.isSafeInteger(betMin) || betMin < BET_MIN_FLOOR || betMin > BET_MIN_CEILING) {
+      return NextResponse.json({ error: `Dau la chini lazima liwe kati ya TZS ${BET_MIN_FLOOR.toLocaleString('en-US')} na TZS ${BET_MIN_CEILING.toLocaleString('en-US')}.` }, { status: 400 })
+    }
+    const { error } = await saveSetting(admin, 'bet_limits', { min_tzs: betMin }, user.id)
+    if (error) return NextResponse.json({ error: 'Dau la chini halikuhifadhiwa.' }, { status: 500 })
+    await admin.from('lagobet_admin_audit_log').insert({ admin_id: user.id, action: 'bet_min_stake_updated', details: { min_tzs: betMin } })
+    return NextResponse.json({ updated: true, bets: { min_tzs: betMin, max_tzs: BET_MAX_STAKE } })
   }
 
   if (body.resetSound !== undefined) {

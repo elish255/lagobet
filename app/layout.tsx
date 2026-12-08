@@ -1,6 +1,7 @@
 import { Analytics } from '@vercel/analytics/next'
 import { Suspense } from 'react'
 import { BottomNav } from '@/components/bottom-nav'
+import InsufficientBalanceAlert from '@/components/insufficient-balance-alert'
 import { LanguageProvider } from '@/components/language-provider'
 import { Geist, Geist_Mono } from 'next/font/google'
 import type { Metadata, Viewport } from 'next'
@@ -31,6 +32,7 @@ export default function RootLayout({
       <body className="font-sans antialiased pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
         <LanguageProvider>
           {children}
+          <InsufficientBalanceAlert />
           <Suspense fallback={null}>
             <BottomNav />
           </Suspense>

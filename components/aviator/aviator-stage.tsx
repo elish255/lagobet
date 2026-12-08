@@ -75,7 +75,7 @@ export function AviatorStage({ phase, multiplier, elapsedMs, countdownMs, reconn
           style={{ left: `${tipX}%`, top: `${tipY}%` }}
         >
           <Image
-            src="/images/aviator-plane.png"
+            src="/images/aviator-plane.webp"
             alt=""
             width={256}
             height={256}

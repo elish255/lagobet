@@ -11,7 +11,8 @@ import AdminOverviewPanel from '@/components/admin-overview-panel'
 import AdminMarketsPanel from '@/components/admin-markets-panel'
 import AdminSettingsPanel from '@/components/admin-settings-panel'
 import AdminAviatorPanel from '@/components/admin-aviator-panel'
-import { BadgePercent, LayoutDashboard, LogOut, Plane, ReceiptText, Search, SlidersHorizontal, TicketCheck, UsersRound, Wallet } from 'lucide-react'
+import AdminJackpotPanel from '@/components/admin-jackpot-panel'
+import { BadgePercent, LayoutDashboard, LogOut, Plane, ReceiptText, Search, SlidersHorizontal, TicketCheck, Trophy, UsersRound, Wallet } from 'lucide-react'
 
 export type AdminUser = {
   id: string
@@ -59,7 +60,7 @@ export type AdminAviatorBet = {
   created_at: string
 }
 
-type Tab = 'overview' | 'markets' | 'aviator' | 'users' | 'payments' | 'wallet' | 'promos' | 'settings'
+type Tab = 'overview' | 'markets' | 'jackpot' | 'aviator' | 'users' | 'payments' | 'wallet' | 'promos' | 'settings'
 
 export default function AdminDashboard({ adminPhone, users, deposits, withdrawals, promos, audit, marketEvents, aviatorRounds, aviatorBets }: {
   adminPhone: string
@@ -86,16 +87,17 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
   const tabs: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'markets', label: 'Masoko kwa mechi', icon: TicketCheck },
+    { id: 'jackpot', label: 'Jackpot', icon: Trophy },
     { id: 'aviator', label: 'Aviator', icon: Plane },
     { id: 'users', label: 'Watumiaji', icon: UsersRound },
     { id: 'payments', label: `Malipo${pendingWithdrawals ? ` (${pendingWithdrawals})` : ''}`, icon: ReceiptText },
     { id: 'wallet', label: 'Pochi', icon: Wallet },
     { id: 'promos', label: 'Promo codes', icon: BadgePercent },
-    { id: 'settings', label: 'Deposit & milio', icon: SlidersHorizontal },
+    { id: 'settings', label: 'Dau, deposit & milio', icon: SlidersHorizontal },
   ]
   const tabGroups: { label: string; ids: Tab[] }[] = [
     { label: 'Dashibodi', ids: ['overview'] },
-    { label: 'Uchezaji', ids: ['markets', 'aviator', 'users'] },
+    { label: 'Uchezaji', ids: ['markets', 'jackpot', 'aviator', 'users'] },
     { label: 'Fedha', ids: ['payments', 'wallet'] },
     { label: 'Ukuaji', ids: ['promos'] },
     { label: 'Mipangilio', ids: ['settings'] },
@@ -157,6 +159,7 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
           <section aria-live="polite">
             {tab === 'overview' && <AdminOverviewPanel users={users} deposits={deposits} withdrawals={withdrawals} promos={promos} audit={audit} marketEvents={marketEvents} />}
             {tab === 'markets' && <AdminMarketsPanel events={marketEvents} />}
+            {tab === 'jackpot' && <AdminJackpotPanel />}
             {tab === 'aviator' && <AdminAviatorPanel rounds={aviatorRounds} bets={aviatorBets} />}
             {tab === 'users' && <AdminUsersPanel users={users} audit={audit} />}
             {tab === 'payments' && <AdminPaymentsPanel deposits={deposits} withdrawals={withdrawals} users={users} />}

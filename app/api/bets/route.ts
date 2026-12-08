@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getBetLimits } from '@/lib/server/settings'
+import { DEFAULT_BET_LIMITS } from '@/lib/settings'
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -21,8 +24,9 @@ export async function POST(request: NextRequest) {
   const stake = Number(body.stake)
   const selections = body.selections
   const idempotencyKey = body.idempotencyKey
-  if (!Number.isSafeInteger(stake) || stake < 500 || stake > 5_000_000) {
-    return NextResponse.json({ error: 'Dau lazima liwe kati ya TZS 500 na TZS 5,000,000.' }, { status: 400 })
+  const limits = await getBetLimits(createAdminClient()).catch(() => DEFAULT_BET_LIMITS)
+  if (!Number.isSafeInteger(stake) || stake < limits.min_tzs || stake > limits.max_tzs) {
+    return NextResponse.json({ error: `Dau lazima liwe kati ya TZS ${limits.min_tzs.toLocaleString('en-US')} na TZS ${limits.max_tzs.toLocaleString('en-US')}.` }, { status: 400 })
   }
   if (!Array.isArray(selections) || selections.length < 1 || selections.length > 20 || !uuidPattern.test(String(idempotencyKey))) {
     return NextResponse.json({ error: 'Chaguo za dau si sahihi.' }, { status: 400 })

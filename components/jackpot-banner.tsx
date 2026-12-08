@@ -1,18 +1,14 @@
-const jackpots = [
-  { label: 'Sports Jackpot', amount: 'TZS 136,000,000,000', detail: '13 games · closes 18:00' },
-  { label: 'Casino Jackpot', amount: 'TZS 74,800,000,000', detail: 'Mini · dropping soon' },
-]
+import SportsJackpot from '@/components/sports-jackpot'
 
 export default function JackpotBanner() {
   return (
     <section aria-label="Jackpots" className="grid gap-3 sm:grid-cols-2">
-      {jackpots.map((item) => (
-        <article key={item.label} className="rounded-xl border border-border bg-card p-4">
-          <p className="text-xs font-bold uppercase tracking-wide text-brand-text">{item.label}</p>
-          <p className="mt-1 text-xl font-black tabular-nums sm:text-2xl">{item.amount}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{item.detail}</p>
-        </article>
-      ))}
+      <SportsJackpot />
+      <article className="rounded-xl border border-border bg-card p-4 sm:col-span-2">
+        <p className="text-xs font-bold uppercase tracking-wide text-brand-text">Casino Jackpot</p>
+        <p className="mt-1 text-xl font-black tabular-nums sm:text-2xl">TZS 74,800,000,000</p>
+        <p className="mt-1 text-sm text-muted-foreground">Mini · dropping soon</p>
+      </article>
     </section>
   )
 }

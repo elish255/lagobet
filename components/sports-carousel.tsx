@@ -5,9 +5,9 @@ import { useEffect, useState } from 'react'
 import { Activity } from 'lucide-react'
 
 const slides = [
-  { src: '/images/lagosbetx-slide-matchday.png', alt: 'Mchezaji wa soka uwanjani chini ya taa za usiku', title: 'Mechi ziko tayari.', highlight: 'Chagua upande wako.', description: 'Fungua ratiba na ufuatilie michezo unayoipenda.' },
-  { src: '/images/lagosbetx-slide-mobile.png', alt: 'Simu yenye kiolesura cha michezo karibu na uwanja wa soka', title: 'Mchezo popote.', highlight: 'Ukiwa kwenye simu.', description: 'Ratiba na taarifa za michezo katika muonekano unaoendana na simu.' },
-  { src: '/images/lagosbetx-slide-fans.png', alt: 'Mashabiki wakishangilia kwenye uwanja wa soka wakati wa usiku', title: 'Furahia msisimko.', highlight: 'Cheza kwa uwajibikaji.', description: 'Huduma hii ni ya watu wenye miaka 18 na zaidi.' },
+  { src: '/images/lagosbetx-slide-matchday.webp', alt: 'Mchezaji wa soka uwanjani chini ya taa za usiku', title: 'Mechi ziko tayari.', highlight: 'Chagua upande wako.', description: 'Fungua ratiba na ufuatilie michezo unayoipenda.' },
+  { src: '/images/lagosbetx-slide-mobile.webp', alt: 'Simu yenye kiolesura cha michezo karibu na uwanja wa soka', title: 'Mchezo popote.', highlight: 'Ukiwa kwenye simu.', description: 'Ratiba na taarifa za michezo katika muonekano unaoendana na simu.' },
+  { src: '/images/lagosbetx-slide-fans.webp', alt: 'Mashabiki wakishangilia kwenye uwanja wa soka wakati wa usiku', title: 'Furahia msisimko.', highlight: 'Cheza kwa uwajibikaji.', description: 'Huduma hii ni ya watu wenye miaka 18 na zaidi.' },
 ]
 
 export default function SportsCarousel() {

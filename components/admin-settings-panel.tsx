@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from 'react'
 import useSWR from 'swr'
 import { Music, RotateCcw, Upload } from 'lucide-react'
+import AdminBetLimitsCard from '@/components/admin-bet-limits-card'
 import { DEPOSIT_LIMIT_CEILING, DEPOSIT_LIMIT_FLOOR, fetchPublicSettings, type PublicSettings, type SoundKind } from '@/lib/settings'
 
 const money = (amount: number) => `TZS ${amount.toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
@@ -49,6 +50,7 @@ export default function AdminSettingsPanel() {
 
   return (
     <div className="grid max-w-5xl gap-5 lg:grid-cols-2">
+      <AdminBetLimitsCard />
       <section className="rounded-xl border border-border bg-card p-5 sm:p-6">
         <h2 className="text-xl font-black">Viwango vya deposit</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Badilisha kiwango cha chini na cha juu cha kuweka fedha. Mabadiliko yanaonekana upande wa mtumiaji moja kwa moja ndani ya sekunde chache, na seva inavitumia kuthibitisha kila ombi.</p>
