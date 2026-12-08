@@ -54,10 +54,11 @@ type ApiFootballFixturesResponse = {
 type OutcomeOdds = { home: number; draw: number | null; away: number }
 
 const API_ROOT = 'https://v3.football.api-sports.io'
-// The Free plan allows 100 requests/day: 3 days x 2 endpoints every 12h plus 2 live endpoints every 40min stays near 84.
+// The Free plan allows 100 requests/day: 3 days x (3 odds pages + 1 fixtures) every 12h plus 2 live endpoints every 45min stays near 88.
 const API_CACHE_SECONDS = 43200
-const LIVE_CACHE_SECONDS = 2400
+const LIVE_CACHE_SECONDS = 2700
 const FIXTURE_DAYS = 3
+const ODDS_PAGES = 3
 const LIVE_STATUSES = new Set(['1H', 'HT', '2H', 'ET', 'P', 'BT', 'LIVE', 'INT', 'SUSP'])
 
 async function deactivateApiEvents() {
@@ -183,30 +184,6 @@ function mapOdds(
   })
 }
 
-function mapScheduledFixture(fixture: ApiFootballFixture): FootballEvent | null {
-  const fixtureId = fixture.fixture?.id
-  const home = fixture.teams?.home?.name
-  const away = fixture.teams?.away?.name
-  const startsAt = fixture.fixture?.date
-  const fixtureStatus = fixture.fixture?.status?.short
-  if (!fixtureId || !home || !away || !startsAt || !['NS', 'TBD'].includes(fixtureStatus ?? '')) return null
-  if (!Number.isFinite(new Date(startsAt).getTime()) || new Date(startsAt).getTime() <= Date.now()) return null
-
-  return {
-    id: `apisports:${fixtureId}`,
-    sport: 'football',
-    competition: fixture.league?.name ?? 'Soka',
-    home_team: home,
-    away_team: away,
-    starts_at: startsAt,
-    status: 'open',
-    odds_home: null,
-    odds_draw: null,
-    odds_away: null,
-    odds_markets: [],
-  }
-}
-
 export async function getFootballEvents(): Promise<{ events: FootballEvent[]; status: FootballFeedStatus }> {
   if (!process.env.API_FOOTBALL_KEY) {
     await deactivateApiEvents()
@@ -215,7 +192,7 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
 
   const dates = Array.from({ length: FIXTURE_DAYS }, (_, offset) => darEsSalaamDate(offset))
   const [upcomingByDate, live, fixturesByDate, liveFixtures] = await Promise.all([
-    Promise.all(dates.map((date) => fetchApi<ApiFootballOddsResponse>(`/odds?date=${date}&timezone=Africa%2FDar_es_Salaam`))),
+    Promise.all(dates.flatMap((date) => Array.from({ length: ODDS_PAGES }, (_, index) => fetchApi<ApiFootballOddsResponse>(`/odds?date=${date}&timezone=Africa%2FDar_es_Salaam&page=${index + 1}`)))),
     fetchApi<ApiFootballOddsResponse>('/odds/live?bet=1', LIVE_CACHE_SECONDS),
     Promise.all(dates.map((date) => fetchApi<ApiFootballFixturesResponse>(`/fixtures?date=${date}&timezone=Africa%2FDar_es_Salaam`))),
     fetchApi<ApiFootballFixturesResponse>('/fixtures?live=all', LIVE_CACHE_SECONDS),
@@ -236,10 +213,6 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
     for (const event of mapOdds(result?.response, fixtureById, 'open')) events.set(event.id, event)
   }
   for (const event of mapOdds(live?.response, fixtureById, 'live')) events.set(event.id, event)
-  for (const fixture of fixturesByDate.flatMap((result) => result?.response ?? [])) {
-    const event = mapScheduledFixture(fixture)
-    if (event && !events.has(event.id)) events.set(event.id, event)
-  }
 
   const sortedEvents = [...events.values()].sort((left, right) => {
     if (left.status !== right.status) return left.status === 'live' ? -1 : 1

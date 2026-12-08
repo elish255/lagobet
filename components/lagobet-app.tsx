@@ -223,12 +223,16 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') router.refresh()
-    }, 60_000)
+    }, 300_000)
     return () => window.clearInterval(timer)
   }, [router])
   const { language, toggleLanguage } = useLanguage()
 
-  const sportEvents = useMemo(() => sportFilter === 'all' ? events : events.filter((event) => event.sport === sportFilter), [events, sportFilter])
+  const bettableEvents = useMemo(() => events.filter((event) => {
+    const disabled = new Set(event.disabled_market_ids ?? [])
+    return (event.odds_markets ?? []).some((market) => !disabled.has(market.market_id))
+  }), [events])
+  const sportEvents = useMemo(() => sportFilter === 'all' ? bettableEvents : bettableEvents.filter((event) => event.sport === sportFilter), [bettableEvents, sportFilter])
   const searchedEvents = useMemo(() => {
     const query = eventSearch.trim().toLocaleLowerCase()
     return query ? sportEvents.filter((event) => `${event.home_team} ${event.away_team} ${event.competition}`.toLocaleLowerCase().includes(query)) : sportEvents
@@ -603,9 +607,9 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
             <div className="rounded-xl border border-border bg-card p-3">
               <h2 className="px-3 py-2 text-xs font-black uppercase tracking-widest text-muted-foreground">Michezo</h2>
               <nav className="mt-1 flex flex-col gap-1" aria-label="Michezo yote">
-                <button type="button" onClick={() => setSportFilter('all')} aria-pressed={sportFilter === 'all'} className={`flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 text-left text-sm font-bold transition ${sportFilter === 'all' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-background hover:text-foreground'}`}><span>Michezo yote</span><span>{events.length}</span></button>
+                <button type="button" onClick={() => setSportFilter('all')} aria-pressed={sportFilter === 'all'} className={`flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 text-left text-sm font-bold transition ${sportFilter === 'all' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-background hover:text-foreground'}`}><span>Michezo yote</span><span>{bettableEvents.length}</span></button>
                 {sports.map((sport) => {
-                  const count = events.filter((event) => event.sport === sport.key).length
+                  const count = bettableEvents.filter((event) => event.sport === sport.key).length
                   return <button key={sport.key} type="button" onClick={() => setSportFilter(sport.key)} aria-pressed={sportFilter === sport.key} className={`flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 text-left text-sm font-bold transition ${sportFilter === sport.key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-background hover:text-foreground'}`}><span>{sport.label}</span><span>{count}</span></button>
                 })}
               </nav>
@@ -639,9 +643,9 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
             <input type="search" value={eventSearch} onChange={(input) => setEventSearch(input.target.value)} placeholder="Andika jina la timu au ligi" className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground placeholder:text-muted-foreground" />
           </label>
           <div className="mb-5 flex gap-2 overflow-x-auto pb-2 lg:hidden" role="group" aria-label="Chagua mchezo">
-            <button onClick={() => setSportFilter('all')} aria-pressed={sportFilter === 'all'} className={`shrink-0 rounded-lg px-4 py-2.5 text-sm font-bold ${sportFilter === 'all' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>Michezo yote <span className="ml-1 opacity-75">{events.length}</span></button>
+            <button onClick={() => setSportFilter('all')} aria-pressed={sportFilter === 'all'} className={`shrink-0 rounded-lg px-4 py-2.5 text-sm font-bold ${sportFilter === 'all' ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>Michezo yote <span className="ml-1 opacity-75">{bettableEvents.length}</span></button>
             {sports.map((sport) => {
-              const count = events.filter((event) => event.sport === sport.key).length
+              const count = bettableEvents.filter((event) => event.sport === sport.key).length
               return <button key={sport.key} onClick={() => setSportFilter(sport.key)} aria-pressed={sportFilter === sport.key} className={`shrink-0 rounded-lg px-4 py-2.5 text-sm font-bold ${sportFilter === sport.key ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>{sport.label} <span className="ml-1 opacity-75">{count}</span></button>
             })}
           </div>
