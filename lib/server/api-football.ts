@@ -16,6 +16,8 @@ export type FootballEvent = {
   starts_at: string
   status: 'open' | 'live'
   minute?: number | null
+  home_score?: number | null
+  away_score?: number | null
   odds_home: number | null
   odds_draw: number | null
   odds_away: number | null
@@ -28,6 +30,7 @@ type ApiFootballFixture = {
   fixture?: { id?: number; date?: string; status?: { short?: string; elapsed?: number | null } }
   league?: { name?: string }
   teams?: { home?: { name?: string }; away?: { name?: string } }
+  goals?: { home?: number | null; away?: number | null }
 }
 
 type ApiFootballBookmaker = {
@@ -51,7 +54,10 @@ type ApiFootballFixturesResponse = {
 type OutcomeOdds = { home: number; draw: number | null; away: number }
 
 const API_ROOT = 'https://v3.football.api-sports.io'
-const API_CACHE_SECONDS = 21600
+// The Free plan allows 100 requests/day: 3 days x 2 endpoints every 12h plus 2 live endpoints every 40min stays near 84.
+const API_CACHE_SECONDS = 43200
+const LIVE_CACHE_SECONDS = 2400
+const FIXTURE_DAYS = 3
 const LIVE_STATUSES = new Set(['1H', 'HT', '2H', 'ET', 'P', 'BT', 'LIVE', 'INT', 'SUSP'])
 
 async function deactivateApiEvents() {
@@ -81,16 +87,16 @@ function darEsSalaamDate(offsetDays = 0) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
 }
 
-async function fetchApi<T extends { errors?: Record<string, unknown> | string[] }>(path: string): Promise<T | null> {
+async function fetchApi<T extends { errors?: Record<string, unknown> | string[] }>(path: string, revalidateSeconds = API_CACHE_SECONDS): Promise<T | null> {
   const key = process.env.API_FOOTBALL_KEY
   if (!key) return null
 
   try {
     const response = await fetch(`${API_ROOT}${path}`, {
       headers: { 'x-apisports-key': key },
-    next: { revalidate: API_CACHE_SECONDS },
-    signal: AbortSignal.timeout(8_000),
-  })
+      next: { revalidate: revalidateSeconds },
+      signal: AbortSignal.timeout(8_000),
+    })
     if (!response.ok) return null
 
     const data = (await response.json()) as T
@@ -167,6 +173,8 @@ function mapOdds(
       starts_at: startsAt,
       status: isLive ? 'live' : 'open',
       minute: isLive ? (fixture?.fixture?.status?.elapsed ?? null) : null,
+      home_score: isLive ? (fixture?.goals?.home ?? null) : null,
+      away_score: isLive ? (fixture?.goals?.away ?? null) : null,
       odds_home: odds?.home ?? null,
       odds_draw: odds?.draw ?? null,
       odds_away: odds?.away ?? null,
@@ -205,12 +213,12 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
     return { events: [], status: 'missing_key' }
   }
 
-  const dates = Array.from({ length: 7 }, (_, offset) => darEsSalaamDate(offset))
+  const dates = Array.from({ length: FIXTURE_DAYS }, (_, offset) => darEsSalaamDate(offset))
   const [upcomingByDate, live, fixturesByDate, liveFixtures] = await Promise.all([
     Promise.all(dates.map((date) => fetchApi<ApiFootballOddsResponse>(`/odds?date=${date}&timezone=Africa%2FDar_es_Salaam`))),
-    fetchApi<ApiFootballOddsResponse>('/odds/live?bet=1'),
+    fetchApi<ApiFootballOddsResponse>('/odds/live?bet=1', LIVE_CACHE_SECONDS),
     Promise.all(dates.map((date) => fetchApi<ApiFootballFixturesResponse>(`/fixtures?date=${date}&timezone=Africa%2FDar_es_Salaam`))),
-    fetchApi<ApiFootballFixturesResponse>('/fixtures?live=all'),
+    fetchApi<ApiFootballFixturesResponse>('/fixtures?live=all', LIVE_CACHE_SECONDS),
   ])
 
   if (upcomingByDate.every((result) => !result) && !live && fixturesByDate.every((result) => !result) && !liveFixtures) {

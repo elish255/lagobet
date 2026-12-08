@@ -83,28 +83,74 @@ function outcomeShortLabel(event: EventRow, outcome: string) {
 const outcomeRank = (label: string) => ({ '1': 0, X: 1, '2': 2 } as Record<string, number>)[label] ?? 3
 
 type OddsMovement = 'up' | 'down'
+type OddsSnapshot = Record<string, { odds: number; movement?: OddsMovement }>
+const ODDS_SNAPSHOT_KEY = 'lagobet:odds-snapshot'
 const oddsKey = (eventId: string, market: OddsMarket) => `${eventId}:${market.market_id}:${market.outcome}`
 
+function readOddsSnapshot(): OddsSnapshot {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(ODDS_SNAPSHOT_KEY) ?? '{}')
+    return parsed && typeof parsed === 'object' ? (parsed as OddsSnapshot) : {}
+  } catch {
+    return {}
+  }
+}
+
 function useOddsMovement(events: EventRow[]) {
-  const previousOdds = useRef(new Map<string, number>())
   const [movements, setMovements] = useState<Record<string, OddsMovement>>({})
 
   useEffect(() => {
-    const nextOdds = new Map<string, number>()
-    const changes: Record<string, OddsMovement> = {}
+    const previous = readOddsSnapshot()
+    const snapshot: OddsSnapshot = {}
+    const nextMovements: Record<string, OddsMovement> = {}
     for (const event of events) {
       for (const market of event.odds_markets ?? []) {
+        if (!matchesMarketCategory('result', market)) continue
         const key = oddsKey(event.id, market)
-        const before = previousOdds.current.get(key)
-        nextOdds.set(key, market.odds)
-        if (before !== undefined && before !== market.odds) changes[key] = market.odds > before ? 'up' : 'down'
+        const before = previous[key]
+        const movement: OddsMovement | undefined = before && typeof before.odds === 'number' && before.odds !== market.odds
+          ? (market.odds > before.odds ? 'up' : 'down')
+          : before?.movement
+        snapshot[key] = movement ? { odds: market.odds, movement } : { odds: market.odds }
+        if (movement) nextMovements[key] = movement
       }
     }
-    previousOdds.current = nextOdds
-    if (Object.keys(changes).length > 0) setMovements((current) => ({ ...current, ...changes }))
+    try {
+      window.localStorage.setItem(ODDS_SNAPSHOT_KEY, JSON.stringify(snapshot))
+    } catch {
+      // Storage can be full or disabled; arrows still work for this session.
+    }
+    setMovements(nextMovements)
   }, [events])
 
   return movements
+}
+
+type LiveClock = { receivedAt: number; now: number }
+
+function useLiveClock(events: EventRow[]) {
+  const [clock, setClock] = useState<LiveClock | null>(null)
+
+  useEffect(() => {
+    const receivedAt = Date.now()
+    setClock({ receivedAt, now: receivedAt })
+    const timer = window.setInterval(() => setClock({ receivedAt, now: Date.now() }), 30_000)
+    return () => window.clearInterval(timer)
+  }, [events])
+
+  return clock
+}
+
+function liveMinuteLabel(event: EventRow, clock: LiveClock | null) {
+  const kickoff = new Date(event.starts_at).getTime()
+  if (!clock || event.sport !== 'football' || !Number.isFinite(kickoff)) return event.minute != null ? `${event.minute}'` : 'LIVE'
+  const sinceKickoff = Math.floor((clock.now - kickoff) / 60_000)
+  const kickoffEstimate = sinceKickoff <= 45 ? sinceKickoff : sinceKickoff < 60 ? 45 : sinceKickoff - 15
+  const sinceReceipt = Math.floor((clock.now - clock.receivedAt) / 60_000)
+  const ticked = event.minute == null ? null : event.minute <= 45 ? Math.min(45, event.minute + sinceReceipt) : event.minute + sinceReceipt
+  const minute = Math.max(ticked ?? 0, kickoffEstimate)
+  if (minute < 1) return event.minute != null ? `${event.minute}'` : 'LIVE'
+  return minute > 90 ? "90+'" : `${minute}'`
 }
 
 function OddsValue({ odds, movement, selected }: { odds: number; movement?: OddsMovement; selected: boolean }) {
@@ -171,7 +217,14 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
   const [bookingBusy, setBookingBusy] = useState(false)
   const [settlePhone, setSettlePhone] = useState('')
   const oddsMovements = useOddsMovement(events)
+  const liveClock = useLiveClock(events)
   const router = useRouter()
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') router.refresh()
+    }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [router])
   const { language, toggleLanguage } = useLanguage()
 
   const sportEvents = useMemo(() => sportFilter === 'all' ? events : events.filter((event) => event.sport === sportFilter), [events, sportFilter])
@@ -189,7 +242,11 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
       return new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime()
     })
   }, [activeTab, searchedEvents])
-  const eventViews = useMemo(() => shownEvents.map((event, eventIndex) => {
+  const eventViews = useMemo(() => {
+    const sectionKey = (event: EventRow) => `${event.status}:${event.competition}`
+    const sectionCounts = new Map<string, number>()
+    for (const event of shownEvents) sectionCounts.set(sectionKey(event), (sectionCounts.get(sectionKey(event)) ?? 0) + 1)
+    return shownEvents.map((event, eventIndex) => {
     const kickoffDate = new Date(event.starts_at)
     const previousEvent = shownEvents[eventIndex - 1]
     const disabledMarketIds = new Set(event.disabled_market_ids ?? [])
@@ -212,7 +269,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
       kickoffDay: kickoffDate.toLocaleDateString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', weekday: 'short' }),
       kickoffDayMonth: kickoffDate.toLocaleDateString('en-GB', { timeZone: 'Africa/Dar_es_Salaam', day: '2-digit', month: '2-digit' }),
       kickoffTime: kickoffDate.toLocaleTimeString('en-GB', { timeZone: 'Africa/Dar_es_Salaam', hour: '2-digit', minute: '2-digit' }),
-      startsSection: !previousEvent || previousEvent.status !== event.status || previousEvent.competition !== event.competition,
+      startsSection: !previousEvent || sectionKey(previousEvent) !== sectionKey(event),
+      sectionCount: sectionCounts.get(sectionKey(event)) ?? 1,
       sportLabel: sports.find((sport) => sport.key === event.sport)?.label ?? 'Mchezo',
       availableMarkets,
       marketCount: new Set(availableMarkets.map((market) => `${market.market_id}:${market.market_name}`)).size,
@@ -220,7 +278,8 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
       availableCategories: marketCategories.filter((category) => category.key === 'all' || availableMarkets.some((market) => matchesMarketCategory(category.key, market))),
       featuredOutcomes,
     }
-  }), [shownEvents])
+  })
+  }, [shownEvents])
   const activeFeedStatus = sportFilter === 'all' ? null : feedStatuses[sportFilter]
   const allFeedsUnavailable = sports.filter((sport) => sport.key !== 'formula1').every(({ key }) => ['unavailable', 'missing_key'].includes(feedStatuses[key]))
   const totalOdds = selections.reduce((total, item) => total * item.odds, 1)
@@ -584,7 +643,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
             </div>
           ) : (
             <div className="space-y-3">
-              {eventViews.map(({ event, eventIndex, kickoff, kickoffDay, kickoffDayMonth, kickoffTime, startsSection, sportLabel, availableMarkets, marketCount, hasBettingOdds, availableCategories, featuredOutcomes }) => {
+              {eventViews.map(({ event, eventIndex, kickoff, kickoffDay, kickoffDayMonth, kickoffTime, startsSection, sectionCount, sportLabel, availableMarkets, marketCount, hasBettingOdds, availableCategories, featuredOutcomes }) => {
                 const selectedCategory = marketCategories.find((category) => category.key === marketCategory) ?? marketCategories[0]
                 const marketSearch = marketSearches[event.id] ?? ''
                 const normalizedMarketSearch = marketSearch.trim().toLocaleLowerCase()
@@ -600,14 +659,21 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                 }, new Map<string, OddsMarket[]>()).entries())
                 const isExpanded = expandedEvents.includes(event.id)
                 const hasScore = event.home_score != null && event.away_score != null
+                const minuteLabel = event.status === 'live' ? liveMinuteLabel(event, liveClock) : null
                 return (
                   <div key={event.id}>
-                    {startsSection && <h3 className="mb-2 mt-5 flex items-center gap-2 text-xs font-black uppercase tracking-widest text-muted-foreground first:mt-0"><span className={`size-2 rounded-full ${event.status === 'live' ? 'bg-primary' : 'bg-muted-foreground'}`} />{event.status === 'live' ? 'Mechi za live' : event.competition}</h3>}
+                    {startsSection && <h3 className="mb-2 mt-5 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 first:mt-0">
+                      <span className="flex min-w-0 items-center gap-2 text-sm font-black text-foreground">
+                        {event.status === 'live' ? <span className="shrink-0 rounded bg-crash px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-foreground">Live</span> : <Trophy size={14} aria-hidden="true" className="shrink-0 text-brand-text" />}
+                        <span className="truncate">{event.competition}</span>
+                      </span>
+                      <span className="shrink-0 text-xs font-bold tabular-nums text-muted-foreground">{sectionCount}<span className="sr-only"> mechi</span></span>
+                    </h3>}
                     <article className="overflow-hidden rounded-xl border border-border bg-card">
                       <div className="flex flex-col gap-3 p-3 sm:p-4 md:flex-row md:items-center md:gap-4">
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           <div className="flex w-14 shrink-0 flex-col items-center text-center leading-tight">
-                            {event.status === 'live' ? <span className="rounded bg-primary px-2 py-1 text-xs font-black text-primary-foreground">{event.minute != null ? `${event.minute}'` : 'LIVE'}</span> : <>
+                            {event.status === 'live' ? <span className="inline-flex items-center gap-1 rounded-full bg-crash/15 px-2 py-1 text-xs font-black tabular-nums text-crash"><span className="size-1.5 rounded-full bg-crash motion-safe:animate-pulse" aria-hidden="true" />{minuteLabel}</span> : <>
                               <span className="text-xs text-muted-foreground">{kickoffDay}</span>
                               <span className="text-xs text-muted-foreground">{kickoffDayMonth}</span>
                               <span className="mt-0.5 text-base font-black text-brand-text">{kickoffTime}</span>
@@ -638,7 +704,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
                         <div className="flex min-h-36 flex-col justify-end gap-3 bg-cover bg-center px-4 py-4 sm:px-5" style={{ backgroundImage: "linear-gradient(0deg, rgba(10,16,32,.98), rgba(10,16,32,.38)), url('/images/football-night.png')" }}>
                           <div className="flex items-center justify-between gap-3 text-[11px] font-bold uppercase tracking-wider text-foreground/80"><span>{event.competition}</span><span>{event.status === 'live' ? 'Live' : 'Inakuja'}</span></div>
                           <div className="flex items-center justify-between gap-3"><span className="min-w-0 flex-1 text-right text-sm font-black sm:text-lg">{event.home_team}</span><span className="text-2xl font-black text-primary">VS</span><span className="min-w-0 flex-1 text-sm font-black sm:text-lg">{event.away_team}</span></div>
-                          <div className="flex items-center justify-center gap-2 text-xs text-foreground/75"><Clock3 size={14} /> {event.status === 'live' ? (event.minute != null ? `Dakika ${event.minute}` : 'Mechi inaendelea') : `Mwanzo ${kickoff}`}</div>
+                          <div className="flex items-center justify-center gap-2 text-xs text-foreground/75"><Clock3 size={14} /> {event.status === 'live' ? (minuteLabel && minuteLabel !== 'LIVE' ? `Dakika ${minuteLabel}` : 'Mechi inaendelea') : `Mwanzo ${kickoff}`}</div>
                           <p className="text-center text-[11px] font-semibold text-muted-foreground">{marketCount} masoko · {availableMarkets.length} machaguo ya odds</p>
                         </div>
                         <label className="flex flex-col gap-2 px-4 pt-4 text-xs font-bold text-muted-foreground sm:px-5">
