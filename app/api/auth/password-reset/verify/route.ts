@@ -16,8 +16,8 @@ export async function POST(request: NextRequest) {
   const phone = normalizeTanzaniaPhone(String(body.phone ?? ''))
   const otp = String(body.otp ?? '').trim()
   const password = String(body.password ?? '')
-  if (!phone || !/^\d{6}$/.test(otp) || password.length < 10 || password.length > 128) {
-    return NextResponse.json({ error: 'Weka namba, OTP ya tarakimu 6, na nenosiri lenye angalau herufi 10.' }, { status: 400 })
+  if (!phone || !/^\d{6}$/.test(otp) || password.length < 4 || password.length > 128) {
+    return NextResponse.json({ error: 'Weka namba, OTP ya tarakimu 6, na nenosiri lenye angalau herufi 4.' }, { status: 400 })
   }
 
   try {

@@ -45,7 +45,7 @@ export default function AuthForm({
       setMessage('Thibitisha kuwa una umri wa miaka 18 au zaidi ili kuendelea.')
       return
     }
-    const minPasswordLength = view === 'signup' ? 4 : 10
+    const minPasswordLength = 4
     if ((view === 'signup' || view === 'verify') && password.length < minPasswordLength) {
       setMessage(`Nenosiri lazima liwe na angalau herufi ${minPasswordLength}.`)
       return
@@ -166,12 +166,12 @@ export default function AuthForm({
 
           {(isLogin || isSignup || view === 'verify') && <div className="flex flex-col gap-2">
             <label htmlFor="password" className="text-sm font-semibold">{view === 'verify' ? 'Nenosiri jipya' : 'Nenosiri'}</label>
-            <input id="password" type="password" autoComplete={isLogin ? 'current-password' : 'new-password'} minLength={isSignup ? 4 : view === 'verify' ? 10 : undefined} maxLength={128} required value={password} onChange={(event) => setPassword(event.target.value)} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" />
+            <input id="password" type="password" autoComplete={isLogin ? 'current-password' : 'new-password'} minLength={isSignup || view === 'verify' ? 4 : undefined} maxLength={128} required value={password} onChange={(event) => setPassword(event.target.value)} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" />
           </div>}
 
           {(isSignup || view === 'verify') && <div className="flex flex-col gap-2">
             <label htmlFor="confirm-password" className="text-sm font-semibold">Thibitisha nenosiri</label>
-            <input id="confirm-password" type="password" autoComplete="new-password" minLength={isSignup ? 4 : 10} maxLength={128} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" />
+            <input id="confirm-password" type="password" autoComplete="new-password" minLength={4} maxLength={128} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" />
           </div>}
 
           {view === 'verify' && <div className="flex flex-col gap-2">
