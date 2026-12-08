@@ -326,7 +326,13 @@ export default function LagobetApp({ events: initialEvents, feedStatuses, user, 
   const activeFeedStatus = sportFilter === 'all' ? null : feedStatuses[sportFilter]
   const allFeedsUnavailable = sports.filter((sport) => sport.key !== 'formula1').every(({ key }) => ['unavailable', 'missing_key'].includes(feedStatuses[key]))
   const totalOdds = selections.reduce((total, item) => total * item.odds, 1)
-  const possiblePayout = Number(stake || 0) * totalOdds
+  const WIN_BONUS_RATE = 0.07
+const WITHHOLDING_TAX_RATE = 0.15
+const grossReturn = Number(stake || 0) * totalOdds
+const netWinnings = grossReturn - Number(stake || 0)
+const winBonus = selections.length >= 2 ? netWinnings * WIN_BONUS_RATE : 0
+const withholdingTax = (netWinnings + winBonus) * WITHHOLDING_TAX_RATE
+const payoutAfterTax = grossReturn + winBonus - withholdingTax
   const liveTotal = shownEvents.filter((event) => event.status === 'live').length
   const liveUpdateItems: LiveUpdateItem[] = activeTab === 'all'
     ? eventViews.filter(({ event }) => event.status === 'live').slice(0, 6).map(({ event, sportLabel, featuredOutcomes }) => ({
@@ -885,7 +891,7 @@ export default function LagobetApp({ events: initialEvents, feedStatuses, user, 
           <aside id="bet-slip" className={`scroll-mt-32 overflow-hidden rounded-xl border border-border bg-card lg:sticky lg:top-20 lg:self-start ${activeTab === 'betslip' ? 'block' : 'hidden lg:block'}`} aria-label="Bet slip">
           <div className="flex items-center justify-between bg-primary px-4 py-4 text-primary-foreground sm:px-5">
             <div className="flex items-center gap-2 text-lg font-black uppercase tracking-wide">Bet slip <span className="grid size-6 place-items-center rounded-full bg-primary-foreground text-sm text-primary">{selections.length}</span></div>
-            <button onClick={() => { requestKey.current = null; setSelections([]) }} disabled={!selections.length} className="text-sm font-semibold text-primary-foreground/80 underline underline-offset-4 disabled:opacity-50">Futa yote</button>
+            <button onClick={() => { requestKey.current = null; setSelections([]) }} disabled={!selections.length} className="text-sm font-semibold text-primary-foreground/80 underline underline-offset-4 disabled:opacity-50">Clear all</button>
           </div>
           <div className="p-4 sm:p-5">
             {publishedSlip && publishedSlip.length > 0 && <div className="mb-5 rounded-xl border border-primary/40 bg-background p-3">
@@ -916,8 +922,8 @@ export default function LagobetApp({ events: initialEvents, feedStatuses, user, 
             </form>
             {selections.length === 0 ? <div className="flex flex-col items-center gap-2 py-6 text-center">
               <span className="grid size-12 place-items-center rounded-full bg-primary/15 text-primary"><Ticket size={22} /></span>
-              <p className="text-base font-bold">Bet slip yako iko tupu</p>
-              <p className="max-w-56 text-sm leading-relaxed text-muted-foreground">Gusa odds yoyote kuongeza chaguo. Unganisha kadhaa kwa multibet.</p>
+              <p className="text-base font-bold">Your betslip is empty</p>
+              <p className="max-w-56 text-sm leading-relaxed text-muted-foreground">Tap any odds to add a selection. Combine several for a multibet.</p>
             </div> : <div className="space-y-3">
               {selections.map((selection) => {
                 const { event, market_name, outcome, odds } = selection
@@ -934,45 +940,48 @@ export default function LagobetApp({ events: initialEvents, feedStatuses, user, 
                       <p className="text-sm font-bold">{event.home_team} dhidi ya {event.away_team}</p>
                       <p className="mt-1 text-sm text-muted-foreground">{market_name}: {outcome} · <span className="font-bold text-primary">@ {odds.toFixed(2)}</span></p>
                     </div>
-                    {unavailable && <span className="shrink-0 rounded-md bg-crash px-2 py-1 text-xs font-black text-foreground">Haipatikani</span>}
+                    {unavailable && <span className="shrink-0 rounded-md bg-crash px-2 py-1 text-xs font-black text-foreground">Unavailable</span>}
                   </div>
                 </div>
               })}
             </div>}
             {unavailableSelections.length > 0 && <div role="alert" className="mt-4 rounded-lg border border-crash/40 bg-crash/10 p-3 text-sm font-semibold leading-relaxed text-crash">
-              <p>Mechi hizi hazipatikani kwa sasa. Iondoe kwenye mkeka ili kuweka dau:</p>
+              <p>Some legs are no longer available. Remove them to place your bet:</p>
               <ul className="mt-1 list-inside list-disc">{unavailableSelections.map(({ event }) => <li key={event.id}>{event.home_team} dhidi ya {event.away_team}</li>)}</ul>
             </div>}
             {selections.length > 0 && <div className="mt-4 flex flex-col gap-2">
               {currentSharedCode ? <div className="flex flex-col gap-2 rounded-lg border border-dashed border-primary/60 bg-background p-3">
-                <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Booking code yako</p>
+                <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Your booking code</p>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-xl font-black tracking-widest text-primary">{currentSharedCode}</span>
-                  <button type="button" onClick={() => copySharedCode(currentSharedCode)} className="min-h-10 rounded-lg border border-border px-3 text-xs font-bold transition hover:border-primary">Nakili</button>
+                  <button type="button" onClick={() => copySharedCode(currentSharedCode)} className="min-h-10 rounded-lg border border-border px-3 text-xs font-bold transition hover:border-primary">Copy</button>
                 </div>
-                <a href={`https://wa.me/?text=${encodeURIComponent(`Mkeka wangu wa Lagobet: ${currentSharedCode}. Ingiza code hii kwenye bet slip kupata mechi zilezile.`)}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center justify-center rounded-lg bg-secondary px-3 text-xs font-black text-secondary-foreground transition hover:brightness-110">Tuma WhatsApp</a>
-              </div> : <button type="button" onClick={createBookingCode} disabled={bookingBusy} className="min-h-11 w-full rounded-lg border border-primary px-4 text-sm font-black uppercase text-primary transition hover:bg-primary/10 disabled:opacity-60">{bookingBusy ? 'Inatengenezwa…' : 'Shea / Book bet'}</button>}
+                <a href={`https://wa.me/?text=${encodeURIComponent(`Mkeka wangu wa Lagobet: ${currentSharedCode}. Ingiza code hii kwenye bet slip kupata mechi zilezile.`)}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center justify-center rounded-lg bg-secondary px-3 text-xs font-black text-secondary-foreground transition hover:brightness-110">Share on WhatsApp</a>
+              </div> : <button type="button" onClick={createBookingCode} disabled={bookingBusy} className="min-h-11 w-full rounded-lg border border-primary px-4 text-sm font-black uppercase text-primary transition hover:bg-primary/10 disabled:opacity-60">{bookingBusy ? 'Inatengenezwa…' : 'Share / Book bet'}</button>}
             </div>}
             <div className="mt-5 grid gap-4">
               <div>
-                <label htmlFor="stake" className="text-sm font-semibold text-muted-foreground">Kiasi cha dau (TZS)</label>
+                <label htmlFor="stake" className="text-sm font-semibold text-muted-foreground">Stake amount (TZS)</label>
                 <input id="stake" inputMode="numeric" type="number" min={betLimits.min_tzs} max={betLimits.max_tzs} step="1" aria-describedby="stake-limits stake-error" aria-invalid={Boolean(stakeError)} value={stake} onChange={(event) => { requestKey.current = null; setStakeError(''); setStake(event.target.value) }} className="mt-2 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm font-bold" />
                 <div className="mt-2 grid grid-cols-4 gap-2" role="group" aria-label="Kiasi cha haraka">
                   {STAKE_PRESETS.filter((value) => value >= betLimits.min_tzs && value <= betLimits.max_tzs).map((value) => <button key={value} type="button" aria-pressed={Number(stake) === value} onClick={() => { requestKey.current = null; setStakeError(''); setStake(String(value)) }} className={`min-h-10 rounded-lg border text-xs font-bold tabular-nums transition ${Number(stake) === value ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-background text-foreground hover:border-primary/60'}`}>{value.toLocaleString('en-US')}</button>)}
                 </div>
-                <p id="stake-limits" className="mt-1.5 text-xs text-muted-foreground">Dau la chini {money(betLimits.min_tzs)} · la juu {money(betLimits.max_tzs)}</p>
+                <p id="stake-limits" className="mt-1.5 text-xs text-muted-foreground">Min stake {money(betLimits.min_tzs)} · Max stake {money(betLimits.max_tzs)}</p>
                 {stakeError && <p id="stake-error" role="alert" className="mt-2 rounded-lg border border-crash/40 bg-crash/10 p-2.5 text-sm font-semibold leading-relaxed text-crash">{stakeError}</p>}
               </div>
               <div className="flex flex-col justify-center gap-2 rounded-lg bg-background p-3 text-sm">
-                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Odds jumla</span><span className="font-bold">{selections.length ? totalOdds.toFixed(2) : '—'}</span></div>
-                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Malipo yanayowezekana</span><span className="font-black text-primary">{selections.length ? money(possiblePayout) : '—'}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Total odds</span><span className="font-bold">{selections.length ? totalOdds.toFixed(2) : '—'}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Potential winnings</span><span className="font-bold">{selections.length ? money(netWinnings) : '—'}</span></div>
+                {winBonus > 0 && <div className="flex justify-between gap-3"><span className="text-muted-foreground">Win bonus {WIN_BONUS_RATE * 100}%</span><span className="font-bold text-primary">{money(winBonus)}</span></div>}
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Withholding tax {WITHHOLDING_TAX_RATE * 100}%</span><span className="font-bold">-{money(withholdingTax)}</span></div>
+                <div className="flex justify-between gap-3 border-t border-border pt-2"><span className="font-bold">Payout</span><span className="font-black text-primary">{selections.length ? money(payoutAfterTax) : '—'}</span></div>
               </div>
             </div>
-            {user && <p className="mt-3 text-sm text-muted-foreground">Salio la pochi: {walletBalance === null ? 'TZS —' : money(walletBalance)}</p>}
+            {user && <p className="mt-3 text-sm text-muted-foreground">Wallet balance: {walletBalance === null ? 'TZS —' : money(walletBalance)}</p>}
             <button onClick={placeBet} disabled={busy || !selections.length || unavailableSelections.length > 0} className="mt-4 min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50">
-              {busy ? 'Inatumwa…' : user ? 'Weka dau' : 'Ingia kuweka dau'}
+              {busy ? 'Inatumwa…' : user ? 'Place bet' : 'Sign in to bet'}
             </button>
-            <p className="mt-3 flex items-start gap-2 text-sm leading-relaxed text-muted-foreground"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-primary" /> Huduma hii ni ya watu wenye miaka 18 na zaidi. Cheza kwa uwajibikaji.</p>
+            <p className="mt-3 flex items-start gap-2 text-sm leading-relaxed text-muted-foreground"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-primary" /> This service is for people aged 18 and over. Please gamble responsibly.</p>
           </div>
           </aside>
         </div>
