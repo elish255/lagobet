@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import AccountDashboard from '@/components/account-dashboard'
 import { createClient } from '@/lib/supabase/server'
+import type { JackpotEntrySummary } from '@/lib/jackpot'
 
 export default async function AccountPage() {
   const supabase = await createClient()
@@ -10,7 +11,7 @@ export default async function AccountPage() {
   const { error: setupError } = await supabase.rpc('lagobet_ensure_account')
   if (setupError) throw new Error('Imeshindikana kuandaa akaunti ya Lagobet.')
 
-  const [profileResult, walletResult, depositsResult, betsResult, transactionsResult, withdrawalsResult] = await Promise.all([
+  const [profileResult, walletResult, depositsResult, betsResult, transactionsResult, withdrawalsResult, jackpotEntriesResult] = await Promise.all([
     supabase.from('lagobet_profiles').select('display_name, username, referral_code').eq('user_id', user.id).maybeSingle(),
 
     supabase.from('lagobet_wallets').select('balance_tzs').eq('user_id', user.id).maybeSingle(),
@@ -18,7 +19,24 @@ export default async function AccountPage() {
     supabase.from('lagobet_bets').select('id, stake_tzs, total_odds, possible_payout_tzs, status, created_at, cashed_out_at, cashout_tzs').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
     supabase.from('lagobet_wallet_transactions').select('id, kind, delta_tzs, balance_after_tzs, created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(50),
     supabase.from('lagobet_withdrawals').select('id, amount_tzs, status, created_at, provider_reference').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
+    supabase.from('lagobet_jackpot_entries').select('id, jackpot_id, picks, stake_tzs, status, correct_count, payout_tzs, created_at, lagobet_jackpots(title)').eq('user_id', user.id).order('created_at', { ascending: false }).limit(20),
   ])
+
+  const jackpotEntries: JackpotEntrySummary[] = (jackpotEntriesResult.data ?? []).map((row) => {
+    const parent = row.lagobet_jackpots as unknown as { title: string } | { title: string }[] | null
+    const title = Array.isArray(parent) ? parent[0]?.title : parent?.title
+    return {
+      id: row.id,
+      jackpot_id: row.jackpot_id,
+      jackpot_title: title ?? 'Jackpot',
+      picks: row.picks as JackpotEntrySummary['picks'],
+      stake_tzs: Number(row.stake_tzs),
+      status: row.status as JackpotEntrySummary['status'],
+      correct_count: row.correct_count,
+      payout_tzs: Number(row.payout_tzs),
+      created_at: row.created_at,
+    }
+  })
 
   return (
     <AccountDashboard
@@ -31,6 +49,7 @@ export default async function AccountPage() {
       withdrawals={withdrawalsResult.data ?? []}
       bets={betsResult.data ?? []}
       transactions={transactionsResult.data ?? []}
+      jackpotEntries={jackpotEntries}
     />
   )
 }
