@@ -229,6 +229,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
   const betLimits = publicSettings?.bets ?? DEFAULT_BET_LIMITS
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [stakeError, setStakeError] = useState('')
   const [expandedEvents, setExpandedEvents] = useState<string[]>([])
   const [eventSearch, setEventSearch] = useState('')
   const [marketCategory, setMarketCategory] = useState<string>('all')
@@ -381,7 +382,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
     }
     const amount = Number(stake)
     if (!Number.isSafeInteger(amount) || amount < betLimits.min_tzs || amount > betLimits.max_tzs || selections.length === 0) {
-      notify(`Dau lazima liwe kati ya ${money(betLimits.min_tzs)} na ${money(betLimits.max_tzs)}.`)
+      setStakeError(`Dau lazima liwe kati ya ${money(betLimits.min_tzs)} na ${money(betLimits.max_tzs)}.`)
       return
     }
     if (walletBalance !== null && amount > walletBalance) {
@@ -902,11 +903,12 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
             <div className="mt-5 grid gap-4">
               <div>
                 <label htmlFor="stake" className="text-sm font-semibold text-muted-foreground">Kiasi cha dau (TZS)</label>
-                <input id="stake" inputMode="numeric" type="number" min={betLimits.min_tzs} max={betLimits.max_tzs} step="1" aria-describedby="stake-limits" value={stake} onChange={(event) => { requestKey.current = null; setStake(event.target.value) }} className="mt-2 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm font-bold" />
+                <input id="stake" inputMode="numeric" type="number" min={betLimits.min_tzs} max={betLimits.max_tzs} step="1" aria-describedby="stake-limits stake-error" aria-invalid={Boolean(stakeError)} value={stake} onChange={(event) => { requestKey.current = null; setStakeError(''); setStake(event.target.value) }} className="mt-2 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm font-bold" />
                 <div className="mt-2 grid grid-cols-4 gap-2" role="group" aria-label="Kiasi cha haraka">
-                  {STAKE_PRESETS.filter((value) => value >= betLimits.min_tzs && value <= betLimits.max_tzs).map((value) => <button key={value} type="button" aria-pressed={Number(stake) === value} onClick={() => { requestKey.current = null; setStake(String(value)) }} className={`min-h-10 rounded-lg border text-xs font-bold tabular-nums transition ${Number(stake) === value ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-background text-foreground hover:border-primary/60'}`}>{value.toLocaleString('en-US')}</button>)}
+                  {STAKE_PRESETS.filter((value) => value >= betLimits.min_tzs && value <= betLimits.max_tzs).map((value) => <button key={value} type="button" aria-pressed={Number(stake) === value} onClick={() => { requestKey.current = null; setStakeError(''); setStake(String(value)) }} className={`min-h-10 rounded-lg border text-xs font-bold tabular-nums transition ${Number(stake) === value ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-background text-foreground hover:border-primary/60'}`}>{value.toLocaleString('en-US')}</button>)}
                 </div>
                 <p id="stake-limits" className="mt-1.5 text-xs text-muted-foreground">Dau la chini {money(betLimits.min_tzs)} · la juu {money(betLimits.max_tzs)}</p>
+                {stakeError && <p id="stake-error" role="alert" className="mt-2 rounded-lg border border-crash/40 bg-crash/10 p-2.5 text-sm font-semibold leading-relaxed text-crash">{stakeError}</p>}
               </div>
               <div className="flex flex-col justify-center gap-2 rounded-lg bg-background p-3 text-sm">
                 <div className="flex justify-between gap-3"><span className="text-muted-foreground">Odds jumla</span><span className="font-bold">{selections.length ? totalOdds.toFixed(2) : '—'}</span></div>
