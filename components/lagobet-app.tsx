@@ -1,6 +1,6 @@
 'use client'
 
-import { FormEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { FormEvent, Suspense, use, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { REUSE_SLIP_EVENT, takePendingSlipReuse } from '@/lib/reuse-slip'
 import Link from 'next/link'
 import SportsCarousel from '@/components/sports-carousel'
@@ -42,14 +42,21 @@ type OddsMarket = { market_id: number; market_name: string; outcome: string; odd
 type Selection = { event: EventRow; market_id: number; market_name: string; outcome: string; odds: number }
 type FeedStatus = 'ready' | 'missing_key' | 'unavailable' | 'empty' | 'limited'
 type SharedSelection = { event_id: string; market_id: number; outcome: string }
-type Props = {
+export type HomeFeed = {
   events: EventRow[]
   feedStatuses: Record<SportKey, FeedStatus>
-  user: { id: string; phone: string } | null
-  walletBalance: number | null
   isAdmin: boolean
   publishedSlip: SharedSelection[] | null
   publishedSlipResult: SlipResult
+}
+type Props = {
+  feed: Promise<HomeFeed>
+  walletBalance: Promise<number | null>
+  user: { id: string; phone: string } | null
+}
+type ContentProps = HomeFeed & {
+  walletBalance: number | null
+  user: { id: string; phone: string } | null
 }
 
 type SlipResult = 'pending' | 'won' | 'lost'
@@ -216,7 +223,30 @@ function parseActiveTab(value: string | null): ActiveTab {
   return value === 'live' || value === 'betslip' ? value : 'all'
 }
 
-export default function LagobetApp({ events: initialEvents, feedStatuses, user, walletBalance, isAdmin, publishedSlip, publishedSlipResult }: Props) {
+export default function LagobetApp(props: Props) {
+  return (
+    <Suspense fallback={<MatchFeedFallback />}>
+      <LagobetAppWithFeed {...props} />
+    </Suspense>
+  )
+}
+
+function LagobetAppWithFeed({ feed, walletBalance, user }: Props) {
+  const resolvedFeed = use(feed)
+  const resolvedWalletBalance = use(walletBalance)
+  return <LagobetAppContent {...resolvedFeed} user={user} walletBalance={resolvedWalletBalance} />
+}
+
+function MatchFeedFallback() {
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-3 p-4" aria-busy="true">
+      <p className="sr-only" role="status">Mechi zinapakia...</p>
+      {Array.from({ length: 4 }, (_, index) => <div key={index} className="h-24 animate-pulse rounded-xl bg-card" />)}
+    </div>
+  )
+}
+
+function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBalance, isAdmin, publishedSlip, publishedSlipResult }: ContentProps) {
   const searchParams = useSearchParams()
   const { data: liveScores } = useLiveScores(initialEvents.some((event) => event.status === 'live'))
   const events = useMemo(() => applyLiveScoreOverrides(initialEvents, liveScores), [initialEvents, liveScores])
