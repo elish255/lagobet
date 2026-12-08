@@ -166,7 +166,10 @@ export default function AuthForm({
 
           {(isLogin || isSignup || view === 'verify') && <div className="flex flex-col gap-2">
             <label htmlFor="password" className="text-sm font-semibold">{view === 'verify' ? 'Nenosiri jipya' : 'Nenosiri'}</label>
-            <input id="password" type="password" autoComplete={isLogin ? 'current-password' : 'new-password'} minLength={isSignup || view === 'verify' ? 6 : undefined} maxLength={128} required value={password} onChange={(event) => setPassword(event.target.value)} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" />
+            <input id="password" type="password" autoComplete={isLogin ? 'current-password' : 'new-password'} minLength={isSignup || view === 'verify' ? 6 : undefined} maxLength={128} required aria-describedby={isSignup || view === 'verify' ? 'password-hint' : undefined} value={password} onChange={(event) => setPassword(event.target.value)} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" />
+{isSignup || view === 'verify' ? (
+<p id="password-hint" className="text-xs text-muted-foreground">Andika nenosiri lenye herufi angalau 6 kwenye kisanduku hiki.</p>
+) : null}
           </div>}
 
           {(isSignup || view === 'verify') && <div className="flex flex-col gap-2">
