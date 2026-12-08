@@ -10,8 +10,8 @@ const OPEN_BETS_LIMIT = 100
 
 const jsonError = (error: string, status: number) => NextResponse.json({ error }, { status })
 
-async function requireAdmin(request: NextRequest) {
-  if (!isSameOriginJsonRequest(request)) return { response: jsonError('Ombi batili.', 403) }
+async function requireAdmin(request: NextRequest, { readOnly = false } = {}) {
+  if (!readOnly && !isSameOriginJsonRequest(request)) return { response: jsonError('Ombi batili.', 403) }
   const { user, admin, isAdmin, error } = await getAdminContext()
   if (error) return { response: jsonError('Huduma ya admin haipatikani.', 503) }
   if (!user || !admin) return { response: jsonError('Ingia kwanza.', 401) }
@@ -20,7 +20,7 @@ async function requireAdmin(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
-  const context = await requireAdmin(request)
+  const context = await requireAdmin(request, { readOnly: true })
   if ('response' in context) return context.response
   const { admin } = context
 
