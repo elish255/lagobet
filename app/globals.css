@@ -31,6 +31,8 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-brand-text: var(--brand-text);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-gold: var(--brand-gold);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
   --color-popover-foreground: var(--foreground);
@@ -54,6 +56,8 @@
   --primary: #22d34a;
   --primary-foreground: #04120a;
   --brand-text: #1f5fa8;
+  --brand-deep: #06200f;
+  --brand-gold: #f5b400;
   --secondary: #1f5fa8;
   --secondary-foreground: #ffffff;
 --muted-foreground: #4a5367;
