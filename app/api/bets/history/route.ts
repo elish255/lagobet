@@ -7,6 +7,8 @@ type SelectionRow = {
   market_name: string | null
   outcome: string
   odds_at_placement: number | string | null
+  result: string | null
+  score: string | null
 }
 
 type EventRow = {
@@ -24,7 +26,7 @@ export async function GET() {
 
   const { data, error } = await supabase
     .from('lagobet_bets')
-    .select('id, stake_tzs, total_odds, possible_payout_tzs, status, created_at, cashed_out_at, cashout_tzs, lagobet_bet_selections(event_id, market_id, market_name, outcome, odds_at_placement)')
+    .select('id, stake_tzs, total_odds, possible_payout_tzs, status, created_at, cashed_out_at, cashout_tzs, lagobet_bet_selections(event_id, market_id, market_name, outcome, odds_at_placement, result, score)')
     .eq('user_id', user.id)
     .order('created_at', { ascending: false })
     .limit(200)
@@ -53,6 +55,8 @@ export async function GET() {
           marketName: selection.market_name ?? '',
           outcome: selection.outcome,
           odds: Number(selection.odds_at_placement ?? 0),
+          result: selection.result ?? 'pending',
+          score: selection.score,
         }
       }),
     })),

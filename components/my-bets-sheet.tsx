@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import useSWR from 'swr'
-import { ChevronLeft, ChevronRight, RotateCcw, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, EyeOff, RotateCcw, Trophy, X } from 'lucide-react'
 import BetCashout from '@/components/bet-cashout'
 import { requestSlipReuse, type ReuseSelection } from '@/lib/reuse-slip'
 import { formatDate, formatMoney } from '@/lib/wallet'
+
+type SelectionResult = 'pending' | 'won' | 'lost' | 'void'
 
 type HistorySelection = {
   eventId: string
@@ -17,6 +19,8 @@ type HistorySelection = {
   marketName: string
   outcome: string
   odds: number
+  result: SelectionResult
+  score: string | null
 }
 
 type HistoryBet = {
@@ -32,17 +36,29 @@ type HistoryBet = {
 }
 
 type BetTab = 'open' | 'settled'
+type BetState = 'pending' | 'won' | 'lost' | 'cashout' | 'void'
 
-const betStatusLabels: Record<string, string> = { placed: 'Inasubiri', won: 'Umeshinda', lost: 'Umepoteza', void: 'Imefutwa' }
 const betTabs: { value: BetTab; label: string; emptyMessage: string }[] = [
   { value: 'open', label: 'Zilizo wazi', emptyMessage: 'Huna dau zilizo wazi kwa sasa.' },
   { value: 'settled', label: 'Zilizomalizika', emptyMessage: 'Bado hakuna dau zilizomalizika.' },
 ]
-const statusLegend = [
-  { label: 'Inasubiri', dot: 'bg-muted-foreground' },
-  { label: 'Imeshinda', dot: 'bg-primary' },
-  { label: 'Imepoteza', dot: 'bg-crash' },
-]
+
+const betStateBadge: Record<BetState, { label: string; className: string }> = {
+  pending: { label: 'Inasubiri', className: 'bg-card text-muted-foreground border border-border' },
+  won: { label: 'Imeshinda', className: 'bg-primary text-primary-foreground' },
+  lost: { label: 'Imepoteza', className: 'bg-crash text-foreground' },
+  cashout: { label: 'Cash out', className: 'bg-primary text-primary-foreground' },
+  void: { label: 'Imefutwa', className: 'bg-card text-muted-foreground border border-border' },
+}
+
+const resultStyles: Record<SelectionResult, { label: string; dot: string; text: string; pill: string }> = {
+  pending: { label: 'Inasubiri', dot: 'bg-muted-foreground', text: 'text-foreground', pill: 'border-border' },
+  won: { label: 'Imeshinda', dot: 'bg-primary', text: 'text-primary', pill: 'border-primary' },
+  lost: { label: 'Imepoteza', dot: 'bg-crash', text: 'text-crash', pill: 'border-crash' },
+  void: { label: 'Imefutwa', dot: 'border border-muted-foreground bg-transparent', text: 'text-muted-foreground', pill: 'border-border' },
+}
+
+const legendOrder: SelectionResult[] = ['pending', 'won', 'lost', 'void']
 
 async function fetchBetHistory(url: string): Promise<{ bets: HistoryBet[] }> {
   const response = await fetch(url, { cache: 'no-store' })
@@ -55,34 +71,28 @@ function isOpenBet(bet: HistoryBet) {
   return bet.status === 'placed' && !bet.cashed_out_at
 }
 
-function statusText(bet: HistoryBet) {
-  if (bet.cashed_out_at) return 'Cash out'
-  return betStatusLabels[bet.status] ?? bet.status
+function betState(bet: HistoryBet): BetState {
+  if (bet.cashed_out_at) return 'cashout'
+  if (bet.status === 'won' || bet.status === 'lost' || bet.status === 'void') return bet.status
+  return 'pending'
 }
 
-function statusDotClass(bet: HistoryBet) {
-  if (bet.status === 'won' && !bet.cashed_out_at) return 'bg-primary'
-  if (bet.status === 'lost') return 'bg-crash'
-  return 'bg-muted-foreground'
+function selectionResult(bet: HistoryBet, selection: HistorySelection): SelectionResult {
+  if (selection.result && selection.result !== 'pending') return selection.result
+  if (bet.status === 'won' && !bet.cashed_out_at) return 'won'
+  return 'pending'
+}
+
+function resultCounts(bet: HistoryBet) {
+  const counts: Record<SelectionResult, number> = { pending: 0, won: 0, lost: 0, void: 0 }
+  for (const selection of bet.selections) counts[selectionResult(bet, selection)] += 1
+  return counts
 }
 
 function reusableSelections(bet: HistoryBet): ReuseSelection[] {
   return bet.selections.flatMap((selection) =>
     selection.marketId === null ? [] : [{ event_id: selection.eventId, market_id: selection.marketId, outcome: selection.outcome }],
   )
-}
-
-function selectionOddsClass(bet: HistoryBet) {
-  if (bet.status === 'won' && !bet.cashed_out_at) return 'text-primary'
-  if (bet.status === 'lost') return 'text-crash'
-  return 'text-foreground'
-}
-
-function statusTextClass(bet: HistoryBet) {
-  if (bet.cashed_out_at) return 'text-primary'
-  if (bet.status === 'won') return 'text-primary'
-  if (bet.status === 'lost') return 'text-crash'
-  return 'text-muted-foreground'
 }
 
 function betTypeLabel(bet: HistoryBet) {
@@ -95,7 +105,6 @@ function shortBetId(id: string) {
 
 function payoutAmount(bet: HistoryBet) {
   if (bet.cashed_out_at) return bet.cashout_tzs ?? 0
-  if (bet.status === 'lost') return 0
   return bet.possible_payout_tzs
 }
 
@@ -108,7 +117,30 @@ function SummaryRow({ label, value, strong = false }: { label: string; value: st
   )
 }
 
+function StateBadge({ bet }: { bet: HistoryBet }) {
+  const badge = betStateBadge[betState(bet)]
+  return <span className={`rounded-md px-2 py-0.5 text-xs font-black ${badge.className}`}>{badge.label}</span>
+}
+
+function ResultCounters({ bet }: { bet: HistoryBet }) {
+  const counts = resultCounts(bet)
+  const visible = legendOrder.filter((result) => counts[result] > 0)
+  return (
+    <ul aria-label="Matokeo ya mechi" className="flex flex-wrap items-center gap-1.5">
+      {visible.map((result) => (
+        <li key={result} className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-black ${resultStyles[result].pill}`}>
+          <span aria-hidden="true" className={`size-2 rounded-full ${resultStyles[result].dot}`} />
+          {counts[result]}
+          <span className="sr-only">{resultStyles[result].label}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function BetCard({ bet, onOpen }: { bet: HistoryBet; onOpen: () => void }) {
+  const state = betState(bet)
+  const showPayout = state !== 'lost'
   return (
     <button
       type="button"
@@ -119,12 +151,11 @@ function BetCard({ bet, onOpen }: { bet: HistoryBet; onOpen: () => void }) {
         <div className="flex items-center gap-2">
           <span className="text-sm font-black">{betTypeLabel(bet)}</span>
           <span className="grid min-w-6 place-items-center rounded-full bg-background px-1.5 text-xs font-bold">{bet.selections.length}</span>
-          <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${statusTextClass(bet)}`}>
-            <span aria-hidden="true" className={`size-2 rounded-full ${statusDotClass(bet)}`} />
-            {statusText(bet)}
-          </span>
         </div>
-        <ChevronRight aria-hidden="true" size={18} className="text-muted-foreground" />
+        <div className="flex items-center gap-2">
+          <StateBadge bet={bet} />
+          <ChevronRight aria-hidden="true" size={18} className="text-muted-foreground" />
+        </div>
       </div>
       <div className="flex w-full items-center justify-between gap-3 text-xs text-muted-foreground">
         <span>{formatDate(bet.created_at)}</span>
@@ -133,7 +164,7 @@ function BetCard({ bet, onOpen }: { bet: HistoryBet; onOpen: () => void }) {
       <dl className="flex w-full flex-col gap-1.5 rounded-lg bg-background p-3">
         <SummaryRow label="Odds" value={Number(bet.total_odds).toFixed(2)} />
         <SummaryRow label="Stake" value={formatMoney(bet.stake_tzs)} />
-        <SummaryRow label={bet.cashed_out_at ? 'Umelipwa' : 'Malipo'} value={formatMoney(payoutAmount(bet))} strong />
+        {showPayout && <SummaryRow label={state === 'cashout' ? 'Umelipwa' : 'Malipo'} value={formatMoney(payoutAmount(bet))} strong />}
       </dl>
     </button>
   )
@@ -141,6 +172,8 @@ function BetCard({ bet, onOpen }: { bet: HistoryBet; onOpen: () => void }) {
 
 function BetDetail({ bet, onBack, onReuse }: { bet: HistoryBet; onBack: () => void; onReuse: (selections: ReuseSelection[]) => void }) {
   const reusable = reusableSelections(bet)
+  const state = betState(bet)
+
   return (
     <div className="flex flex-col gap-3">
       <button type="button" onClick={onBack} className="inline-flex min-h-11 items-center gap-1 self-start text-sm font-black">
@@ -149,21 +182,33 @@ function BetDetail({ bet, onBack, onReuse }: { bet: HistoryBet; onBack: () => vo
       </button>
 
       <article className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3">
-        <div className="flex items-center gap-2">
-          <h3 className="text-sm font-black">{betTypeLabel(bet)}</h3>
-          <span className="grid min-w-6 place-items-center rounded-full bg-background px-1.5 text-xs font-bold">{bet.selections.length}</span>
-          <span className={`ml-auto inline-flex items-center gap-1.5 text-xs font-bold ${statusTextClass(bet)}`}>
-            <span aria-hidden="true" className={`size-2 rounded-full ${statusDotClass(bet)}`} />
-            {statusText(bet)}
-          </span>
+        {state === 'won' && (
+          <div className="flex items-center gap-3 rounded-lg bg-primary/10 p-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
+              <Trophy aria-hidden="true" size={20} />
+            </span>
+            <div className="flex flex-col">
+              <span className="text-xs text-muted-foreground">Hongera kwa ushindi wa</span>
+              <span className="text-base font-black uppercase text-primary">{formatMoney(payoutAmount(bet))}</span>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-black">{betTypeLabel(bet)}</h3>
+            <span className="grid min-w-6 place-items-center rounded-full bg-background px-1.5 text-xs font-bold">{bet.selections.length}</span>
+          </div>
+          <StateBadge bet={bet} />
         </div>
+        <ResultCounters bet={bet} />
 
         <div className="flex flex-col gap-3 rounded-lg bg-background p-3">
           <dl className="flex flex-col gap-1.5">
             <SummaryRow label="Odds" value={Number(bet.total_odds).toFixed(2)} />
             <SummaryRow label="Stake" value={formatMoney(bet.stake_tzs)} />
-            <SummaryRow label="Ushindi unaowezekana" value={formatMoney(bet.possible_payout_tzs)} />
-            <SummaryRow label={bet.cashed_out_at ? 'Umelipwa' : 'Malipo'} value={formatMoney(payoutAmount(bet))} strong />
+            {state !== 'lost' && <SummaryRow label="Ushindi unaowezekana" value={formatMoney(bet.possible_payout_tzs)} />}
+            {state !== 'lost' && <SummaryRow label={state === 'cashout' ? 'Umelipwa' : 'Malipo'} value={formatMoney(payoutAmount(bet))} strong />}
           </dl>
           {isOpenBet(bet) && (
             <div className="border-t border-border pt-3">
@@ -188,30 +233,38 @@ function BetDetail({ bet, onBack, onReuse }: { bet: HistoryBet; onBack: () => vo
           <p className="py-4 text-center text-sm text-muted-foreground">Hakuna chaguo lililorekodiwa.</p>
         ) : (
           <ul className="flex flex-col divide-y divide-border">
-            {bet.selections.map((selection, index) => (
-              <li key={`${bet.id}-${index}`} className="flex items-start justify-between gap-3 py-3">
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  {selection.startsAt && <span className="text-xs text-muted-foreground">{formatDate(selection.startsAt)}</span>}
-                  <span className="text-sm font-bold text-pretty">{selection.match}</span>
-                  {selection.competition && <span className="text-xs text-muted-foreground">{selection.competition}</span>}
-                  <span className="text-xs font-black">{[selection.marketName, selection.outcome].filter(Boolean).join(' - ')}</span>
-                </div>
-                <span className={`inline-flex shrink-0 items-center gap-1.5 text-sm font-black tabular-nums ${selectionOddsClass(bet)}`}>
-                  <span aria-hidden="true" className={`size-2 rounded-full ${statusDotClass(bet)}`} />
-                  {selection.odds.toFixed(2)}
-                </span>
-              </li>
-            ))}
+            {bet.selections.map((selection, index) => {
+              const result = selectionResult(bet, selection)
+              const style = resultStyles[result]
+              return (
+                <li key={`${bet.id}-${index}`} className="flex items-start justify-between gap-3 py-3">
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    {selection.startsAt && <span className="text-xs text-muted-foreground">{formatDate(selection.startsAt)}</span>}
+                    <span className="text-sm font-bold text-pretty">{selection.match}</span>
+                    {selection.competition && <span className="text-xs text-muted-foreground">{selection.competition}</span>}
+                    <span className="text-xs font-black">{[selection.marketName, selection.outcome].filter(Boolean).join(' - ')}</span>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-0.5">
+                    <span className={`inline-flex items-center gap-1.5 text-sm font-black tabular-nums ${style.text}`}>
+                      <span aria-hidden="true" className={`size-2 rounded-full ${style.dot}`} />
+                      {selection.odds.toFixed(2)}
+                      <span className="sr-only">{style.label}</span>
+                    </span>
+                    {selection.score && <span className="text-xs font-black tabular-nums">{selection.score}</span>}
+                  </div>
+                </li>
+              )
+            })}
           </ul>
         )}
 
         <div className="flex flex-col items-center gap-2 border-t border-border pt-3 text-center">
           <p className="text-xs text-muted-foreground">Dau liliwekwa {formatDate(bet.created_at)}</p>
           <ul aria-label="Maana ya rangi" className="flex flex-wrap items-center justify-center gap-3 text-xs text-muted-foreground">
-            {statusLegend.map((item) => (
-              <li key={item.label} className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true" className={`size-2 rounded-full ${item.dot}`} />
-                {item.label}
+            {legendOrder.map((result) => (
+              <li key={result} className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className={`size-2 rounded-full ${resultStyles[result].dot}`} />
+                {resultStyles[result].label}
               </li>
             ))}
           </ul>
@@ -221,9 +274,34 @@ function BetDetail({ bet, onBack, onReuse }: { bet: HistoryBet; onBack: () => vo
   )
 }
 
+function HideLostToggle({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3">
+      <div className="flex items-center gap-3">
+        <EyeOff aria-hidden="true" size={18} className="text-muted-foreground" />
+        <div className="flex flex-col">
+          <span id="hide-lost-label" className="text-sm font-bold">Ficha dau zilizopoteza</span>
+          <span className="text-xs text-muted-foreground">Dau zilizoshinda na cash out pekee zitaonekana</span>
+        </div>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-labelledby="hide-lost-label"
+        onClick={() => onChange(!checked)}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition ${checked ? 'bg-primary' : 'bg-background border border-border'}`}
+      >
+        <span className={`absolute top-1/2 size-5 -translate-y-1/2 rounded-full bg-foreground transition-all ${checked ? 'left-5' : 'left-0.5'}`} />
+      </button>
+    </div>
+  )
+}
+
 export default function MyBetsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [tab, setTab] = useState<BetTab>('open')
   const [selectedBetId, setSelectedBetId] = useState<string | null>(null)
+  const [hideLost, setHideLost] = useState(false)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const pathname = usePathname()
   const router = useRouter()
@@ -252,9 +330,13 @@ export default function MyBetsSheet({ open, onClose }: { open: boolean; onClose:
 
   const bets = data?.bets ?? []
   const openCount = bets.filter(isOpenBet).length
-  const visibleBets = bets.filter((bet) => (tab === 'open' ? isOpenBet(bet) : !isOpenBet(bet)))
+  const visibleBets = bets.filter((bet) => {
+    if (tab === 'open') return isOpenBet(bet)
+    if (isOpenBet(bet)) return false
+    return !(hideLost && betState(bet) === 'lost')
+  })
   const selectedBet = selectedBetId ? bets.find((bet) => bet.id === selectedBetId) ?? null : null
-  const emptyMessage = betTabs.find((item) => item.value === tab)?.emptyMessage
+  const emptyMessage = tab === 'settled' && hideLost ? 'Hakuna dau zilizoshinda bado.' : betTabs.find((item) => item.value === tab)?.emptyMessage
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/40 sm:items-center">
@@ -286,10 +368,11 @@ export default function MyBetsSheet({ open, onClose }: { open: boolean; onClose:
           </div>
         )}
 
-        <div className="mt-3 overflow-y-auto">
+        <div className="mt-3 flex flex-col gap-3 overflow-y-auto">
           {isLoading && <p className="py-10 text-center text-sm text-muted-foreground">Inapakia dau…</p>}
           {error && <p role="alert" className="py-10 text-center text-sm text-crash">{error.message}</p>}
           {!isLoading && !error && selectedBet && <BetDetail bet={selectedBet} onBack={() => setSelectedBetId(null)} onReuse={reuseSlip} />}
+          {!isLoading && !error && !selectedBet && tab === 'settled' && <HideLostToggle checked={hideLost} onChange={setHideLost} />}
           {!isLoading && !error && !selectedBet && visibleBets.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">{emptyMessage}</p>}
           {!isLoading && !error && !selectedBet && visibleBets.length > 0 && (
             <ul className="flex flex-col gap-3">

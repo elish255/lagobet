@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
 
   const { data: bets, error: betsError } = await admin
     .from('lagobet_bets')
-    .select('id, user_id, stake_tzs, total_odds, possible_payout_tzs, created_at, lagobet_bet_selections(event_id, market_id, outcome)')
+    .select('id, user_id, stake_tzs, total_odds, possible_payout_tzs, created_at, lagobet_bet_selections(id, event_id, market_id, outcome, result, score)')
     .eq('status', 'placed')
     .is('cashed_out_at', null)
     .order('created_at', { ascending: false })
@@ -54,9 +54,12 @@ export async function GET(request: NextRequest) {
       totalOdds: Number(bet.total_odds),
       payout: Number(bet.possible_payout_tzs),
       createdAt: bet.created_at,
-      selections: ((bet.lagobet_bet_selections ?? []) as Array<{ event_id: string; market_id: number; outcome: string }>).map((selection) => {
+      selections: ((bet.lagobet_bet_selections ?? []) as Array<{ id: string; event_id: string; market_id: number; outcome: string; result: string | null; score: string | null }>).map((selection) => {
         const event = events.get(selection.event_id)
         return {
+          id: selection.id,
+          result: selection.result ?? 'pending',
+          score: selection.score,
           match: event ? `${event.home_team} vs ${event.away_team}` : 'Mechi haijulikani',
           competition: event?.competition ?? '',
           startsAt: event?.starts_at ?? null,
@@ -94,6 +97,13 @@ export async function POST(request: NextRequest) {
   }
 
   const summary = settlement as { status?: string; paid_tzs?: number } | null
+  if (result === 'won') {
+    await admin
+      .from('lagobet_bet_selections')
+      .update({ result: 'won', result_updated_at: new Date().toISOString() })
+      .eq('bet_id', betId)
+      .eq('result', 'pending')
+  }
   await admin.from('lagobet_admin_audit_log').insert({
     admin_id: user.id,
     reference_id: betId,
@@ -102,4 +112,44 @@ export async function POST(request: NextRequest) {
   })
 
   return NextResponse.json({ ok: true, status: summary?.status ?? result, paid_tzs: summary?.paid_tzs ?? 0 })
+}
+
+const selectionResults = new Set(['pending', 'won', 'lost', 'void'])
+const scorePattern = /^\d{1,3}-\d{1,3}$/
+
+export async function PATCH(request: NextRequest) {
+  const context = await requireAdmin(request)
+  if ('response' in context) return context.response
+  const { user, admin } = context
+
+  let body: { selectionId?: unknown; result?: unknown; score?: unknown }
+  try {
+    body = await request.json()
+  } catch {
+    return jsonError('Taarifa za mechi si sahihi.', 400)
+  }
+  const selectionId = typeof body.selectionId === 'string' ? body.selectionId : ''
+  const result = typeof body.result === 'string' ? body.result : ''
+  const rawScore = typeof body.score === 'string' ? body.score.replace(/\s+/g, '') : ''
+  if (!uuidPattern.test(selectionId)) return jsonError('Mechi haitambuliki.', 400)
+  if (!selectionResults.has(result)) return jsonError('Matokeo ya mechi si sahihi.', 400)
+  if (rawScore && !scorePattern.test(rawScore)) return jsonError('Matokeo ya goli yaandikwe hivi: 2-1.', 400)
+
+  const { data: updated, error: updateError } = await admin
+    .from('lagobet_bet_selections')
+    .update({ result, score: rawScore || null, result_updated_at: new Date().toISOString() })
+    .eq('id', selectionId)
+    .select('id, bet_id')
+    .maybeSingle()
+  if (updateError) return jsonError('Imeshindikana kuhifadhi matokeo ya mechi.', 503)
+  if (!updated) return jsonError('Mechi hii haipatikani.', 404)
+
+  await admin.from('lagobet_admin_audit_log').insert({
+    admin_id: user.id,
+    reference_id: updated.bet_id,
+    action: 'selection_result_set',
+    details: { selection_id: selectionId, result, score: rawScore || null },
+  })
+
+  return NextResponse.json({ ok: true })
 }
