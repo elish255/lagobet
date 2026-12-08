@@ -925,7 +925,15 @@ export default function LagobetApp({ events: initialEvents, feedStatuses, user, 
                 return <div key={event.id} className={`flex items-stretch overflow-hidden rounded-lg border bg-background ${unavailable ? 'border-crash' : 'border-transparent'}`}>
                   <button type="button" aria-label={`Ondoa dau la ${event.home_team} dhidi ya ${event.away_team}`} onClick={() => { requestKey.current = null; setSelections((items) => items.filter((item) => item.event.id !== event.id)) }} className={`grid w-11 shrink-0 place-items-center transition ${unavailable ? 'bg-crash text-foreground hover:brightness-110' : 'text-muted-foreground hover:bg-card hover:text-foreground'}`}><X size={18} /></button>
                   <div className="flex min-w-0 flex-1 items-center justify-between gap-3 p-3">
-                    <div className="min-w-0"><p className="text-sm font-bold">{event.home_team} dhidi ya {event.away_team}</p><p className="mt-1 text-sm text-muted-foreground">{market_name}: {outcome} · <span className="font-bold text-primary">@ {odds.toFixed(2)}</span></p></div>
+                    <div className="min-w-0">
+                      {event.status === 'live' && <div className="mb-1 flex flex-wrap items-center gap-2 text-xs font-black tabular-nums">
+                        <span className="rounded bg-crash px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-foreground">Live</span>
+                        <span className="text-crash">{liveMinuteLabel(event, liveClock)}</span>
+                        {event.home_score != null && event.away_score != null && <span className="text-crash">{event.home_score} - {event.away_score}</span>}
+                      </div>}
+                      <p className="text-sm font-bold">{event.home_team} dhidi ya {event.away_team}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">{market_name}: {outcome} · <span className="font-bold text-primary">@ {odds.toFixed(2)}</span></p>
+                    </div>
                     {unavailable && <span className="shrink-0 rounded-md bg-crash px-2 py-1 text-xs font-black text-foreground">Haipatikani</span>}
                   </div>
                 </div>
