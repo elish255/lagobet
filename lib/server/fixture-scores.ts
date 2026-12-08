@@ -29,13 +29,68 @@ function fullTimeScore(fixture: FixtureResult) {
   return isGoalCount(home) && isGoalCount(away) ? `${home}-${away}` : null
 }
 
+type AdminClient = ReturnType<typeof createAdminClient>
+
+const MATCH_WINNER_NAME = /match winner|1x2|full ?time result/i
+const OUTCOME_SIDES: Record<string, 'home' | 'draw' | 'away'> = {
+  home: 'home', '1': 'home', '1 (home)': 'home',
+  draw: 'draw', x: 'draw',
+  away: 'away', '2': 'away', '2 (away)': 'away',
+}
+
+function isMatchWinnerMarket(marketId: number | null, marketName: string | null) {
+  if (marketName) return MATCH_WINNER_NAME.test(marketName)
+  return marketId === 1
+}
+
+function gradeMatchWinner(outcome: string, score: string): 'won' | 'lost' | null {
+  const side = OUTCOME_SIDES[outcome.trim().toLowerCase()]
+  const match = /^(\d{1,3})-(\d{1,3})$/.exec(score)
+  if (!side || !match) return null
+  const home = Number(match[1])
+  const away = Number(match[2])
+  const winner = home > away ? 'home' : home < away ? 'away' : 'draw'
+  return side === winner ? 'won' : 'lost'
+}
+
+async function gradeMatchWinnerSelections(admin: AdminClient) {
+  const { data, error } = await admin
+    .from('lagobet_bet_selections')
+    .select('id, market_id, market_name, outcome, score')
+    .eq('result', 'pending')
+    .not('score', 'is', null)
+    .limit(1000)
+  if (error || !data?.length) return
+
+  const idsByResult: Record<'won' | 'lost', string[]> = { won: [], lost: [] }
+  for (const selection of data) {
+    if (!isMatchWinnerMarket(selection.market_id, selection.market_name)) continue
+    const result = gradeMatchWinner(String(selection.outcome ?? ''), String(selection.score))
+    if (result) idsByResult[result].push(selection.id)
+  }
+
+  for (const result of ['won', 'lost'] as const) {
+    if (idsByResult[result].length === 0) continue
+    await admin
+      .from('lagobet_bet_selections')
+      .update({ result, result_updated_at: new Date().toISOString() })
+      .in('id', idsByResult[result])
+      .eq('result', 'pending')
+  }
+}
+
 export async function syncFinishedFixtureScores() {
+  const admin = createAdminClient()
+  await fetchFinishedScores(admin)
+  await gradeMatchWinnerSelections(admin)
+}
+
+async function fetchFinishedScores(admin: AdminClient) {
   if (!process.env.API_FOOTBALL_KEY) return
   const now = Date.now()
   if (now - lastRunAt < MIN_INTERVAL_MS) return
   lastRunAt = now
 
-  const admin = createAdminClient()
   const { data: pending, error: pendingError } = await admin
     .from('lagobet_bet_selections')
     .select('event_id')
