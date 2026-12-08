@@ -154,6 +154,13 @@ const translations: Record<string, string> = {
   'Kiasi cha haraka': 'Quick amounts',
   'Ondoa mkeka uliochapishwa': 'Remove published betslip',
   'Inapakia…': 'Loading…',
+  'Punguza': 'Reduce',
+  'Cheza': 'Play',
+  'Inacheza...': 'Playing...',
+  'Umegonga bomu. Dau limepotea.': 'You hit a mine. Your stake is lost.',
+  'Weka dau · raundi ijayo': 'Place bet · next round',
+  'Cheza Mines': 'Play Mines',
+  'Cheza Dice': 'Play Dice',
 }
 
 function translateText(value: string) {
