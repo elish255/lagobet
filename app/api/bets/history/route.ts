@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 
 type SelectionRow = {
   event_id: string
+  market_id: number | null
   market_name: string | null
   outcome: string
   odds_at_placement: number | string | null
@@ -23,7 +24,7 @@ export async function GET() {
 
   const { data, error } = await supabase
     .from('lagobet_bets')
-    .select('id, stake_tzs, total_odds, possible_payout_tzs, status, created_at, cashed_out_at, cashout_tzs, lagobet_bet_selections(event_id, market_name, outcome, odds_at_placement)')
+    .select('id, stake_tzs, total_odds, possible_payout_tzs, status, created_at, cashed_out_at, cashout_tzs, lagobet_bet_selections(event_id, market_id, market_name, outcome, odds_at_placement)')
     .eq('user_id', user.id)
     .order('created_at', { ascending: false })
     .limit(200)
@@ -44,6 +45,8 @@ export async function GET() {
       selections: selectionsByBet[index].map((selection) => {
         const event = eventsById.get(selection.event_id)
         return {
+          eventId: selection.event_id,
+          marketId: selection.market_id,
           match: event ? `${event.home_team} vs ${event.away_team}` : 'Mechi haijulikani',
           competition: event?.competition ?? '',
           startsAt: event?.starts_at ?? null,

@@ -1,12 +1,16 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
 import useSWR from 'swr'
-import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, RotateCcw, X } from 'lucide-react'
 import BetCashout from '@/components/bet-cashout'
+import { requestSlipReuse, type ReuseSelection } from '@/lib/reuse-slip'
 import { formatDate, formatMoney } from '@/lib/wallet'
 
 type HistorySelection = {
+  eventId: string
+  marketId: number | null
   match: string
   competition: string
   startsAt: string | null
@@ -60,6 +64,18 @@ function statusDotClass(bet: HistoryBet) {
   if (bet.status === 'won' && !bet.cashed_out_at) return 'bg-primary'
   if (bet.status === 'lost') return 'bg-crash'
   return 'bg-muted-foreground'
+}
+
+function reusableSelections(bet: HistoryBet): ReuseSelection[] {
+  return bet.selections.flatMap((selection) =>
+    selection.marketId === null ? [] : [{ event_id: selection.eventId, market_id: selection.marketId, outcome: selection.outcome }],
+  )
+}
+
+function selectionOddsClass(bet: HistoryBet) {
+  if (bet.status === 'won' && !bet.cashed_out_at) return 'text-primary'
+  if (bet.status === 'lost') return 'text-crash'
+  return 'text-foreground'
 }
 
 function statusTextClass(bet: HistoryBet) {
@@ -123,7 +139,8 @@ function BetCard({ bet, onOpen }: { bet: HistoryBet; onOpen: () => void }) {
   )
 }
 
-function BetDetail({ bet, onBack }: { bet: HistoryBet; onBack: () => void }) {
+function BetDetail({ bet, onBack, onReuse }: { bet: HistoryBet; onBack: () => void; onReuse: (selections: ReuseSelection[]) => void }) {
+  const reusable = reusableSelections(bet)
   return (
     <div className="flex flex-col gap-3">
       <button type="button" onClick={onBack} className="inline-flex min-h-11 items-center gap-1 self-start text-sm font-black">
@@ -156,6 +173,17 @@ function BetDetail({ bet, onBack }: { bet: HistoryBet; onBack: () => void }) {
           )}
         </div>
 
+        <button
+          type="button"
+          onClick={() => onReuse(reusable)}
+          disabled={reusable.length === 0}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-black uppercase transition hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <RotateCcw aria-hidden="true" size={16} />
+          Re-use
+          <span className="grid min-w-5 place-items-center rounded-full bg-card px-1.5 text-xs">{reusable.length}</span>
+        </button>
+
         {bet.selections.length === 0 ? (
           <p className="py-4 text-center text-sm text-muted-foreground">Hakuna chaguo lililorekodiwa.</p>
         ) : (
@@ -168,7 +196,7 @@ function BetDetail({ bet, onBack }: { bet: HistoryBet; onBack: () => void }) {
                   {selection.competition && <span className="text-xs text-muted-foreground">{selection.competition}</span>}
                   <span className="text-xs font-black">{[selection.marketName, selection.outcome].filter(Boolean).join(' - ')}</span>
                 </div>
-                <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-black tabular-nums">
+                <span className={`inline-flex shrink-0 items-center gap-1.5 text-sm font-black tabular-nums ${selectionOddsClass(bet)}`}>
                   <span aria-hidden="true" className={`size-2 rounded-full ${statusDotClass(bet)}`} />
                   {selection.odds.toFixed(2)}
                 </span>
@@ -197,7 +225,15 @@ export default function MyBetsSheet({ open, onClose }: { open: boolean; onClose:
   const [tab, setTab] = useState<BetTab>('open')
   const [selectedBetId, setSelectedBetId] = useState<string | null>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const pathname = usePathname()
+  const router = useRouter()
   const { data, error, isLoading } = useSWR(open ? '/api/bets/history' : null, fetchBetHistory)
+
+  function reuseSlip(selections: ReuseSelection[]) {
+    requestSlipReuse(selections)
+    onClose()
+    if (pathname !== '/') router.push('/')
+  }
 
   useEffect(() => {
     if (!open) {
@@ -253,7 +289,7 @@ export default function MyBetsSheet({ open, onClose }: { open: boolean; onClose:
         <div className="mt-3 overflow-y-auto">
           {isLoading && <p className="py-10 text-center text-sm text-muted-foreground">Inapakia dau…</p>}
           {error && <p role="alert" className="py-10 text-center text-sm text-crash">{error.message}</p>}
-          {!isLoading && !error && selectedBet && <BetDetail bet={selectedBet} onBack={() => setSelectedBetId(null)} />}
+          {!isLoading && !error && selectedBet && <BetDetail bet={selectedBet} onBack={() => setSelectedBetId(null)} onReuse={reuseSlip} />}
           {!isLoading && !error && !selectedBet && visibleBets.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">{emptyMessage}</p>}
           {!isLoading && !error && !selectedBet && visibleBets.length > 0 && (
             <ul className="flex flex-col gap-3">

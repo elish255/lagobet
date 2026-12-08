@@ -1,6 +1,7 @@
 'use client'
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { FormEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { REUSE_SLIP_EVENT, takePendingSlipReuse } from '@/lib/reuse-slip'
 import Link from 'next/link'
 import SportsCarousel from '@/components/sports-carousel'
 import JackpotBanner from '@/components/jackpot-banner'
@@ -496,6 +497,18 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
     notify(loaded.length === shared.length ? 'Mkeka umepakiwa.' : `Mechi ${shared.length - loaded.length} hazipatikani tena, zilizobaki zimepakiwa.`)
     return true
   }
+
+  const loadPendingReuse = useEffectEvent(() => {
+    const pending = takePendingSlipReuse()
+    if (pending && applySharedSelections(pending)) navigateToTab('betslip')
+  })
+
+  useEffect(() => {
+    const onReuse = () => loadPendingReuse()
+    onReuse()
+    window.addEventListener(REUSE_SLIP_EVENT, onReuse)
+    return () => window.removeEventListener(REUSE_SLIP_EVENT, onReuse)
+  }, [])
 
   async function publishSlip() {
     setBookingBusy(true)
