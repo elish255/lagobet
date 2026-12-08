@@ -45,7 +45,7 @@ const betTabs: { value: BetTab; label: string; emptyMessage: string }[] = [
 
 const betStateBadge: Record<BetState, { label: string; className: string }> = {
   pending: { label: 'Inasubiri', className: 'bg-card text-muted-foreground border border-border' },
-  won: { label: 'Imeshinda', className: 'bg-primary text-primary-foreground' },
+  won: { label: 'Imeshinda', className: 'bg-primary/15 text-primary ring-1 ring-primary' },
   lost: { label: 'Imepoteza', className: 'bg-crash text-foreground' },
   cashout: { label: 'Cash out', className: 'bg-primary text-primary-foreground' },
   void: { label: 'Imefutwa', className: 'bg-card text-muted-foreground border border-border' },
@@ -108,11 +108,11 @@ function payoutAmount(bet: HistoryBet) {
   return bet.possible_payout_tzs
 }
 
-function SummaryRow({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+function SummaryRow({ label, value, strong = false, accent = false }: { label: string; value: string; strong?: boolean; accent?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <dt className={`text-xs uppercase ${strong ? 'font-black text-foreground' : 'font-semibold text-muted-foreground'}`}>{label}</dt>
-      <dd className={`tabular-nums ${strong ? 'text-sm font-black' : 'text-sm font-bold'}`}>{value}</dd>
+    <div className="flex items-center justify-between gap-3 py-2.5">
+      <dt className={`text-xs uppercase tracking-wide ${strong ? 'font-black text-foreground' : 'font-semibold text-muted-foreground'}`}>{label}</dt>
+      <dd className={`tabular-nums ${strong ? 'text-base font-black' : 'text-sm font-bold'} ${accent ? 'text-primary' : ''}`}>{value}</dd>
     </div>
   )
 }
@@ -161,10 +161,17 @@ function BetCard({ bet, onOpen }: { bet: HistoryBet; onOpen: () => void }) {
         <span>{formatDate(bet.created_at)}</span>
         <span>ID: #{shortBetId(bet.id)}</span>
       </div>
-      <dl className="flex w-full flex-col gap-1.5 rounded-lg bg-background p-3">
+      <dl className="flex w-full flex-col divide-y divide-border rounded-lg bg-background px-3">
         <SummaryRow label="Odds" value={Number(bet.total_odds).toFixed(2)} />
         <SummaryRow label="Stake" value={formatMoney(bet.stake_tzs)} />
-        {showPayout && <SummaryRow label={state === 'cashout' ? 'Umelipwa' : 'Malipo'} value={formatMoney(payoutAmount(bet))} strong />}
+        {showPayout && (
+          <SummaryRow
+            label={state === 'cashout' ? 'Umelipwa' : 'Malipo'}
+            value={formatMoney(payoutAmount(bet))}
+            strong
+            accent={state === 'won' || state === 'cashout'}
+          />
+        )}
       </dl>
     </button>
   )
@@ -189,7 +196,7 @@ function BetDetail({ bet, onBack, onReuse }: { bet: HistoryBet; onBack: () => vo
             </span>
             <div className="flex flex-col">
               <span className="text-xs text-muted-foreground">Hongera kwa ushindi wa</span>
-              <span className="text-base font-black uppercase text-primary">{formatMoney(payoutAmount(bet))}</span>
+              <span className="text-xl font-black tabular-nums text-primary">{formatMoney(payoutAmount(bet))}</span>
             </div>
           </div>
         )}
@@ -204,11 +211,18 @@ function BetDetail({ bet, onBack, onReuse }: { bet: HistoryBet; onBack: () => vo
         <ResultCounters bet={bet} />
 
         <div className="flex flex-col gap-3 rounded-lg bg-background p-3">
-          <dl className="flex flex-col gap-1.5">
+          <dl className="flex flex-col divide-y divide-border">
             <SummaryRow label="Odds" value={Number(bet.total_odds).toFixed(2)} />
             <SummaryRow label="Stake" value={formatMoney(bet.stake_tzs)} />
             {state !== 'lost' && <SummaryRow label="Ushindi unaowezekana" value={formatMoney(bet.possible_payout_tzs)} />}
-            {state !== 'lost' && <SummaryRow label={state === 'cashout' ? 'Umelipwa' : 'Malipo'} value={formatMoney(payoutAmount(bet))} strong />}
+            {state !== 'lost' && (
+              <SummaryRow
+                label={state === 'cashout' ? 'Umelipwa' : 'Malipo'}
+                value={formatMoney(payoutAmount(bet))}
+                strong
+                accent={state === 'won' || state === 'cashout'}
+              />
+            )}
           </dl>
           {isOpenBet(bet) && (
             <div className="border-t border-border pt-3">
