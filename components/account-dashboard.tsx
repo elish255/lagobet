@@ -36,6 +36,8 @@ const betTabs = [
 ] as const
 type BetTab = (typeof betTabs)[number]['value']
 
+const betStatusLabels: Record<string, string> = { placed: 'Inasubiri', won: 'Umeshinda', lost: 'Umepoteza', void: 'Imefutwa' }
+
 function isOpenBet(bet: Bet) {
   return bet.status === 'placed' && !bet.cashed_out_at
 }
@@ -310,7 +312,7 @@ export default function AccountDashboard({ phone, displayName, username, referra
             ))}
           </div>
           <div id="bets-tabpanel" role="tabpanel" aria-labelledby={`bet-tab-${betTab}`}>
-            {visibleBets.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">{betTabs.find((tab) => tab.value === betTab)?.emptyMessage}</p> : <ul className="mt-4 divide-y divide-border">{visibleBets.map((bet) => <li key={bet.id} className="flex items-center justify-between gap-4 py-3"><div><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p>{bet.cashed_out_at ? <p className="mt-1 text-sm font-semibold text-primary">Umelipwa kwa cash out: {formatMoney(bet.cashout_tzs ?? 0)}</p> : cashoutBetStatuses.includes(bet.status as (typeof cashoutBetStatuses)[number]) && <BetCashout betId={bet.id} />}</div><span className="text-sm font-semibold capitalize">{bet.cashed_out_at ? 'cash out' : bet.status}</span></li>)}</ul>}
+            {visibleBets.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">{betTabs.find((tab) => tab.value === betTab)?.emptyMessage}</p> : <ul className="mt-4 divide-y divide-border">{visibleBets.map((bet) => <li key={bet.id} className="flex items-center justify-between gap-4 py-3"><div><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p>{bet.cashed_out_at ? <p className="mt-1 text-sm font-semibold text-primary">Umelipwa kwa cash out: {formatMoney(bet.cashout_tzs ?? 0)}</p> : cashoutBetStatuses.includes(bet.status as (typeof cashoutBetStatuses)[number]) && <BetCashout betId={bet.id} />}</div><span className={`text-sm font-semibold ${bet.status === 'won' ? 'text-primary' : bet.status === 'lost' ? 'text-crash' : ''}`}>{bet.cashed_out_at ? 'Cash out' : betStatusLabels[bet.status] ?? bet.status}</span></li>)}</ul>}
           </div>
         </article>
         <WalletTransactions transactions={transactions} />
