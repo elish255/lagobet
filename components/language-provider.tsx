@@ -27,7 +27,7 @@ const translations: Record<string, string> = {
   'Akaunti': 'Account', 'Kiasi': 'Amount', 'Hali': 'Status', 'Tarehe': 'Date', 'Sababu': 'Reason', 'Washa': 'Enable', 'Zima': 'Disable',
   'Namba ya simu haipo': 'Phone number unavailable', 'Pochi': 'Wallet',
   'Thibitisha kuwa una umri wa miaka 18 au zaidi ili kuendelea.': 'Confirm that you are at least 18 years old to continue.',
-  'Nenosiri lazima liwe na angalau herufi 4.': 'Password must be at least 4 characters long.', 'Nenosiri na uthibitisho wake havilingani.': 'Passwords do not match.',
+  'Nenosiri lazima liwe na angalau herufi 6.': 'Password must be at least 6 characters long.', 'Nenosiri na uthibitisho wake havilingani.': 'Passwords do not match.',
   'Weka namba sahihi ya Tanzania, mfano 0712345678.': 'Enter a valid Tanzanian phone number, for example 0712345678.',
   'Ingia kwa namba ya simu na nenosiri ili kufungua akaunti yako.': 'Sign in with your phone number and password to access your account.',
   'Jisajili kwa namba ya Tanzania na nenosiri. Huduma hii ni kwa watu wenye miaka 18 na zaidi.': 'Register with a Tanzanian phone number and password. This service is for people aged 18 and over.',

@@ -20,8 +20,8 @@ export async function POST(request: NextRequest) {
   const password = String(body.password ?? '')
   const referralCode = String(body.referralCode ?? '').trim().toUpperCase()
   const promoCode = String(body.promoCode ?? '').trim().toUpperCase()
-  if (!phone || password.length < 4 || password.length > 128 || body.adultConfirmed !== true) {
-    return jsonError('Weka namba sahihi, nenosiri lenye angalau herufi 4, na uthibitishe kuwa una miaka 18 au zaidi.', 400)
+  if (!phone || password.length < 6 || password.length > 128 || body.adultConfirmed !== true) {
+    return jsonError('Weka namba sahihi, nenosiri lenye angalau herufi 6, na uthibitishe kuwa una miaka 18 au zaidi.', 400)
   }
   if (referralCode.length > 32 || promoCode.length > 32) return jsonError('Msimbo wa rufaa au promo si sahihi.', 400)
 
@@ -60,6 +60,7 @@ export async function POST(request: NextRequest) {
   if (createError || !created.user) {
     const phoneAlreadyRegistered = createError?.code === 'phone_exists' || /already (been )?registered/i.test(createError?.message ?? '')
     if (phoneAlreadyRegistered) return jsonError('Namba hii tayari imesajiliwa. Ingia kwenye akaunti yako.', 409)
+    if (createError?.code === 'weak_password') return jsonError('Nenosiri ni dhaifu. Tumia herufi 6 au zaidi.', 400)
     return jsonError('Imeshindikana kufungua akaunti. Jaribu tena baadaye.', 409)
   }
 
