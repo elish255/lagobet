@@ -339,8 +339,8 @@ export default function MyBetsSheet({ open, onClose, initialBetId = null }: { op
   const emptyMessage = tab === 'settled' && hideLost ? 'Hakuna dau zilizoshinda bado.' : betTabs.find((item) => item.value === tab)?.emptyMessage
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/40 sm:items-center">
-      <section role="dialog" aria-modal="true" aria-labelledby="my-bets-title" className="flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-2xl bg-background p-4 shadow-xl sm:rounded-2xl">
+    <div className="fixed inset-0 z-50 bg-background">
+      <section role="dialog" aria-modal="true" aria-labelledby="my-bets-title" className="flex h-dvh w-full flex-col overflow-hidden p-4">
         <header className="flex items-center justify-between gap-3">
           <h2 id="my-bets-title" className="text-xl font-black">Dau zangu</h2>
           <button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Funga dirisha la dau" className="grid size-11 place-items-center rounded-lg hover:bg-card">
@@ -368,7 +368,7 @@ export default function MyBetsSheet({ open, onClose, initialBetId = null }: { op
           </div>
         )}
 
-        <div className="mt-3 flex flex-col gap-3 overflow-y-auto">
+        <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
           {isLoading && <p className="py-10 text-center text-sm text-muted-foreground">Inapakia dau…</p>}
           {error && <p role="alert" className="py-10 text-center text-sm text-crash">{error.message}</p>}
           {!isLoading && !error && selectedBet && <BetDetail bet={selectedBet} onBack={() => setSelectedBetId(null)} onReuse={reuseSlip} />}
