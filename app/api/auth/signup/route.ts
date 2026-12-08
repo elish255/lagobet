@@ -57,7 +57,11 @@ export async function POST(request: NextRequest) {
     phone_confirm: true,
     user_metadata: { display_name: 'Mchezaji', phone: phone.local },
   })
-  if (createError || !created.user) return jsonError('Imeshindikana kufungua akaunti. Hakiki namba na jaribu tena.', 409)
+  if (createError || !created.user) {
+    const phoneAlreadyRegistered = createError?.code === 'phone_exists' || /already (been )?registered/i.test(createError?.message ?? '')
+    if (phoneAlreadyRegistered) return jsonError('Namba hii tayari imesajiliwa. Ingia kwenye akaunti yako.', 409)
+    return jsonError('Imeshindikana kufungua akaunti. Jaribu tena baadaye.', 409)
+  }
 
   const { data: attributed, error: attributionError } = await admin.rpc('lagobet_apply_signup_codes', {
     p_user_id: created.user.id,
