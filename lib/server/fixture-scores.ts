@@ -4,10 +4,16 @@ import { fetchApi } from '@/lib/server/api-football'
 type FixtureResult = {
   fixture?: { id?: number; status?: { short?: string } }
   goals?: { home?: number | null; away?: number | null }
-  score?: { fulltime?: { home?: number | null; away?: number | null } }
+  score?: {
+    halftime?: { home?: number | null; away?: number | null }
+    fulltime?: { home?: number | null; away?: number | null }
+  }
 }
 
 type FixturesResponse = { errors?: Record<string, unknown> | string[]; response?: FixtureResult[] }
+type AdminClient = ReturnType<typeof createAdminClient>
+type GradedResult = 'won' | 'lost' | 'void'
+type Goals = { home: number; away: number }
 
 const FINISHED_STATUSES = new Set(['FT', 'AET', 'PEN'])
 const IDS_PER_REQUEST = 20
@@ -17,59 +23,88 @@ const MATCH_DURATION_MS = 110 * 60_000
 const MIN_INTERVAL_MS = 10 * 60_000
 const RESULT_CACHE_SECONDS = 900
 
-let lastRunAt = 0
-
-function isGoalCount(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 999
-}
-
-function fullTimeScore(fixture: FixtureResult) {
-  const home = fixture.score?.fulltime?.home ?? fixture.goals?.home
-  const away = fixture.score?.fulltime?.away ?? fixture.goals?.away
-  return isGoalCount(home) && isGoalCount(away) ? `${home}-${away}` : null
-}
-
-type AdminClient = ReturnType<typeof createAdminClient>
-
 const MATCH_WINNER_NAME = /match winner|1x2|full ?time result/i
+const OVER_UNDER_NAME = /over\s*\/\s*under/i
+const FIRST_HALF_NAME = /first half|1st half/i
+const SECOND_HALF_NAME = /second half|2nd half/i
+const OVER_UNDER_OUTCOME = /^(over|under)\s+(\d{1,2}(?:\.\d{1,2})?)$/i
 const OUTCOME_SIDES: Record<string, 'home' | 'draw' | 'away'> = {
   home: 'home', '1': 'home', '1 (home)': 'home',
   draw: 'draw', x: 'draw',
   away: 'away', '2': 'away', '2 (away)': 'away',
 }
 
-function isMatchWinnerMarket(marketId: number | null, marketName: string | null) {
-  if (marketName) return MATCH_WINNER_NAME.test(marketName)
-  return marketId === 1
+let lastRunAt = 0
+
+function isGoalCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 999
 }
 
-function gradeMatchWinner(outcome: string, score: string): 'won' | 'lost' | null {
+function formatScore(home: unknown, away: unknown) {
+  return isGoalCount(home) && isGoalCount(away) ? `${home}-${away}` : null
+}
+
+function parseScore(score: string | null): Goals | null {
+  const match = score ? /^(\d{1,3})-(\d{1,3})$/.exec(score) : null
+  return match ? { home: Number(match[1]), away: Number(match[2]) } : null
+}
+
+function gradeMatchWinner(outcome: string, fullTime: Goals): GradedResult | null {
   const side = OUTCOME_SIDES[outcome.trim().toLowerCase()]
-  const match = /^(\d{1,3})-(\d{1,3})$/.exec(score)
-  if (!side || !match) return null
-  const home = Number(match[1])
-  const away = Number(match[2])
-  const winner = home > away ? 'home' : home < away ? 'away' : 'draw'
+  if (!side) return null
+  const winner = fullTime.home > fullTime.away ? 'home' : fullTime.home < fullTime.away ? 'away' : 'draw'
   return side === winner ? 'won' : 'lost'
 }
 
-async function gradeMatchWinnerSelections(admin: AdminClient) {
+function gradeOverUnder(outcome: string, totalGoals: number): GradedResult | null {
+  const match = OVER_UNDER_OUTCOME.exec(outcome.trim())
+  if (!match) return null
+  const line = Number(match[2])
+  if (totalGoals === line) return 'void'
+  const isOver = match[1].toLowerCase() === 'over'
+  return (totalGoals > line) === isOver ? 'won' : 'lost'
+}
+
+function overUnderGoals(marketName: string, fullTime: Goals, halfTime: Goals | null) {
+  if (FIRST_HALF_NAME.test(marketName)) return halfTime ? halfTime.home + halfTime.away : null
+  if (SECOND_HALF_NAME.test(marketName)) {
+    if (!halfTime) return null
+    const secondHalf = fullTime.home + fullTime.away - (halfTime.home + halfTime.away)
+    return secondHalf >= 0 ? secondHalf : null
+  }
+  return fullTime.home + fullTime.away
+}
+
+function gradeSelection(selection: { market_id: number | null; market_name: string | null; outcome: string | null; score: string | null; halftime_score: string | null }): GradedResult | null {
+  const fullTime = parseScore(selection.score)
+  if (!fullTime) return null
+  const marketName = selection.market_name ?? ''
+  const outcome = selection.outcome ?? ''
+
+  if (OVER_UNDER_NAME.test(marketName)) {
+    const goals = overUnderGoals(marketName, fullTime, parseScore(selection.halftime_score))
+    return goals === null ? null : gradeOverUnder(outcome, goals)
+  }
+  const isMatchWinner = marketName ? MATCH_WINNER_NAME.test(marketName) && !/half/i.test(marketName) : selection.market_id === 1
+  return isMatchWinner ? gradeMatchWinner(outcome, fullTime) : null
+}
+
+async function gradePendingSelections(admin: AdminClient) {
   const { data, error } = await admin
     .from('lagobet_bet_selections')
-    .select('id, market_id, market_name, outcome, score')
+    .select('id, market_id, market_name, outcome, score, halftime_score')
     .eq('result', 'pending')
     .not('score', 'is', null)
     .limit(1000)
   if (error || !data?.length) return
 
-  const idsByResult: Record<'won' | 'lost', string[]> = { won: [], lost: [] }
+  const idsByResult: Record<GradedResult, string[]> = { won: [], lost: [], void: [] }
   for (const selection of data) {
-    if (!isMatchWinnerMarket(selection.market_id, selection.market_name)) continue
-    const result = gradeMatchWinner(String(selection.outcome ?? ''), String(selection.score))
+    const result = gradeSelection(selection)
     if (result) idsByResult[result].push(selection.id)
   }
 
-  for (const result of ['won', 'lost'] as const) {
+  for (const result of ['won', 'lost', 'void'] as const) {
     if (idsByResult[result].length === 0) continue
     await admin
       .from('lagobet_bet_selections')
@@ -77,12 +112,6 @@ async function gradeMatchWinnerSelections(admin: AdminClient) {
       .in('id', idsByResult[result])
       .eq('result', 'pending')
   }
-}
-
-export async function syncFinishedFixtureScores() {
-  const admin = createAdminClient()
-  await fetchFinishedScores(admin)
-  await gradeMatchWinnerSelections(admin)
 }
 
 async function fetchFinishedScores(admin: AdminClient) {
@@ -124,13 +153,20 @@ async function fetchFinishedScores(admin: AdminClient) {
     for (const fixture of data.response) {
       if (!FINISHED_STATUSES.has(fixture.fixture?.status?.short ?? '')) continue
       const eventId = eventIdByFixture.get(String(fixture.fixture?.id ?? ''))
-      const score = fullTimeScore(fixture)
+      const score = formatScore(fixture.score?.fulltime?.home ?? fixture.goals?.home, fixture.score?.fulltime?.away ?? fixture.goals?.away)
       if (!eventId || !score) continue
+      const halftimeScore = formatScore(fixture.score?.halftime?.home, fixture.score?.halftime?.away)
       await admin
         .from('lagobet_bet_selections')
-        .update({ score, result_updated_at: new Date().toISOString() })
+        .update({ score, halftime_score: halftimeScore, result_updated_at: new Date().toISOString() })
         .eq('event_id', eventId)
         .is('score', null)
     }
   }
+}
+
+export async function syncFinishedFixtureScores() {
+  const admin = createAdminClient()
+  await fetchFinishedScores(admin)
+  await gradePendingSelections(admin)
 }
