@@ -88,7 +88,7 @@ function darEsSalaamDate(offsetDays = 0) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
 }
 
-async function fetchApi<T extends { errors?: Record<string, unknown> | string[] }>(path: string, revalidateSeconds = API_CACHE_SECONDS): Promise<T | null> {
+export async function fetchApi<T extends { errors?: Record<string, unknown> | string[] }>(path: string, revalidateSeconds = API_CACHE_SECONDS): Promise<T | null> {
   const key = process.env.API_FOOTBALL_KEY
   if (!key) return null
 

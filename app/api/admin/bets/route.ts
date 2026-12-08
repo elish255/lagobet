@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminContext } from '@/lib/server/admin'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
+import { syncFinishedFixtureScores } from '@/lib/server/fixture-scores'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +23,8 @@ export async function GET(request: NextRequest) {
   const context = await requireAdmin(request)
   if ('response' in context) return context.response
   const { admin } = context
+
+  await syncFinishedFixtureScores().catch(() => undefined)
 
   const { data: bets, error: betsError } = await admin
     .from('lagobet_bets')
