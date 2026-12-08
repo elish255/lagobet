@@ -199,6 +199,9 @@ const translations: Record<string, string> = {
   'Mkeka umeondolewa.': 'Betslip removed.', 'Imeshindikana kubadili matokeo.': 'Could not change results.',
   'Imeshindikana kupakia mkeka.': 'Could not load betslip.', 'Weka booking code kwanza.': 'Enter a booking code first.',
   'Unganisha The Odds API': 'Connect The Odds API',
+  'Akaunti imesimamishwa.': 'Account suspended.', 'Akaunti imerejeshwa.': 'Account restored.',
+  'Akaunti hazikufutwa.': 'Accounts could not be deleted.', 'Dakika': 'Minute',
+  'Cheza sasa': 'Play now', 'Mechi inaendelea': 'Match in progress', 'Pochi na akaunti': 'Wallet & account',
 }
 
 function translateText(value: string) {
