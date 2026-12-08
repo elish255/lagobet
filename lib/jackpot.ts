@@ -20,6 +20,7 @@ export type JackpotEntrySummary = {
   correct_count: number | null
   payout_tzs: number
   created_at: string
+  matches?: JackpotMatch[]
 }
 
 export type PublicJackpot = {
