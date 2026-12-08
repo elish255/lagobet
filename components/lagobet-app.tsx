@@ -9,6 +9,7 @@ import LiveUpdates, { type LiveUpdateItem } from '@/components/live-updates'
 import CasinoGames from '@/components/casino/casino-games'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Activity, ArrowDown, ArrowUp, Bomb, CalendarDays, CircleHelp, Clock3, ClipboardList, Dices, Gamepad2, Gift, House, Languages, Lock, Plane, ShieldCheck, Ticket, Trophy, Wallet, X } from 'lucide-react'
+import { AppInstallButton } from '@/components/app-install'
 import { useLanguage } from '@/components/language-provider'
 import { setBetslipCount } from '@/components/bottom-nav'
 import { isLockedLiveOutcome } from '@/lib/live-odds-lock'
@@ -670,6 +671,7 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
             </nav>
           </div>
           <div className="flex items-center gap-2">
+            <AppInstallButton />
             <button
               type="button"
               onClick={toggleLanguage}

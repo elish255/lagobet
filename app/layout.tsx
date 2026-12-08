@@ -1,5 +1,6 @@
 import { Analytics } from '@vercel/analytics/next'
 import { Suspense } from 'react'
+import { AppInstallPrompt } from '@/components/app-install'
 import { BottomNav } from '@/components/bottom-nav'
 import InsufficientBalanceAlert from '@/components/insufficient-balance-alert'
 import { LanguageProvider } from '@/components/language-provider'
@@ -14,6 +15,15 @@ export const metadata: Metadata = {
   title: 'Lagobet — Michezo, ratiba na pochi',
   description: 'Fuatilia ratiba za soka, AFL, baseball, basketball, Formula 1, handball, hockey, MMA, NBA, NFL, rugby na volleyball kwenye Lagobet.',
   generator: 'v0.app',
+  icons: {
+    icon: '/icons/icon-192.png',
+    apple: '/icons/icon-192.png',
+  },
+  appleWebApp: {
+    capable: true,
+    title: 'Lagobet',
+    statusBarStyle: 'default',
+  },
 }
 
 export const viewport: Viewport = {
@@ -33,6 +43,7 @@ export default function RootLayout({
         <LanguageProvider>
           {children}
           <InsufficientBalanceAlert />
+          <AppInstallPrompt />
           <Suspense fallback={null}>
             <BottomNav />
           </Suspense>
