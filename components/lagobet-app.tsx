@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import SportsCarousel from '@/components/sports-carousel'
 import JackpotBanner from '@/components/jackpot-banner'
+import LiveUpdates, { type LiveUpdateItem } from '@/components/live-updates'
 import CasinoGames from '@/components/casino/casino-games'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Activity, ArrowDown, ArrowUp, Bomb, CalendarDays, CircleHelp, Clock3, ClipboardList, Dices, Gamepad2, Gift, House, Languages, Lock, Plane, ShieldCheck, Ticket, Trophy, Wallet, X } from 'lucide-react'
@@ -284,6 +285,28 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
   const allFeedsUnavailable = sports.filter((sport) => sport.key !== 'formula1').every(({ key }) => ['unavailable', 'missing_key'].includes(feedStatuses[key]))
   const totalOdds = selections.reduce((total, item) => total * item.odds, 1)
   const possiblePayout = Number(stake || 0) * totalOdds
+  const liveTotal = shownEvents.filter((event) => event.status === 'live').length
+  const liveUpdateItems: LiveUpdateItem[] = activeTab === 'all'
+    ? eventViews.filter(({ event }) => event.status === 'live').slice(0, 6).map(({ event, sportLabel, featuredOutcomes }) => ({
+        id: event.id,
+        competition: event.competition,
+        sportLabel,
+        homeTeam: event.home_team,
+        awayTeam: event.away_team,
+        homeScore: event.home_score ?? null,
+        awayScore: event.away_score ?? null,
+        minuteLabel: liveMinuteLabel(event, liveClock),
+        outcomes: featuredOutcomes.map(({ market, label }) => ({
+          key: `${market.market_id}:${market.outcome}`,
+          label,
+          odds: market.odds,
+          locked: isLockedLiveOutcome(event, market),
+          selected: selections.some((item) => item.event.id === event.id && item.market_id === market.market_id && item.outcome === market.outcome),
+          movement: oddsMovements[oddsKey(event.id, market)],
+          onSelect: () => toggleSelection(event, market),
+        })),
+      }))
+    : []
 
   function notify(message: string) {
     setNotice(message)
@@ -622,6 +645,7 @@ export default function LagobetApp({ events, feedStatuses, user, walletBalance, 
               return <button key={sport.key} onClick={() => setSportFilter(sport.key)} aria-pressed={sportFilter === sport.key} className={`shrink-0 rounded-lg px-4 py-2.5 text-sm font-bold ${sportFilter === sport.key ? 'bg-primary text-primary-foreground' : 'border border-border bg-card text-muted-foreground'}`}>{sport.label} <span className="ml-1 opacity-75">{count}</span></button>
             })}
           </div>
+          <LiveUpdates items={liveUpdateItems} total={liveTotal} onShowAll={() => navigateToTab('live')} />
           <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
             <div>
               <div className="flex flex-wrap items-center gap-3">
