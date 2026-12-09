@@ -1,3 +1,4 @@
+import { unstable_cache } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export type FootballMarket = {
@@ -94,16 +95,24 @@ export async function fetchApi<T extends { errors?: Record<string, unknown> | st
   if (!key) return null
 
   try {
-    const response = await fetch(`${API_ROOT}${path}`, {
-      headers: { 'x-apisports-key': key },
-      next: { revalidate: revalidateSeconds, tags: [FOOTBALL_FEED_CACHE_TAG] },
-      signal: AbortSignal.timeout(8_000),
-    })
-    if (!response.ok) return null
+    // Throwing inside unstable_cache keeps failed or rate-limited responses out of the cache.
+    const getCachedResponse = unstable_cache(
+      async () => {
+        const response = await fetch(`${API_ROOT}${path}`, {
+          headers: { 'x-apisports-key': key },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(8_000),
+        })
+        if (!response.ok) throw new Error(`API-Football responded ${response.status}`)
 
-    const data = (await response.json()) as T
-    if (data.errors && Object.keys(data.errors).length > 0) return null
-    return data
+        const data = (await response.json()) as T
+        if (data.errors && Object.keys(data.errors).length > 0) throw new Error('API-Football returned errors')
+        return data
+      },
+      ['api-football', path],
+      { revalidate: revalidateSeconds, tags: [FOOTBALL_FEED_CACHE_TAG] },
+    )
+    return await getCachedResponse()
   } catch {
     return null
   }
