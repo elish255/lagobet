@@ -97,7 +97,24 @@ function reusableSelections(bet: HistoryBet): ReuseSelection[] {
 }
 
 function betTypeLabel(bet: HistoryBet) {
-  return bet.selections.length > 1 ? 'Multibet' : 'Single'
+  return bet.selections.length > 1 ? 'Multibet' : 'Single Bet'
+}
+
+const betDateTimeFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Africa/Dar_es_Salaam',
+  weekday: 'short',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true,
+})
+
+function formatBetDateTime(iso: string) {
+  const parts = betDateTimeFormatter.formatToParts(new Date(iso))
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? ''
+  return `${part('weekday')} ${part('day')}/${part('month')}/${part('year')} at ${part('hour')}:${part('minute')} ${part('dayPeriod').toLowerCase()}`
 }
 
 function shortBetId(id: string) {
@@ -139,41 +156,47 @@ function ResultCounters({ bet }: { bet: HistoryBet }) {
   )
 }
 
+function StatCell({ label, value, className = '' }: { label: string; value: string; className?: string }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5 px-3 first:pl-0">
+      <dt className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</dt>
+      <dd className={`text-sm font-black tabular-nums ${className}`}>{value}</dd>
+    </div>
+  )
+}
+
 function BetCard({ bet, onOpen }: { bet: HistoryBet; onOpen: () => void }) {
   const state = betState(bet)
-  const showPayout = state !== 'lost'
+  const resultStat =
+    state === 'lost'
+      ? { label: 'Umepoteza', value: formatMoney(bet.stake_tzs), className: 'text-crash' }
+      : {
+          label: state === 'cashout' ? 'Umelipwa' : state === 'won' ? 'Umeshinda' : 'Malipo',
+          value: formatMoney(payoutAmount(bet)),
+          className: state === 'won' || state === 'cashout' ? 'text-primary' : '',
+        }
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="flex w-full flex-col gap-3 rounded-xl border border-border bg-card p-3 text-left transition hover:border-primary/50"
+      className="flex w-full flex-col gap-3 rounded-xl border border-border bg-card p-4 text-left transition hover:border-primary/50"
     >
       <div className="flex w-full items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-black">{betTypeLabel(bet)}</span>
-          <span className="grid min-w-6 place-items-center rounded-full bg-background px-1.5 text-xs font-bold">{bet.selections.length}</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <StateBadge bet={bet} />
-          <ChevronRight aria-hidden="true" size={18} className="text-muted-foreground" />
-        </div>
+        <span className="text-base font-black">{betTypeLabel(bet)}</span>
+        <StateBadge bet={bet} />
       </div>
-      <div className="flex w-full items-center justify-between gap-3 text-xs text-muted-foreground">
-        <span>{formatDate(bet.created_at)}</span>
-        <span>ID: #{shortBetId(bet.id)}</span>
-      </div>
-      <dl className="flex w-full flex-col divide-y divide-border rounded-lg bg-background px-3">
-        <SummaryRow label="Odds" value={Number(bet.total_odds).toFixed(2)} />
-        <SummaryRow label="Stake" value={formatMoney(bet.stake_tzs)} />
-        {showPayout && (
-          <SummaryRow
-            label={state === 'cashout' ? 'Umelipwa' : 'Malipo'}
-            value={formatMoney(payoutAmount(bet))}
-            strong
-            accent={state === 'won' || state === 'cashout'}
-          />
-        )}
+      <dl className="grid grid-cols-3 divide-x divide-border">
+        <StatCell label="Stake" value={formatMoney(bet.stake_tzs)} />
+        <StatCell label="Odds" value={Number(bet.total_odds).toFixed(2)} />
+        <StatCell label={resultStat.label} value={resultStat.value} className={resultStat.className} />
       </dl>
+      <div className="flex w-full items-center justify-between gap-3 text-xs text-muted-foreground">
+        <span className="tabular-nums">{formatBetDateTime(bet.created_at)}</span>
+        <span className="flex items-center gap-2">
+          <span className="rounded-md bg-primary/15 px-2 py-1 text-xs font-black tabular-nums text-primary">{shortBetId(bet.id)}</span>
+          <ChevronRight aria-hidden="true" size={18} className="text-muted-foreground" />
+        </span>
+      </div>
     </button>
   )
 }
