@@ -279,7 +279,6 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
   const [sharedCode, setSharedCode] = useState<{ code: string; signature: string } | null>(null)
   const [bookingBusy, setBookingBusy] = useState(false)
   const [settlePhone, setSettlePhone] = useState('')
-  const [footballRefreshing, setFootballRefreshing] = useState(false)
   const [placedTicket, setPlacedTicket] = useState<{ ticket: PlacedTicket; shared: SharedSelection[]; code: string | null } | null>(null)
   const noticeTimer = useRef<number | null>(null)
   const loadedCodeParam = useRef(false)
@@ -579,24 +578,6 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
       notify('Mtandao haupatikani. Jaribu tena.')
     } finally {
       setBookingBusy(false)
-    }
-  }
-
-  async function refreshFootballFeed() {
-    setFootballRefreshing(true)
-    try {
-      const response = await fetch('/api/admin/football-refresh', { method: 'POST' })
-      const result = await response.json()
-      if (!response.ok) {
-        notify(result.error ?? 'Imeshindikana kusasisha mechi.')
-        return
-      }
-      notify('Mechi zimesasishwa.')
-      router.refresh()
-    } catch {
-      notify('Mtandao haupatikani. Jaribu tena.')
-    } finally {
-      setFootballRefreshing(false)
     }
   }
 
@@ -951,7 +932,6 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
               <button type="button" onClick={() => applySharedSelections(publishedSlip)} disabled={bookingBusy} className="mt-3 min-h-11 w-full rounded-lg border border-primary px-4 text-sm font-black text-primary transition hover:bg-primary/10 disabled:opacity-60">Pakia mkeka wa admin</button>
             </div>}
             {isAdmin && <div className="mb-5 grid gap-2">
-              <button type="button" onClick={refreshFootballFeed} disabled={footballRefreshing} className="min-h-11 w-full rounded-lg border border-border px-4 text-sm font-bold text-foreground transition hover:bg-card disabled:opacity-60">{footballRefreshing ? 'Inasasisha mechi…' : 'Sasisha mechi za leo'}</button>
               <button type="button" onClick={publishSlip} disabled={bookingBusy || selections.length === 0} className="min-h-11 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground transition hover:brightness-110 disabled:opacity-60">Chapisha mkeka kwa watumiaji</button>
               {publishedSlip && <div className="grid grid-cols-3 gap-2">
                 {(['pending', 'won', 'lost'] as const).map((result) => <button key={result} type="button" aria-pressed={publishedSlipResult === result} onClick={() => setPublishedSlipResult(result)} disabled={bookingBusy} className={`min-h-11 rounded-lg border px-2 text-sm font-bold transition disabled:opacity-60 ${publishedSlipResult === result ? 'border-primary bg-primary/10 text-primary' : 'border-border text-foreground hover:bg-card'}`}>{result === 'pending' ? 'Pending' : result === 'won' ? 'Won' : 'Lost'}</button>)}

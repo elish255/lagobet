@@ -14,7 +14,7 @@ import AdminAviatorPanel from '@/components/admin-aviator-panel'
 import AdminJackpotPanel from '@/components/admin-jackpot-panel'
 import AdminBetSettlementPanel from '@/components/admin-bet-settlement-panel'
 import AdminLiveScorePanel from '@/components/admin-live-score-panel'
-import { Activity, BadgePercent, LayoutDashboard, LogOut, Plane, ReceiptText, Search, SlidersHorizontal, Ticket, TicketCheck, Trophy, UsersRound, Wallet } from 'lucide-react'
+import { Activity, BadgePercent, LayoutDashboard, LogOut, Plane, ReceiptText, RefreshCw, Search, SlidersHorizontal, Ticket, TicketCheck, Trophy, UsersRound, Wallet } from 'lucide-react'
 
 export type AdminUser = {
   id: string
@@ -77,6 +77,8 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
 }) {
   const [tab, setTab] = useState<Tab>('overview')
   const [adminSearch, setAdminSearch] = useState('')
+  const [footballRefreshing, setFootballRefreshing] = useState(false)
+  const [footballNotice, setFootballNotice] = useState('')
   const router = useRouter()
   const pendingWithdrawals = withdrawals.filter((item) => item.status === 'pending_admin').length
 
@@ -84,6 +86,25 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
     await createClient().auth.signOut()
     router.replace('/')
     router.refresh()
+  }
+
+  async function refreshFootballFeed() {
+    setFootballRefreshing(true)
+    setFootballNotice('')
+    try {
+      const response = await fetch('/api/admin/football-refresh', { method: 'POST' })
+      const result = await response.json()
+      if (!response.ok) {
+        setFootballNotice(result.error ?? 'Imeshindikana kusasisha mechi.')
+        return
+      }
+      setFootballNotice('Mechi zimesasishwa kwenye tovuti.')
+      router.refresh()
+    } catch {
+      setFootballNotice('Mtandao haupatikani. Jaribu tena.')
+    } finally {
+      setFootballRefreshing(false)
+    }
   }
 
   const tabs: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
@@ -157,6 +178,13 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Lagobet · Admin</p>
               <h1 className="mt-1 text-2xl font-black text-balance sm:text-3xl">{activeLabel}</h1>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Muhtasari wa uendeshaji na shughuli za jukwaa.</p>
+            </div>
+            <div className="grid justify-items-end gap-2">
+              <button type="button" onClick={refreshFootballFeed} disabled={footballRefreshing} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground transition hover:brightness-110 disabled:opacity-60">
+                <RefreshCw aria-hidden="true" className={footballRefreshing ? 'animate-spin' : undefined} />
+                {footballRefreshing ? 'Inasasisha mechi…' : 'Sasisha mechi za leo'}
+              </button>
+              {footballNotice && <p role="status" className="text-sm text-muted-foreground">{footballNotice}</p>}
             </div>
           </header>
 
