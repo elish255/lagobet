@@ -25,6 +25,8 @@ const RESULT_CACHE_SECONDS = 900
 
 const MATCH_WINNER_NAME = /match winner|1x2|full ?time result/i
 const OVER_UNDER_NAME = /over\s*\/\s*under/i
+const EXACT_SCORE_NAME = /exact score/i
+const EXACT_SCORE_OUTCOME = /^(\d{1,3})\s*[:-]\s*(\d{1,3})$/
 const FIRST_HALF_NAME = /first half|1st half/i
 const SECOND_HALF_NAME = /second half|2nd half/i
 const OVER_UNDER_OUTCOME = /^(over|under)\s+(\d{1,2}(?:\.\d{1,2})?)$/i
@@ -56,6 +58,13 @@ function gradeMatchWinner(outcome: string, fullTime: Goals): GradedResult | null
   return side === winner ? 'won' : 'lost'
 }
 
+function gradeExactScore(outcome: string, fullTime: Goals): GradedResult | null {
+  const match = EXACT_SCORE_OUTCOME.exec(outcome.trim())
+  if (!match) return null
+  const isExact = Number(match[1]) === fullTime.home && Number(match[2]) === fullTime.away
+  return isExact ? 'won' : 'lost'
+}
+
 function gradeOverUnder(outcome: string, totalGoals: number): GradedResult | null {
   const match = OVER_UNDER_OUTCOME.exec(outcome.trim())
   if (!match) return null
@@ -81,6 +90,7 @@ function gradeSelection(selection: { market_id: number | null; market_name: stri
   const marketName = selection.market_name ?? ''
   const outcome = selection.outcome ?? ''
 
+  if (EXACT_SCORE_NAME.test(marketName)) return gradeExactScore(outcome, fullTime)
   if (OVER_UNDER_NAME.test(marketName)) {
     const goals = overUnderGoals(marketName, fullTime, parseScore(selection.halftime_score))
     return goals === null ? null : gradeOverUnder(outcome, goals)
