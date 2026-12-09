@@ -159,12 +159,14 @@ function isBettableEvent(event: SportsEvent) {
 async function saveEvents(sports: SportBucket[], events: SportsEvent[]) {
   const admin = createAdminClient()
   const now = new Date().toISOString()
+  const recentLiveCutoff = new Date(Date.now() - MAX_LIVE_AGE_MS).toISOString()
   const { error: deactivateError } = await admin
     .from('lagobet_events')
     .update({ is_active: false, updated_at: now })
     .in('sport', sports)
     .eq('is_demo', false)
     .like('provider_event_id', 'oddsapi:%')
+    .or(`status.neq.live,starts_at.lt.${recentLiveCutoff}`)
   if (deactivateError) return null
   if (events.length === 0) return []
 
