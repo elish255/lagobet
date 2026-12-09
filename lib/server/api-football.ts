@@ -56,6 +56,7 @@ type OutcomeOdds = { home: number; draw: number | null; away: number }
 const API_ROOT = 'https://v3.football.api-sports.io'
 // The Free plan allows 100 requests/day: 3 days x (3 odds pages + 1 fixtures) every 12h plus 2 live endpoints every 45min stays near 88.
 const API_CACHE_SECONDS = 43200
+export const FOOTBALL_FEED_CACHE_TAG = 'football-feed'
 const LIVE_CACHE_SECONDS = 2700
 const FIXTURE_DAYS = 3
 const ODDS_PAGES = 3
@@ -95,7 +96,7 @@ export async function fetchApi<T extends { errors?: Record<string, unknown> | st
   try {
     const response = await fetch(`${API_ROOT}${path}`, {
       headers: { 'x-apisports-key': key },
-      next: { revalidate: revalidateSeconds },
+      next: { revalidate: revalidateSeconds, tags: [FOOTBALL_FEED_CACHE_TAG] },
       signal: AbortSignal.timeout(8_000),
     })
     if (!response.ok) return null
