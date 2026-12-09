@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import { ChevronLeft, ChevronRight, EyeOff, RotateCcw, Trophy, X } from 'lucide-react'
 import BetCashout from '@/components/bet-cashout'
+import { useLiveScores } from '@/components/use-live-scores'
 import { requestSlipReuse, type ReuseSelection } from '@/lib/reuse-slip'
 import { formatDate, formatMoney } from '@/lib/wallet'
 
@@ -180,6 +181,8 @@ function BetCard({ bet, onOpen }: { bet: HistoryBet; onOpen: () => void }) {
 function BetDetail({ bet, onBack, onReuse }: { bet: HistoryBet; onBack: () => void; onReuse: (selections: ReuseSelection[]) => void }) {
   const reusable = reusableSelections(bet)
   const state = betState(bet)
+  const { data: liveScores } = useLiveScores(state === 'pending')
+  const liveEvents = new Map((liveScores?.events ?? []).map((event) => [event.id, event]))
 
   return (
     <div className="flex flex-col gap-3">
@@ -250,6 +253,7 @@ function BetDetail({ bet, onBack, onReuse }: { bet: HistoryBet; onBack: () => vo
             {bet.selections.map((selection, index) => {
               const result = selectionResult(bet, selection)
               const style = resultStyles[result]
+              const liveEvent = selection.eventId ? liveEvents.get(selection.eventId) : undefined
               return (
                 <li key={`${bet.id}-${index}`} className="flex items-start justify-between gap-3 py-3">
                   <div className="flex min-w-0 flex-col gap-0.5">
@@ -264,7 +268,15 @@ function BetDetail({ bet, onBack, onReuse }: { bet: HistoryBet; onBack: () => vo
                       {selection.odds.toFixed(2)}
                       <span className="sr-only">{style.label}</span>
                     </span>
-                    {selection.score && <span className="text-xs font-black tabular-nums">{selection.score}</span>}
+                    {liveEvent ? (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-black tabular-nums">
+                        <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] uppercase text-primary-foreground">Live</span>
+                        {liveEvent.home_score ?? 0} - {liveEvent.away_score ?? 0}
+                        {liveEvent.minute != null && <span className="text-muted-foreground">{liveEvent.minute}&apos;</span>}
+                      </span>
+                    ) : (
+                      selection.score && <span className="text-xs font-black tabular-nums">{selection.score}</span>
+                    )}
                   </div>
                 </li>
               )
