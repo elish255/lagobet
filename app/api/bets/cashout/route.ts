@@ -8,7 +8,7 @@ const reasonMessages: Record<string, string> = {
   bet_not_found: 'Dau hili halipatikani.',
   already_cashed_out: 'Dau hili tayari limelipwa kwa cash out.',
   bet_not_open: 'Dau hili halipo tena kwenye hali ya kucheza.',
-  match_not_live: 'Cash out inapatikana mechi ikiwa live tu.',
+  match_closed: 'Cash out haipatikani kwa mechi hii kwa sasa.',
   market_suspended: 'Soko la dau hili limesimamishwa kwa sasa.',
   odds_unavailable: 'Odds za sasa hazipatikani kwa dau hili.',
   value_too_low: 'Thamani ya cash out ni ndogo sana kwa sasa.',
