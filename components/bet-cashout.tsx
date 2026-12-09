@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
+import { CreditCard } from 'lucide-react'
 import { formatMoney } from '@/lib/wallet'
 
 export const cashoutBetStatuses = ['open', 'pending'] as const
@@ -62,9 +63,19 @@ export default function BetCashout({ betId }: { betId: string }) {
   if (!requested) {
     return (
       <div className="mt-2 flex flex-col gap-2">
-        <button type="button" onClick={() => setRequested(true)} className={buttonClassName}>
-          Request
-        </button>
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2">
+          <span className="flex items-center gap-2 text-sm font-medium text-card-foreground">
+            <CreditCard className="size-4" aria-hidden="true" />
+            Cashout
+          </span>
+          <button
+            type="button"
+            onClick={() => setRequested(true)}
+            className="min-h-9 rounded-md bg-primary px-4 text-sm font-black uppercase tracking-wide text-primary-foreground"
+          >
+            Request
+          </button>
+        </div>
         {feedback}
       </div>
     )
