@@ -73,21 +73,6 @@ const API_CACHE_SECONDS = 60
 const LIVE_STATES = new Set([2, 3, 4, 6, 7, 13])
 const CLOSED_STATES = new Set([5, 8, 9, 10, 11, 12, 14])
 
-async function deactivateSportmonksEvents() {
-  try {
-    const admin = createAdminClient()
-    const { error } = await admin
-      .from('lagobet_events')
-      .update({ is_active: false, updated_at: new Date().toISOString() })
-      .eq('sport', 'football')
-      .eq('is_demo', false)
-      .not('provider_event_id', 'is', null)
-    return !error
-  } catch {
-    return false
-  }
-}
-
 function darEsSalaamDate(offsetDays = 0) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Africa/Dar_es_Salaam',
@@ -245,7 +230,6 @@ function mapFixture(fixture: SportmonksFixture): FootballEvent | null {
 
 export async function getFootballEvents(): Promise<{ events: FootballEvent[]; status: FootballFeedStatus }> {
   if (!process.env.SPORTMONKS_API_TOKEN) {
-    await deactivateSportmonksEvents()
     return { events: [], status: 'missing_key' }
   }
 
@@ -257,7 +241,6 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
   }))
 
   if (responses.every((response) => response === null)) {
-    await deactivateSportmonksEvents()
     return { events: [], status: 'unavailable' }
   }
 
@@ -278,7 +261,6 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
   })
 
   if (sortedEvents.length === 0) {
-    await deactivateSportmonksEvents()
     return { events: [], status: 'empty' }
   }
 

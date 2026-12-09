@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { syncFinishedFixtureScores } from '@/lib/server/fixture-scores'
 
 type SelectionRow = {
@@ -40,7 +41,7 @@ export async function GET() {
   const eventIds = [...new Set(selectionsByBet.flat().map((selection) => selection.event_id))]
 
   const { data: events } = eventIds.length > 0
-    ? await supabase.from('lagobet_events').select('id, competition, home_team, away_team, starts_at').in('id', eventIds)
+    ? await createAdminClient().from('lagobet_events').select('id, competition, home_team, away_team, starts_at').in('id', eventIds)
     : { data: [] as EventRow[] }
   const eventsById = new Map(((events ?? []) as EventRow[]).map((event) => [event.id, event]))
 

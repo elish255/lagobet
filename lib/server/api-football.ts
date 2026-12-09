@@ -63,21 +63,6 @@ const FIXTURE_DAYS = 2
 const ODDS_PAGES = 3
 const LIVE_STATUSES = new Set(['1H', 'HT', '2H', 'ET', 'P', 'BT', 'LIVE', 'INT', 'SUSP'])
 
-async function deactivateApiEvents() {
-  try {
-    const admin = createAdminClient()
-    const { error } = await admin
-      .from('lagobet_events')
-      .update({ is_active: false, updated_at: new Date().toISOString() })
-      .eq('sport', 'football')
-      .eq('is_demo', false)
-      .or('provider_event_id.like.apisports:%,provider_event_id.like.football:%')
-    return !error
-  } catch {
-    return false
-  }
-}
-
 function darEsSalaamDate(offsetDays = 0) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Africa/Dar_es_Salaam',
@@ -196,7 +181,6 @@ function mapOdds(
 
 export async function getFootballEvents(): Promise<{ events: FootballEvent[]; status: FootballFeedStatus }> {
   if (!process.env.API_FOOTBALL_KEY) {
-    await deactivateApiEvents()
     return { events: [], status: 'missing_key' }
   }
 
@@ -209,7 +193,6 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
   ])
 
   if (upcomingByDate.every((result) => !result) && !live && fixturesByDate.every((result) => !result) && !liveFixtures) {
-    await deactivateApiEvents()
     return { events: [], status: 'unavailable' }
   }
 
@@ -236,7 +219,6 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
     })
 
   if (sortedEvents.length === 0) {
-    await deactivateApiEvents()
     return { events: [], status: 'empty' }
   }
 
