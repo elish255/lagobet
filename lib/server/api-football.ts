@@ -54,11 +54,11 @@ type ApiFootballFixturesResponse = {
 type OutcomeOdds = { home: number; draw: number | null; away: number }
 
 const API_ROOT = 'https://v3.football.api-sports.io'
-// The Free plan allows 100 requests/day: 3 days x (3 odds pages + 1 fixtures) every 12h plus 2 live endpoints every 45min stays near 88.
+// Free plan: only 2026-12-08 to 2026-12-10 are accessible and it allows 10 requests/minute, so two days (3 odds pages + 1 fixtures each) plus 2 live endpoints is about 10 requests per cache cycle.
 const API_CACHE_SECONDS = 43200
 export const FOOTBALL_FEED_CACHE_TAG = 'football-feed'
 const LIVE_CACHE_SECONDS = 2700
-const FIXTURE_DAYS = 3
+const FIXTURE_DAYS = 2
 const ODDS_PAGES = 3
 const LIVE_STATUSES = new Set(['1H', 'HT', '2H', 'ET', 'P', 'BT', 'LIVE', 'INT', 'SUSP'])
 
