@@ -41,6 +41,29 @@ type EventRow = {
   disabled_market_ids?: number[]
 }
 type Selection = { event: EventRow; market_id: number; market_name: string; outcome: string; odds: number }
+type RejectedLegReason = 'started' | 'ended' | 'live_odds' | 'market' | 'locked'
+const rejectedLegLabels: Record<RejectedLegReason, string> = {
+  started: 'Mechi imeshaanza — iondoe kwenye mkeka',
+  ended: 'Mechi haipatikani tena — iondoe kwenye mkeka',
+  live_odds: 'Odds za live hazipatikani kwa sasa — iondoe kwenye mkeka',
+  market: 'Chaguo hili halipatikani tena — iondoe kwenye mkeka',
+  locked: 'Odds za timu inayoongoza zimefungwa — iondoe kwenye mkeka',
+}
+
+function selectionKey(selection: { event: { id: string }; market_id: number; outcome: string }) {
+  return `${selection.event.id}:${selection.market_id}:${selection.outcome}`
+}
+
+function parseRejectedLegs(value: unknown): Record<string, RejectedLegReason> {
+  if (!Array.isArray(value)) return {}
+  const legs: Record<string, RejectedLegReason> = {}
+  for (const item of value as { event_id?: unknown; market_id?: unknown; outcome?: unknown; reason?: unknown }[]) {
+    if (typeof item?.event_id !== 'string' || typeof item.outcome !== 'string') continue
+    const reason = typeof item.reason === 'string' && item.reason in rejectedLegLabels ? (item.reason as RejectedLegReason) : 'ended'
+    legs[`${item.event_id}:${Number(item.market_id)}:${item.outcome}`] = reason
+  }
+  return legs
+}
 type FeedStatus = 'ready' | 'missing_key' | 'unavailable' | 'empty' | 'limited'
 type SharedSelection = { event_id: string; market_id: number; outcome: string }
 export type HomeFeed = {
@@ -267,6 +290,12 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
     const current = events.find((event) => event.id === selection.event.id) ?? selection.event
     return isLockedLiveOutcome(current, selection)
   })
+  const [rejectedLegs, setRejectedLegs] = useState<Record<string, RejectedLegReason>>({})
+  const flaggedSelections = selections.filter((selection) => unavailableSelections.includes(selection) || selectionKey(selection) in rejectedLegs)
+  const slipListRef = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    slipListRef.current?.querySelector('[data-rejected="true"]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [rejectedLegs])
   const [stakeInput, setStake] = useState<string | null>(null)
   const { data: publicSettings } = useSWR<PublicSettings>('/api/settings', fetchPublicSettings, { refreshInterval: 60_000 })
   const betLimits = publicSettings?.bets ?? DEFAULT_BET_LIMITS
@@ -499,6 +528,7 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
       return
     }
     setStakeError('')
+    setRejectedLegs({})
     setBusy(true)
     requestKey.current ??= crypto.randomUUID()
     try {
@@ -514,7 +544,10 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
       const result = await response.json()
       if (!response.ok) {
         if (isInsufficientBalanceMessage(result.error)) showInsufficientBalance({ needed: amount, balance: walletBalance })
-        else setStakeError(result.error ?? 'Imeshindikana kuweka dau.')
+        else {
+          setStakeError(result.error ?? 'Imeshindikana kuweka dau.')
+          setRejectedLegs(parseRejectedLegs(result.unavailable))
+        }
         return
       }
       requestKey.current = null
@@ -1041,12 +1074,13 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
                 <div className="flex justify-end border-b border-border px-3 py-2.5">
                   <button type="button" onClick={() => { requestKey.current = null; setSelections([]) }} className="text-xs font-bold text-crash">Futa betslip</button>
                 </div>
-                <ul>
+                <ul ref={slipListRef}>
                   {selections.map((selection) => {
                     const { event, market_name, outcome, odds } = selection
-                    const unavailable = unavailableSelections.includes(selection)
+                    const rejectedReason = rejectedLegs[selectionKey(selection)]
+                    const unavailable = flaggedSelections.includes(selection)
                     return (
-                      <li key={event.id} className={`flex items-start gap-2.5 border-b px-3 py-3 ${unavailable ? 'border-crash bg-crash/10' : 'border-border'}`}>
+                      <li key={event.id} data-rejected={unavailable} className={`flex items-start gap-2.5 border-b px-3 py-3 ${unavailable ? 'border-crash bg-crash/15 ring-2 ring-inset ring-crash' : 'border-border'}`}>
                         <button type="button" aria-label={`Ondoa dau la ${event.home_team} dhidi ya ${event.away_team}`} onClick={() => { requestKey.current = null; setSelections((items) => items.filter((item) => item.event.id !== event.id)) }} className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md border border-border bg-card text-muted-foreground transition hover:text-crash">
                           <X size={13} aria-hidden="true" />
                         </button>
@@ -1058,7 +1092,7 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
                           </p>}
                           <p className="truncate text-sm font-bold">{`${event.home_team} vs ${event.away_team}`}</p>
                           <p className="mt-0.5 truncate text-xs text-muted-foreground">{`${market_name} · ${outcome}`}</p>
-                          {unavailable && <p className="mt-1 text-[11px] font-bold text-crash">Haipatikani tena — ondoa chaguo hili</p>}
+                          {unavailable && <p className="mt-1 text-xs font-bold text-crash">{rejectedReason ? rejectedLegLabels[rejectedReason] : 'Haipatikani tena — ondoa chaguo hili'}</p>}
                         </div>
                         <span className="shrink-0 font-mono text-base font-bold tabular-nums text-brand-text">{odds.toFixed(2)}</span>
                       </li>
@@ -1097,6 +1131,8 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
                   </dl>
 
                   {unavailableSelections.length > 0 && <p role="alert" className="rounded-xl border border-crash/40 bg-crash/10 p-2.5 text-xs font-semibold leading-relaxed text-crash">Baadhi ya mechi hazipatikani tena. Ziondoe ili uweke dau.</p>}
+
+                  {flaggedSelections.length > 0 && <button type="button" onClick={() => { requestKey.current = null; setStakeError(''); setRejectedLegs({}); setSelections((items) => items.filter((item) => !flaggedSelections.includes(item))) }} className="min-h-11 w-full rounded-xl border border-crash bg-crash/10 px-4 text-xs font-extrabold uppercase tracking-wide text-crash transition hover:bg-crash/20">Ondoa mechi zenye alama nyekundu</button>}
 
                   <button type="button" onClick={placeBet} disabled={busy || unavailableSelections.length > 0} className={`h-13 w-full rounded-xl text-sm font-extrabold uppercase tracking-wide transition disabled:cursor-not-allowed ${!user || canPlace ? 'bg-primary text-primary-foreground hover:brightness-105' : 'bg-odd text-muted-foreground'}`}>
                     {busy ? 'Inatumwa…' : user ? 'Weka dau' : 'Ingia ili kubeti'}
