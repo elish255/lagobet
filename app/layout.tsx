@@ -4,12 +4,13 @@ import { AppInstallPrompt } from '@/components/app-install'
 import { BottomNav } from '@/components/bottom-nav'
 import InsufficientBalanceAlert from '@/components/insufficient-balance-alert'
 import { LanguageProvider } from '@/components/language-provider'
-import { Geist, Geist_Mono } from 'next/font/google'
+import { THEME_INIT_SCRIPT } from '@/lib/theme'
+import { Barlow_Condensed, Manrope } from 'next/font/google'
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
-const geist = Geist({ subsets: ['latin'], variable: '--font-geist-sans' })
-const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' })
+const manrope = Manrope({ subsets: ['latin'], variable: '--font-manrope' })
+const barlowCondensed = Barlow_Condensed({ subsets: ['latin'], weight: ['600', '700', '900'], variable: '--font-barlow' })
 
 export const metadata: Metadata = {
   title: 'Lagobet — Michezo, ratiba na pochi',
@@ -27,8 +28,11 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  colorScheme: 'dark',
-  themeColor: '#ffffff',
+  colorScheme: 'light dark',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#141a22' },
+  ],
   userScalable: true,
 }
 
@@ -38,8 +42,12 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="sw" className={`${geist.variable} ${geistMono.variable} bg-background`}>
-      <body className="font-sans antialiased pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+    // The inline script sets the saved theme class before first paint, which React cannot know about on the server.
+    <html lang="sw" suppressHydrationWarning className={`${manrope.variable} ${barlowCondensed.variable} bg-background`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="font-sans antialiased pb-[calc(4.5rem+env(safe-area-inset-bottom))] xl:pb-0">
         <LanguageProvider>
           {children}
           <InsufficientBalanceAlert />

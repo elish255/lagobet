@@ -5,6 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-barlow), ui-sans-serif, system-ui, sans-serif;
   --color-sidebar-ring: var(--ring);
   --color-sidebar-border: var(--border);
   --color-sidebar-accent-foreground: var(--foreground);
@@ -39,6 +41,15 @@
   --color-popover: var(--card);
   --color-card-foreground: var(--foreground);
   --color-card: var(--card);
+  --color-surface: var(--surface);
+  --color-odd: var(--odd);
+  --color-up: var(--up);
+  --color-scrim: var(--scrim);
+  --color-on-media: var(--on-media);
+  --color-fab-from: var(--fab-from);
+  --color-fab-to: var(--fab-to);
+  --color-pitch-from: var(--pitch-from);
+  --color-pitch-to: var(--pitch-to);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
   --radius-sm: calc(var(--radius) * 0.6);
@@ -50,24 +61,54 @@
 
 :root {
   color-scheme: light;
---background: #ffffff;
---foreground: #0b1020;
---card: #eceff5;
-  --primary: #22d34a;
-  --primary-foreground: #04120a;
-  --brand-text: #1f5fa8;
+  --background: #edf0f4;
+  --foreground: #0c1219;
+  --card: #ffffff;
+  --surface: #f5f7fa;
+  --odd: #f0f3f7;
+  --primary: #8cd400;
+  --primary-foreground: #0a0d12;
+  /* Lime fails contrast as text on light surfaces, so accent text uses a darker green there. */
+  --brand-text: #3f7a00;
   --brand-deep: #06200f;
   --brand-gold: #f5b400;
-  --secondary: #1f5fa8;
+  --secondary: #1e7fe0;
   --secondary-foreground: #ffffff;
---muted-foreground: #4a5367;
---border: #c7cfdd;
-  --ring: #22d34a;
+  --muted-foreground: #5d6b79;
+  --border: #dde2e9;
+  --ring: #8cd400;
   --destructive: #d7a352;
-  --crash: #f0425a;
-    --khaki: #c98a12;
-  --aviator-glow: #1f5fa8;
+  --crash: #e0343a;
+  --up: #12a65b;
+  --khaki: #c98a12;
+  --aviator-glow: #1e7fe0;
+  --scrim: #05080c;
+  --on-media: #ffffff;
+  --fab-from: #f97316;
+  --fab-to: #ef4444;
+  --pitch-from: #1a5c2a;
+  --pitch-to: #2ea043;
   --radius: 0.75rem;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0a0d12;
+  --foreground: #f2f5f8;
+  --card: #141a22;
+  --surface: #1b222c;
+  --odd: #1e2631;
+  --primary: #c8f73c;
+  --primary-foreground: #0a0d12;
+  --brand-text: #c8f73c;
+  --secondary: #39a0ff;
+  --secondary-foreground: #0a0d12;
+  --muted-foreground: #8a97a6;
+  --border: #262d38;
+  --ring: #c8f73c;
+  --crash: #ff6b6b;
+  --up: #3dd68c;
+  --aviator-glow: #39a0ff;
 }
 
 @keyframes lagobet-fade-in {
@@ -97,6 +138,28 @@
   }
   100% {
     transform: translateX(200%);
+  }
+}
+
+@keyframes lagobet-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes lagobet-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -131,6 +194,13 @@
   }
 }
 
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -146,7 +216,7 @@
   button, input {
     font: inherit;
   }
-  button:focus-visible, input:focus-visible {
+  button:focus-visible, input:focus-visible, a:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }

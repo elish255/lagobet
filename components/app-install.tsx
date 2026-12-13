@@ -30,12 +30,12 @@ function AppInstallDialog({ onClose }: { onClose: () => void }) {
   const title = isSwahili ? 'Pakua app ya Lagobet' : 'Download the Lagobet app'
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center">
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="relative w-full max-w-sm rounded-2xl border border-brand-gold/40 bg-brand-deep p-6 text-background shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim/60 p-4 sm:items-center">
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="relative w-full max-w-sm rounded-2xl border border-brand-gold/40 bg-brand-deep p-6 text-on-media shadow-xl">
         <button
           type="button"
           onClick={onClose}
-          className="absolute right-3 top-3 grid size-9 place-items-center rounded-lg text-background/70 transition hover:text-brand-gold"
+          className="absolute right-3 top-3 grid size-9 place-items-center rounded-lg text-on-media/70 transition hover:text-brand-gold"
           aria-label={isSwahili ? 'Funga' : 'Close'}
         >
           <X size={18} aria-hidden="true" />
@@ -43,11 +43,11 @@ function AppInstallDialog({ onClose }: { onClose: () => void }) {
         <span className="grid size-12 place-items-center rounded-xl bg-brand-gold text-brand-deep">
           <Download size={24} aria-hidden="true" />
         </span>
-        <h2 id={titleId} className="mt-4 text-lg font-black text-background">{title}</h2>
+        <h2 id={titleId} className="mt-4 text-lg font-black text-on-media">{title}</h2>
 
         {canPrompt && (
           <>
-            <p className="mt-2 text-sm leading-relaxed text-background/75">
+            <p className="mt-2 text-sm leading-relaxed text-on-media/75">
               {isSwahili
                 ? 'Ruhusu kupakua app ili upate odds, live na salio lako kwa haraka zaidi, bila kufungua browser.'
                 : 'Allow the download to get odds, live matches and your balance faster, without opening the browser.'}
@@ -56,7 +56,7 @@ function AppInstallDialog({ onClose }: { onClose: () => void }) {
               <button type="button" autoFocus onClick={handleInstall} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground transition hover:brightness-110">
                 {isSwahili ? 'Ruhusu kupakua' : 'Allow download'}
               </button>
-              <button type="button" onClick={onClose} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg border border-background/30 px-4 text-sm font-bold text-background transition hover:border-brand-gold">
+              <button type="button" onClick={onClose} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg border border-on-media/30 px-4 text-sm font-bold text-on-media transition hover:border-brand-gold">
                 {isSwahili ? 'Sio sasa' : 'Not now'}
               </button>
             </div>
@@ -65,7 +65,7 @@ function AppInstallDialog({ onClose }: { onClose: () => void }) {
 
         {!canPrompt && (
           <>
-            <p className="mt-2 text-sm leading-relaxed text-background/75">
+            <p className="mt-2 text-sm leading-relaxed text-on-media/75">
               {isIOS
                 ? isSwahili
                   ? 'Gusa kitufe cha Share chini ya browser, kisha chagua Add to Home Screen.'
