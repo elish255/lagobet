@@ -29,7 +29,9 @@ type LiveScore = { home: number; away: number }
 type SportBucket = Exclude<SportKey, 'formula1'>
 
 const API_ROOT = 'https://api.the-odds-api.com/v4'
-const CACHE_SECONDS = 60
+const ODDS_CACHE_SECONDS = 5 * 60
+const SCORES_CACHE_SECONDS = 5 * 60
+const SPORTS_CACHE_SECONDS = 12 * 60 * 60
 const MAX_EVENTS_PER_SPORT = 60
 const sportBuckets: Array<{ sport: SportBucket; matches: (key: string, group: string) => boolean }> = [
   { sport: 'football', matches: (key) => key.startsWith('soccer_') },
@@ -48,12 +50,12 @@ const sportBuckets: Array<{ sport: SportBucket; matches: (key: string, group: st
   { sport: 'volleyball', matches: (key) => key.startsWith('volleyball_') },
 ]
 
-async function request<T>(url: URL): Promise<T | null> {
+async function request<T>(url: URL, revalidateSeconds = ODDS_CACHE_SECONDS): Promise<T | null> {
   const key = process.env.ODDS_API_KEY
   if (!key) return null
   url.searchParams.set('apiKey', key)
   try {
-    const response = await fetch(url, { next: { revalidate: CACHE_SECONDS }, signal: AbortSignal.timeout(8_000) })
+    const response = await fetch(url, { next: { revalidate: revalidateSeconds }, signal: AbortSignal.timeout(8_000) })
     if (!response.ok) return null
     return (await response.json()) as T
   } catch {
@@ -129,7 +131,7 @@ const SCORES_LOOKBACK_DAYS = 1
 async function fetchLiveScores(apiSportKey: string) {
   const url = new URL(`${API_ROOT}/sports/${encodeURIComponent(apiSportKey)}/scores`)
   url.searchParams.set('daysFrom', String(SCORES_LOOKBACK_DAYS))
-  const response = await request<ApiScoreEvent[]>(url)
+  const response = await request<ApiScoreEvent[]>(url, SCORES_CACHE_SECONDS)
   const scores = new Map<string, LiveScore>()
   for (const event of response ?? []) {
     const home = event.scores?.find((score) => score.name === event.home_team)
@@ -207,7 +209,7 @@ export async function getOddsApiEvents(options: { excludeSports?: SportKey[] } =
   }
 
   const sportsUrl = new URL(`${API_ROOT}/sports`)
-  const apiSports = await request<ApiSport[]>(sportsUrl)
+  const apiSports = await request<ApiSport[]>(sportsUrl, SPORTS_CACHE_SECONDS)
   if (!apiSports) return { events: [], statuses }
 
   const activeSports = apiSports.filter((sport) => sport.active)
@@ -225,18 +227,10 @@ export async function getOddsApiEvents(options: { excludeSports?: SportKey[] } =
   const results = await Promise.all(selected.map(async ({ sport, apiSport }) => {
     const oddsUrl = new URL(`${API_ROOT}/sports/${encodeURIComponent(apiSport.key)}/odds`)
     oddsUrl.searchParams.set('regions', 'eu')
-    oddsUrl.searchParams.set('markets', 'h2h,spreads,totals,h2h_3_way,alternate_spreads,alternate_totals')
+    oddsUrl.searchParams.set('markets', 'h2h')
     oddsUrl.searchParams.set('oddsFormat', 'decimal')
     oddsUrl.searchParams.set('dateFormat', 'iso')
-    let response = await request<ApiEvent[]>(oddsUrl)
-    if (!response) {
-      oddsUrl.searchParams.set('markets', 'h2h,spreads,totals')
-      response = await request<ApiEvent[]>(oddsUrl)
-    }
-    if (!response) {
-      oddsUrl.searchParams.set('markets', 'h2h')
-      response = await request<ApiEvent[]>(oddsUrl)
-    }
+    const response = await request<ApiEvent[]>(oddsUrl)
     if (!response) {
       statuses[sport] = 'unavailable'
       return { sport, successful: false, events: [] as SportsEvent[] }
