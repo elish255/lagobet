@@ -2,58 +2,39 @@
 
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { useCallback, useState, useSyncExternalStore, type MouseEvent } from 'react'
-import { Activity, ClipboardList, House, Ticket, UserRound, type LucideIcon } from 'lucide-react'
+import { useCallback, useState, type MouseEvent } from 'react'
+import { ClipboardList, House, Radio, UserRound, Volleyball, type LucideIcon } from 'lucide-react'
 import MyBetsSheet from '@/components/my-bets-sheet'
 
-type NavKey = 'home' | 'live' | 'betslip' | 'bets' | 'me'
+type NavKey = 'home' | 'sports' | 'live' | 'bets' | 'account'
 type NavItem = { key: NavKey; label: string; href: string; icon: LucideIcon; scrollTargetId?: string }
 
 const NAV_ITEMS: NavItem[] = [
   { key: 'home', label: 'Home', href: '/', icon: House },
-  { key: 'live', label: 'Live', href: '/?tab=live', icon: Activity, scrollTargetId: 'matches' },
-  { key: 'betslip', label: 'BETSLIP', href: '/?tab=betslip', icon: Ticket, scrollTargetId: 'bet-slip' },
+  { key: 'sports', label: 'Michezo', href: '/?tab=sports', icon: Volleyball, scrollTargetId: 'matches' },
+  { key: 'live', label: 'Live', href: '/?tab=live', icon: Radio, scrollTargetId: 'matches' },
   { key: 'bets', label: 'My Bets', href: '/account#bets-history', icon: ClipboardList },
-  { key: 'me', label: 'Me', href: '/account', icon: UserRound },
+  { key: 'account', label: 'Akaunti', href: '/account', icon: UserRound },
 ]
 
-let betslipCount = 0
-const betslipListeners = new Set<() => void>()
-
-export function setBetslipCount(count: number) {
-  if (count === betslipCount) return
-  betslipCount = count
-  betslipListeners.forEach((listener) => listener())
-}
-
-function subscribeToBetslipCount(listener: () => void) {
-  betslipListeners.add(listener)
-  return () => {
-    betslipListeners.delete(listener)
-  }
-}
-
-function getBetslipCount() {
-  return betslipCount
-}
-
-function getServerBetslipCount() {
-  return 0
-}
-
 function activeKeyFor(pathname: string, tab: string | null): NavKey | null {
-  if (pathname === '/account') return 'me'
+  if (pathname === '/account') return 'account'
   if (pathname !== '/') return null
-  if (tab === 'live' || tab === 'betslip') return tab
+  if (tab === 'live' || tab === 'sports') return tab
   return 'home'
 }
 
-const navItemClass = 'flex flex-col items-center gap-1 rounded-lg py-1 text-xs font-bold transition'
+// Label spans set suppressHydrationWarning: the language provider translates DOM text before this Suspense boundary hydrates.
+const itemClass = 'relative flex flex-col items-center justify-center gap-1'
+const labelClass = (active: boolean) => `text-[11px] leading-none ${active ? 'font-bold text-brand-text' : 'font-medium text-muted-foreground'}`
+
+function ActiveBar() {
+  return <span className="absolute left-1/2 top-0 h-[3px] w-5 -translate-x-1/2 rounded-full bg-primary" aria-hidden="true" />
+}
 
 export function BottomNav() {
   const pathname = usePathname()
   const tab = useSearchParams().get('tab')
-  const count = useSyncExternalStore(subscribeToBetslipCount, getBetslipCount, getServerBetslipCount)
   const [betsOpen, setBetsOpen] = useState(false)
   const closeBets = useCallback(() => setBetsOpen(false), [])
   const activeKey = activeKeyFor(pathname, tab)
@@ -74,58 +55,40 @@ export function BottomNav() {
 
   return (
     <>
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-background/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden" aria-label="Urambazaji wa chini">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid h-[calc(3.5rem+env(safe-area-inset-bottom))] grid-cols-5 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_16px_rgb(0_0_0/0.07)] xl:hidden" aria-label="Urambazaji wa chini">
         {NAV_ITEMS.map((item) => {
           const active = activeKey === item.key
           const Icon = item.icon
+          const iconClass = active ? 'text-brand-text' : 'text-muted-foreground'
 
           if (item.key === 'bets') {
             return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setBetsOpen(true)}
-                aria-haspopup="dialog"
-                aria-expanded={betsOpen}
-                className={`${navItemClass} text-muted-foreground`}
-              >
-                <Icon size={19} aria-hidden="true" />
-                <span>{item.label}</span>
+              <button key={item.key} type="button" onClick={() => setBetsOpen(true)} aria-haspopup="dialog" aria-expanded={betsOpen} className={itemClass}>
+                <Icon size={20} aria-hidden="true" className={iconClass} />
+                <span suppressHydrationWarning className={labelClass(false)}>{item.label}</span>
               </button>
             )
           }
 
           const onClick = (event: MouseEvent<HTMLAnchorElement>) => switchHomeTab(event, item)
 
-          if (item.key === 'betslip') {
+          if (item.key === 'live') {
             return (
-              <Link
-                key={item.key}
-                href={item.href}
-                onClick={onClick}
-                aria-current={active ? 'page' : undefined}
-                aria-label={`Betslip, machaguo ${count}`}
-                className="relative -mt-7 flex flex-col items-center gap-1 text-xs font-black text-primary"
-              >
-                <span className={`relative grid size-14 place-items-center rounded-full ring-4 ring-background ${active ? 'bg-primary text-primary-foreground' : 'bg-card text-primary'}`}>
-                  <Icon size={22} aria-hidden="true" />
-                  {count > 0 && <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-foreground text-xs text-background">{count}</span>}
+              <Link key={item.key} href={item.href} onClick={onClick} aria-current={active ? 'page' : undefined} aria-label="Mechi za live" className="flex items-start justify-center">
+                <span className={`relative -mt-4 flex size-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-full border-[3px] border-card bg-gradient-to-br text-on-media shadow-lg ${active ? 'from-fab-to to-crash' : 'from-pitch-from to-pitch-to'}`}>
+                  <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-fab-to ring-2 ring-fab-to/35" aria-hidden="true" />
+                  <Icon size={18} aria-hidden="true" />
+                  <span className="text-[9px] font-extrabold uppercase leading-none tracking-wider">Live</span>
                 </span>
-                <span>{item.label}</span>
               </Link>
             )
           }
 
           return (
-            <Link
-              key={item.key}
-              href={item.href}
-              onClick={onClick}
-              aria-current={active ? 'page' : undefined}
-              className={`${navItemClass} ${active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}
-            >
-              <Icon size={19} aria-hidden="true" />
-              <span>{item.label}</span>
+            <Link key={item.key} href={item.href} onClick={onClick} aria-current={active ? 'page' : undefined} className={itemClass}>
+              {active && <ActiveBar />}
+              <Icon size={20} aria-hidden="true" className={iconClass} />
+              <span suppressHydrationWarning className={labelClass(active)}>{item.label}</span>
             </Link>
           )
         })}

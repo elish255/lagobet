@@ -33,18 +33,23 @@ const ODDS_CACHE_SECONDS = 5 * 60
 const SCORES_CACHE_SECONDS = 5 * 60
 const SPORTS_CACHE_SECONDS = 12 * 60 * 60
 const MAX_EVENTS_PER_SPORT = 60
-const sportBuckets: Array<{ sport: SportBucket; matches: (key: string, group: string) => boolean }> = [
-  { sport: 'football', matches: (key) => key.startsWith('soccer_') },
+// Each bucket loads a single league to keep credit usage flat, so the league must be the one that is actually in play most often.
+const sportBuckets: Array<{ sport: SportBucket; matches: (key: string, group: string) => boolean; preferred?: string[] }> = [
+  {
+    sport: 'football',
+    matches: (key) => key.startsWith('soccer_'),
+    preferred: ['soccer_epl', 'soccer_spain_la_liga', 'soccer_italy_serie_a', 'soccer_germany_bundesliga', 'soccer_france_ligue_one', 'soccer_uefa_champs_league'],
+  },
   { sport: 'afl', matches: (key) => key.startsWith('aussierules_') },
-  { sport: 'baseball', matches: (key) => key.startsWith('baseball_') },
+  { sport: 'baseball', matches: (key) => key.startsWith('baseball_'), preferred: ['baseball_mlb'] },
   { sport: 'nba', matches: (key) => key === 'basketball_nba' },
   { sport: 'basketball', matches: (key) => key.startsWith('basketball_') && key !== 'basketball_nba' },
   { sport: 'cricket', matches: (key) => key.startsWith('cricket_') },
   { sport: 'golf', matches: (key, group) => key.startsWith('golf_') || group.toLowerCase().includes('golf') },
   { sport: 'handball', matches: (key) => key.startsWith('handball_') },
-  { sport: 'hockey', matches: (key) => key.startsWith('icehockey_') },
+  { sport: 'hockey', matches: (key) => key.startsWith('icehockey_'), preferred: ['icehockey_nhl'] },
   { sport: 'mma', matches: (key) => key.startsWith('mma_') },
-  { sport: 'nfl', matches: (key) => key.startsWith('americanfootball_') },
+  { sport: 'nfl', matches: (key) => key.startsWith('americanfootball_'), preferred: ['americanfootball_nfl'] },
   { sport: 'rugby', matches: (key) => key.startsWith('rugbyleague_') || key.startsWith('rugbyunion_') },
   { sport: 'tennis', matches: (key) => key.startsWith('tennis_') },
   { sport: 'volleyball', matches: (key) => key.startsWith('volleyball_') },
@@ -126,11 +131,9 @@ function mapEvent(event: ApiEvent, sport: SportBucket, competition: string): Spo
   }
 }
 
-const SCORES_LOOKBACK_DAYS = 1
-
+// Omitting daysFrom returns live and upcoming games only, which costs 1 credit instead of 2.
 async function fetchLiveScores(apiSportKey: string) {
   const url = new URL(`${API_ROOT}/sports/${encodeURIComponent(apiSportKey)}/scores`)
-  url.searchParams.set('daysFrom', String(SCORES_LOOKBACK_DAYS))
   const response = await request<ApiScoreEvent[]>(url, SCORES_CACHE_SECONDS)
   const scores = new Map<string, LiveScore>()
   for (const event of response ?? []) {
@@ -214,9 +217,10 @@ export async function getOddsApiEvents(options: { excludeSports?: SportKey[] } =
 
   const activeSports = apiSports.filter((sport) => sport.active)
   const excludedSports = new Set(options.excludeSports ?? [])
-  const selected = sportBuckets.flatMap(({ sport, matches }) => {
+  const selected = sportBuckets.flatMap(({ sport, matches, preferred = [] }) => {
     if (excludedSports.has(sport)) return []
-    const match = activeSports.find((item) => matches(item.key, item.group))
+    const candidates = activeSports.filter((item) => matches(item.key, item.group))
+    const match = preferred.flatMap((key) => candidates.filter((item) => item.key === key))[0] ?? candidates[0]
     return match ? [{ sport, apiSport: match }] : []
   })
   if (selected.length === 0) {
