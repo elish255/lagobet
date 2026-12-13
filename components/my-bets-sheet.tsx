@@ -46,7 +46,7 @@ const betTabs: { value: BetTab; label: string; emptyMessage: string }[] = [
 
 const betStateBadge: Record<BetState, { label: string; className: string }> = {
   pending: { label: 'Inasubiri', className: 'bg-card text-muted-foreground border border-border' },
-  won: { label: 'Imeshinda', className: 'bg-primary/15 text-primary ring-1 ring-primary' },
+  won: { label: 'Imeshinda', className: 'bg-primary/15 text-brand-text ring-1 ring-primary' },
   lost: { label: 'Imepoteza', className: 'bg-crash text-foreground' },
   cashout: { label: 'Cash out', className: 'bg-primary text-primary-foreground' },
   void: { label: 'Imefutwa', className: 'bg-card text-muted-foreground border border-border' },
@@ -54,7 +54,7 @@ const betStateBadge: Record<BetState, { label: string; className: string }> = {
 
 const resultStyles: Record<SelectionResult, { label: string; dot: string; text: string; pill: string }> = {
   pending: { label: 'Inasubiri', dot: 'bg-muted-foreground', text: 'text-foreground', pill: 'border-border' },
-  won: { label: 'Imeshinda', dot: 'bg-primary', text: 'text-primary', pill: 'border-primary' },
+  won: { label: 'Imeshinda', dot: 'bg-primary', text: 'text-brand-text', pill: 'border-primary' },
   lost: { label: 'Imepoteza', dot: 'bg-crash', text: 'text-crash', pill: 'border-crash' },
   void: { label: 'Imefutwa', dot: 'border border-muted-foreground bg-transparent', text: 'text-muted-foreground', pill: 'border-border' },
 }
@@ -126,11 +126,15 @@ function payoutAmount(bet: HistoryBet) {
   return bet.possible_payout_tzs
 }
 
-function SummaryRow({ label, value, strong = false, accent = false }: { label: string; value: string; strong?: boolean; accent?: boolean }) {
+function payoutProfit(bet: HistoryBet) {
+  return Math.max(0, Number(bet.possible_payout_tzs) - Number(bet.stake_tzs))
+}
+
+function SummaryRow({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-3 py-2.5">
-      <dt className={`text-xs uppercase tracking-wide ${strong ? 'font-black text-foreground' : 'font-semibold text-muted-foreground'}`}>{label}</dt>
-      <dd className={`tabular-nums ${strong ? 'text-base font-black' : 'text-sm font-bold'} ${accent ? 'text-primary' : ''}`}>{value}</dd>
+    <div className="flex items-center justify-between gap-3 py-3.5">
+      <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</dt>
+      <dd className={`font-mono text-base font-bold tabular-nums ${accent ? 'text-brand-text' : ''}`}>{value}</dd>
     </div>
   )
 }
@@ -208,98 +212,93 @@ function BetDetail({ bet, onBack, onReuse }: { bet: HistoryBet; onBack: () => vo
   const liveEvents = new Map((liveScores?.events ?? []).map((event) => [event.id, event]))
 
   return (
-    <div className="flex flex-col gap-3">
-      <button type="button" onClick={onBack} className="inline-flex min-h-11 items-center gap-1 self-start text-sm font-black">
-        <ChevronLeft aria-hidden="true" size={18} />
-        Dau #{shortBetId(bet.id)}
-      </button>
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <button type="button" onClick={onBack} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg pr-2 text-sm font-semibold text-muted-foreground transition hover:text-foreground">
+            <ChevronLeft aria-hidden="true" size={18} />
+            Rudi
+          </button>
+          <h3 className="truncate text-lg font-black">Tiketi ya dau</h3>
+        </div>
+        <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-black ${betStateBadge[state].className}`}>{betStateBadge[state].label}</span>
+      </div>
 
-      <article className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3">
-        {state === 'won' && (
-          <div className="flex items-center gap-3 rounded-lg bg-primary/10 p-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
-              <Trophy aria-hidden="true" size={20} />
-            </span>
-            <div className="flex flex-col">
-              <span className="text-xs text-muted-foreground">Hongera kwa ushindi wa</span>
-              <span className="text-xl font-black tabular-nums text-primary">{formatMoney(payoutAmount(bet))}</span>
-            </div>
+      {state === 'won' && (
+        <div className="flex items-center gap-4 rounded-2xl bg-gradient-to-r from-brand-deep to-pitch-from p-5 text-on-media">
+          <Trophy aria-hidden="true" size={40} className="shrink-0 text-brand-gold" />
+          <p className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-sm text-on-media/75">Tiketi hii imeshinda</span>
+            <span className="font-mono text-3xl font-bold leading-none tabular-nums text-primary">{formatMoney(payoutAmount(bet))}</span>
+          </p>
+        </div>
+      )}
+
+      <article className="overflow-hidden rounded-2xl border border-border bg-card">
+        <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3.5">
+          <h4 className="text-base font-black">{betTypeLabel(bet)}</h4>
+          <span className="font-mono text-sm font-semibold tabular-nums text-muted-foreground">#{shortBetId(bet.id)}</span>
+        </header>
+
+        {bet.selections.length > 1 && (
+          <div className="border-b border-border px-4 py-3">
+            <ResultCounters bet={bet} />
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h3 className="text-sm font-black">{betTypeLabel(bet)}</h3>
-            <span className="grid min-w-6 place-items-center rounded-full bg-background px-1.5 text-xs font-bold">{bet.selections.length}</span>
-          </div>
-          <StateBadge bet={bet} />
-        </div>
-        <ResultCounters bet={bet} />
-
-        <div className="flex flex-col gap-3 rounded-lg bg-background p-3">
-          <dl className="flex flex-col divide-y divide-border">
-            <SummaryRow label="Odds" value={Number(bet.total_odds).toFixed(2)} />
-            <SummaryRow label="Stake" value={formatMoney(bet.stake_tzs)} />
-            {state !== 'lost' && <SummaryRow label="Ushindi unaowezekana" value={formatMoney(bet.possible_payout_tzs)} />}
-            {state !== 'lost' && (
-              <SummaryRow
-                label={state === 'cashout' ? 'Umelipwa' : 'Malipo'}
-                value={formatMoney(payoutAmount(bet))}
-                strong
-                accent={state === 'won' || state === 'cashout'}
-              />
-            )}
-          </dl>
-          {isOpenBet(bet) && (
-            <div className="border-t border-border pt-3">
-              <p className="text-xs font-semibold uppercase text-muted-foreground">Cash out</p>
-              <BetCashout betId={bet.id} />
-            </div>
+        <dl className="flex flex-col divide-y divide-border px-4">
+          <SummaryRow label="Odds" value={Number(bet.total_odds).toFixed(2)} />
+          <SummaryRow label="Dau" value={formatMoney(bet.stake_tzs)} />
+          {state !== 'lost' && <SummaryRow label="Ushindi unaowezekana" value={formatMoney(payoutProfit(bet))} />}
+          {state !== 'lost' && (
+            <SummaryRow
+              label={state === 'cashout' ? 'Umelipwa' : 'Malipo'}
+              value={formatMoney(payoutAmount(bet))}
+              accent={state === 'won' || state === 'cashout'}
+            />
           )}
-        </div>
+        </dl>
 
-        <button
-          type="button"
-          onClick={() => onReuse(reusable)}
-          disabled={reusable.length === 0}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-black uppercase transition hover:border-primary disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <RotateCcw aria-hidden="true" size={16} />
-          Re-use
-          <span className="grid min-w-5 place-items-center rounded-full bg-card px-1.5 text-xs">{reusable.length}</span>
-        </button>
+        {isOpenBet(bet) && (
+          <div className="border-t border-border px-4 py-3">
+            <p className="text-xs font-semibold uppercase text-muted-foreground">Cash out</p>
+            <BetCashout betId={bet.id} />
+          </div>
+        )}
 
         {bet.selections.length === 0 ? (
-          <p className="py-4 text-center text-sm text-muted-foreground">Hakuna chaguo lililorekodiwa.</p>
+          <p className="border-t border-border px-4 py-6 text-center text-sm text-muted-foreground">Hakuna chaguo lililorekodiwa.</p>
         ) : (
-          <ul className="flex flex-col divide-y divide-border">
+          <ul className="flex flex-col divide-y divide-border border-t border-border">
             {bet.selections.map((selection, index) => {
               const result = selectionResult(bet, selection)
               const style = resultStyles[result]
               const liveEvent = selection.eventId ? liveEvents.get(selection.eventId) : undefined
               return (
-                <li key={`${bet.id}-${index}`} className="flex items-start justify-between gap-3 py-3">
+                <li key={`${bet.id}-${index}`} className="flex flex-col gap-2 px-4 py-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-xs text-muted-foreground">{selection.startsAt ? formatDate(selection.startsAt) : ''}</span>
+                    <span className="flex shrink-0 items-center gap-2.5 font-mono text-sm font-bold tabular-nums">
+                      <span className={`inline-flex items-center gap-1.5 ${style.text}`}>
+                        <span aria-hidden="true" className={`size-2 rounded-full ${style.dot}`} />
+                        {selection.odds.toFixed(2)}
+                        <span className="sr-only">{style.label}</span>
+                      </span>
+                      {liveEvent ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="rounded bg-primary px-1.5 py-0.5 font-sans text-[10px] font-black uppercase text-primary-foreground">Live</span>
+                          {liveEvent.home_score ?? 0}-{liveEvent.away_score ?? 0}
+                          {liveEvent.minute != null && <span className="text-muted-foreground">{liveEvent.minute}&apos;</span>}
+                        </span>
+                      ) : (
+                        selection.score && <span className="text-muted-foreground">{selection.score}</span>
+                      )}
+                    </span>
+                  </div>
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    {selection.startsAt && <span className="text-xs text-muted-foreground">{formatDate(selection.startsAt)}</span>}
                     <span className="text-sm font-bold text-pretty">{selection.match}</span>
                     {selection.competition && <span className="text-xs text-muted-foreground">{selection.competition}</span>}
-                    <span className="text-xs font-black">{[selection.marketName, selection.outcome].filter(Boolean).join(' - ')}</span>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-0.5">
-                    <span className={`inline-flex items-center gap-1.5 text-sm font-black tabular-nums ${style.text}`}>
-                      <span aria-hidden="true" className={`size-2 rounded-full ${style.dot}`} />
-                      {selection.odds.toFixed(2)}
-                      <span className="sr-only">{style.label}</span>
-                    </span>
-                    {liveEvent ? (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-black tabular-nums">
-                        <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] uppercase text-primary-foreground">Live</span>
-                        {liveEvent.home_score ?? 0} - {liveEvent.away_score ?? 0}
-                        {liveEvent.minute != null && <span className="text-muted-foreground">{liveEvent.minute}&apos;</span>}
-                      </span>
-                    ) : (
-                      selection.score && <span className="text-xs font-black tabular-nums">{selection.score}</span>
-                    )}
+                    <span className="text-xs font-black">{[selection.marketName, selection.outcome].filter(Boolean).join(' · ')}</span>
                   </div>
                 </li>
               )
@@ -307,18 +306,28 @@ function BetDetail({ bet, onBack, onReuse }: { bet: HistoryBet; onBack: () => vo
           </ul>
         )}
 
-        <div className="flex flex-col items-center gap-2 border-t border-border pt-3 text-center">
-          <p className="text-xs text-muted-foreground">Dau liliwekwa {formatDate(bet.created_at)}</p>
-          <ul aria-label="Maana ya rangi" className="flex flex-wrap items-center justify-center gap-3 text-xs text-muted-foreground">
-            {legendOrder.map((result) => (
-              <li key={result} className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true" className={`size-2 rounded-full ${resultStyles[result].dot}`} />
-                {resultStyles[result].label}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <p className="border-t border-border bg-background px-4 py-3 text-center text-xs text-muted-foreground">Dau liliwekwa {formatDate(bet.created_at)}</p>
       </article>
+
+      <ul aria-label="Maana ya rangi" className="flex flex-wrap items-center justify-center gap-3 text-xs text-muted-foreground">
+        {legendOrder.map((result) => (
+          <li key={result} className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className={`size-2 rounded-full ${resultStyles[result].dot}`} />
+            {resultStyles[result].label}
+          </li>
+        ))}
+      </ul>
+
+      <button
+        type="button"
+        onClick={() => onReuse(reusable)}
+        disabled={reusable.length === 0}
+        className="mx-auto inline-flex min-h-13 w-full max-w-sm items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-extrabold uppercase tracking-wide text-primary-foreground transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <RotateCcw aria-hidden="true" size={16} />
+        Re-use
+        <span className="grid min-w-5 place-items-center rounded-full bg-primary-foreground/15 px-1.5 text-xs">{reusable.length}</span>
+      </button>
     </div>
   )
 }

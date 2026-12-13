@@ -9,9 +9,12 @@ import SideMenu from '@/components/home/side-menu'
 import SiteFooter from '@/components/home/site-footer'
 import SiteHeader from '@/components/home/site-header'
 import TeamCrest from '@/components/home/team-crest'
+import LiveMatchView from '@/components/home/live-match-view'
+import { MarketOutcomeButton, OddsValue, pillClass, type OddsMovement } from '@/components/home/market-odds'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, ChevronRight, Lock, Search, ShieldCheck, Ticket, X } from 'lucide-react'
+import { ArrowLeft, CalendarDays, ChevronRight, Lock, Search, ShieldCheck, Ticket, X } from 'lucide-react'
 import { isLockedLiveOutcome } from '@/lib/live-odds-lock'
+import { groupMarketsByName, marketCategories, matchesMarketCategory, type OddsMarket } from '@/lib/markets'
 import { applyLiveScoreOverrides } from '@/lib/live-scores'
 import { useLiveScores } from '@/components/use-live-scores'
 import useSWR from 'swr'
@@ -37,7 +40,6 @@ type EventRow = {
   odds_markets?: OddsMarket[]
   disabled_market_ids?: number[]
 }
-type OddsMarket = { market_id: number; market_name: string; outcome: string; odds: number }
 type Selection = { event: EventRow; market_id: number; market_name: string; outcome: string; odds: number }
 type FeedStatus = 'ready' | 'missing_key' | 'unavailable' | 'empty' | 'limited'
 type SharedSelection = { event_id: string; market_id: number; outcome: string }
@@ -67,26 +69,6 @@ const slipResultLabels: Record<SlipResult, string> = {
 }
 
 const money = (value: number) => `TZS ${value.toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
-const marketCategories = [
-  { key: 'all', label: 'ALL MARKETS', ids: null as number[] | null },
-  { key: 'result', label: 'MATCH RESULT', ids: [1, 2, 3, 13] },
-  { key: 'double', label: 'DOUBLE CHANCE', ids: [12, 20, 33] },
-  { key: 'handicap', label: 'HANDICAP', ids: [] },
-  { key: 'other', label: 'OTHER MARKETS', ids: [4, 7, 8, 9, 11, 14, 15, 18, 19, 21, 22, 24, 26, 32, 34, 35, 36, 39, 45, 47, 48, 49, 50, 54, 55, 56, 57, 58, 60, 63, 72, 73, 74, 77, 78, 80, 85, 109, 111, 112, 113] },
-  { key: 'goals', label: 'GOALS & TOTALS', ids: [5, 6, 16, 17, 38, 40, 41, 42, 46] },
-  { key: 'score', label: 'CORRECT SCORE', ids: [10, 31] },
-] as const
-
-function matchesMarketCategory(categoryKey: string, market: OddsMarket): boolean {
-  const name = market.market_name.toLowerCase()
-  if (categoryKey === 'result') return /1x2|match result|full.?time result|winner/.test(name) || [1, 2, 3, 13].includes(market.market_id)
-  if (categoryKey === 'double') return /double chance/.test(name) || [12, 20, 33].includes(market.market_id)
-  if (categoryKey === 'handicap') return /handicap|spread|winning margin/.test(name)
-  if (categoryKey === 'goals') return /over.?under|total goals|both teams to score|btts|goal line/.test(name) || [5, 6, 16, 17, 38, 40, 41, 42, 46].includes(market.market_id)
-  if (categoryKey === 'score') return /correct score/.test(name) || [10, 31].includes(market.market_id)
-  if (categoryKey === 'other') return !matchesMarketCategory('result', market) && !matchesMarketCategory('double', market) && !matchesMarketCategory('handicap', market) && !matchesMarketCategory('goals', market) && !matchesMarketCategory('score', market)
-  return true
-}
 function outcomeShortLabel(event: EventRow, outcome: string) {
   const value = outcome.trim().toLowerCase()
   if (['1', 'home', 'sare-1', event.home_team.toLowerCase()].includes(value)) return '1'
@@ -97,7 +79,6 @@ function outcomeShortLabel(event: EventRow, outcome: string) {
 
 const outcomeRank = (label: string) => ({ '1': 0, X: 1, '2': 2 } as Record<string, number>)[label] ?? 3
 
-type OddsMovement = 'up' | 'down'
 type OddsSnapshot = Record<string, { odds: number; movement?: OddsMovement }>
 const ODDS_SNAPSHOT_KEY = 'lagobet:odds-snapshot'
 const oddsKey = (eventId: string, market: OddsMarket) => `${eventId}:${market.market_id}:${market.outcome}`
@@ -168,17 +149,6 @@ function liveMinuteLabel(event: EventRow, clock: LiveClock | null) {
   return minute > 90 ? "90+'" : `${minute}'`
 }
 
-function OddsValue({ odds, movement, selected }: { odds: number; movement?: OddsMovement; selected: boolean }) {
-  const Icon = movement === 'up' ? ArrowUp : ArrowDown
-  const movementClass = selected ? '' : movement === 'up' ? 'text-up' : 'text-crash'
-  return (
-    <span className="inline-flex items-center gap-0.5 tabular-nums">
-      {movement && <Icon size={10} aria-hidden="true" className={movementClass} />}
-      {odds.toFixed(2)}
-    </span>
-  )
-}
-
 const marketTotal = (event: EventRow) => new Set((event.odds_markets ?? []).map((market) => market.market_id)).size
 
 type SortMode = 'upcoming' | 'popular'
@@ -189,8 +159,6 @@ const MATCH_TABS: { key: SortMode | 'live'; label: string }[] = [
 ]
 
 const oddButtonClass = (selected: boolean) => `flex h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-50 min-[400px]:w-11 min-[400px]:flex-none sm:w-14 ${selected ? 'border-primary bg-primary/15' : 'border-border bg-odd hover:border-primary/60'}`
-const marketButtonClass = (selected: boolean) => `flex min-h-12 items-center justify-between gap-3 rounded-[10px] border px-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-primary bg-primary/15' : 'border-border bg-card hover:border-primary/60'}`
-const pillClass = (active: boolean) => `shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${active ? 'border-primary bg-primary/15 text-brand-text' : 'border-border bg-surface text-muted-foreground hover:text-foreground'}`
 
 const sports: { key: SportKey; label: string }[] = [
   { key: 'football', label: 'Soka' },
@@ -327,6 +295,43 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
     }, 300_000)
     return () => window.clearInterval(timer)
   }, [router])
+
+  const openMatchId = searchParams.get('match')
+  const liveOpenMatch = openMatchId ? events.find((event) => event.id === openMatchId && event.status === 'live') ?? null : null
+  // The last live snapshot keeps the match page open after the fixture leaves the live feed.
+  const [matchSnapshot, setMatchSnapshot] = useState<EventRow | null>(null)
+  if (liveOpenMatch && liveOpenMatch !== matchSnapshot) setMatchSnapshot(liveOpenMatch)
+  const openMatch = liveOpenMatch ?? (matchSnapshot?.id === openMatchId ? matchSnapshot : null)
+  const openMatchKey = openMatch?.id ?? null
+  const openMatchMarkets = useMemo(() => {
+    if (!liveOpenMatch) return []
+    const disabled = new Set(liveOpenMatch.disabled_market_ids ?? [])
+    return (liveOpenMatch.odds_markets ?? []).filter((market) => !disabled.has(market.market_id))
+  }, [liveOpenMatch])
+  const listScrollY = useRef(0)
+  useEffect(() => {
+    if (!openMatchKey) return
+    window.scrollTo({ top: 0 })
+    return () => window.scrollTo({ top: listScrollY.current })
+  }, [openMatchKey])
+
+  function openLiveMatch(eventId: string) {
+    listScrollY.current = window.scrollY
+    const params = new URLSearchParams(window.location.search)
+    params.set('match', eventId)
+    window.history.pushState({ lagobetMatch: true }, '', `/?${params.toString()}`)
+  }
+
+  function closeLiveMatch() {
+    if (window.history.state?.lagobetMatch) {
+      window.history.back()
+      return
+    }
+    const params = new URLSearchParams(window.location.search)
+    params.delete('match')
+    const query = params.toString()
+    window.history.replaceState(null, '', query ? `/?${query}` : '/')
+  }
 
   const clockNow = liveClock?.now ?? null
   const bettableEvents = useMemo(() => events.filter((event) => {
@@ -744,6 +749,7 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
     : sportFilter === 'all' ? 'Ratiba za michezo' : `Mechi za ${activeSportLabel}`
   const selectedCategory = marketCategories.find((category) => category.key === marketCategory) ?? marketCategories[0]
   const isSelected = (event: EventRow, market: OddsMarket) => selections.some((item) => item.event.id === event.id && item.market_id === market.market_id && item.outcome === market.outcome)
+  const openMatchMinute = openMatch ? liveMinuteLabel(openMatch, liveClock) : null
   const menuProps = {
     signedIn,
     liveCount,
@@ -775,6 +781,20 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
         )}
 
         <main className="min-w-0 flex-1">
+          {openMatch && (
+            <LiveMatchView
+              match={openMatch}
+              isLive={Boolean(liveOpenMatch)}
+              minuteLabel={liveOpenMatch && openMatchMinute !== 'LIVE' ? openMatchMinute : null}
+              markets={openMatchMarkets}
+              isSelected={(market) => isSelected(openMatch, market)}
+              isLocked={(market) => isLockedLiveOutcome(openMatch, market)}
+              movementOf={(market) => oddsMovements[oddsKey(openMatch.id, market)]}
+              onToggle={(market) => toggleSelection(openMatch, market)}
+              onBack={closeLiveMatch}
+            />
+          )}
+          <div hidden={Boolean(openMatch)}>
           {activeTab === 'all' && (
             <>
               <HeroCarousel onMatches={scrollToMatches} onLive={() => navigateToTab('live')} />
@@ -850,45 +870,51 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
                         const matchesSearch = !normalizedMarketSearch || `${market.market_name} ${market.outcome}`.toLocaleLowerCase().includes(normalizedMarketSearch)
                         return inCategory && matchesSearch
                       })
-                      const marketGroups = Array.from(visibleMarkets.reduce((groups, market) => {
-                        const key = `${market.market_id}:${market.market_name}`
-                        groups.set(key, [...(groups.get(key) ?? []), market])
-                        return groups
-                      }, new Map<string, OddsMarket[]>()).entries())
-                      const isExpanded = expandedEvents.includes(event.id)
-                      const hasScore = event.home_score != null && event.away_score != null
+                      const marketGroups = groupMarketsByName(visibleMarkets)
                       const isLive = event.status === 'live'
+                      const isExpanded = !isLive && expandedEvents.includes(event.id)
+                      const hasScore = event.home_score != null && event.away_score != null
                       const fixture = `${event.home_team} dhidi ya ${event.away_team}`
+                      const fixtureSummary = (
+                        <>
+                          <span className="flex w-12 shrink-0 flex-col items-center text-center leading-tight">
+                            {isLive ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-crash/15 px-1.5 py-1 font-mono text-xs font-bold tabular-nums text-crash">
+                                <span className="size-1.5 rounded-full bg-crash motion-safe:animate-pulse" aria-hidden="true" />
+                                {liveMinuteLabel(event, liveClock)}
+                              </span>
+                            ) : (
+                              <>
+                                <span className="font-mono text-base font-bold tabular-nums">{kickoffTime}</span>
+                                <span className="text-[11px] text-muted-foreground">{kickoffDay}</span>
+                              </>
+                            )}
+                          </span>
+                          <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                            <span className="flex items-center gap-2">
+                              <TeamCrest name={event.home_team} />
+                              <span className="min-w-0 flex-1 truncate text-[13px] font-bold" title={event.home_team}>{event.home_team}</span>
+                              {hasScore && <span className="font-mono text-sm font-bold tabular-nums text-brand-text">{event.home_score}</span>}
+                            </span>
+                            <span className="flex items-center gap-2">
+                              <TeamCrest name={event.away_team} />
+                              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-muted-foreground" title={event.away_team}>{event.away_team}</span>
+                              {hasScore && <span className="font-mono text-sm font-bold tabular-nums text-brand-text">{event.away_score}</span>}
+                            </span>
+                          </span>
+                        </>
+                      )
                       return (
                         <li key={event.id} className="border-t border-border first:border-t-0">
                           <div className="flex flex-col gap-2 px-3 py-2.5 min-[400px]:flex-row min-[400px]:items-center">
-                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                              <div className="flex w-12 shrink-0 flex-col items-center text-center leading-tight">
-                                {isLive ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-crash/15 px-1.5 py-1 font-mono text-xs font-bold tabular-nums text-crash">
-                                    <span className="size-1.5 rounded-full bg-crash motion-safe:animate-pulse" aria-hidden="true" />
-                                    {liveMinuteLabel(event, liveClock)}
-                                  </span>
-                                ) : (
-                                  <>
-                                    <span className="font-mono text-base font-bold tabular-nums">{kickoffTime}</span>
-                                    <span className="text-[11px] text-muted-foreground">{kickoffDay}</span>
-                                  </>
-                                )}
-                              </div>
-                              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                                <div className="flex items-center gap-2">
-                                  <TeamCrest name={event.home_team} />
-                                  <span className="min-w-0 flex-1 truncate text-[13px] font-bold" title={event.home_team}>{event.home_team}</span>
-                                  {hasScore && <span className="font-mono text-sm font-bold tabular-nums text-brand-text">{event.home_score}</span>}
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  <TeamCrest name={event.away_team} />
-                                  <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-muted-foreground" title={event.away_team}>{event.away_team}</span>
-                                  {hasScore && <span className="font-mono text-sm font-bold tabular-nums text-brand-text">{event.away_score}</span>}
-                                </div>
-                              </div>
-                            </div>
+                            {isLive ? (
+                              <button type="button" onClick={() => openLiveMatch(event.id)} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left">
+                                {fixtureSummary}
+                                <span className="sr-only">Fungua mechi ya live</span>
+                              </button>
+                            ) : (
+                              <div className="flex min-w-0 flex-1 items-center gap-2.5">{fixtureSummary}</div>
+                            )}
                             <div className="flex shrink-0 items-stretch gap-1">
                               {featuredOutcomes.length > 0 ? featuredOutcomes.map(({ market, label }) => {
                                 const selected = isSelected(event, market)
@@ -902,7 +928,12 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
                                   </button>
                                 )
                               }) : <p className="flex min-h-11 flex-1 items-center rounded-lg bg-odd px-3 text-xs text-muted-foreground">{hasBettingOdds ? 'Fungua masoko kuona odds' : 'Ratiba tu · odds bado hazijapatikana'}</p>}
-                              {hasBettingOdds && (
+                              {hasBettingOdds && isLive && (
+                                <button type="button" aria-label={`Fungua mechi ya live ya ${fixture}`} onClick={() => openLiveMatch(event.id)} className="grid h-11 w-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition hover:text-foreground">
+                                  <ChevronRight size={18} aria-hidden="true" />
+                                </button>
+                              )}
+                              {hasBettingOdds && !isLive && (
                                 <button type="button" aria-expanded={isExpanded} aria-controls={`markets-${event.id}`} aria-label={isExpanded ? 'Funga masoko' : `Masoko yote ${marketCount} ya ${fixture}`} onClick={() => setExpandedEvents((current) => current.includes(event.id) ? current.filter((id) => id !== event.id) : [...current, event.id])} className="grid h-11 w-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition hover:text-foreground">
                                   <ChevronRight size={18} aria-hidden="true" className={`transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
                                 </button>
@@ -926,18 +957,16 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
                                 <div key={groupKey} className="flex flex-col gap-2">
                                   <h4 className="text-xs font-bold text-foreground">{markets[0].market_name}</h4>
                                   <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                                    {markets.map((market) => {
-                                      const selected = isSelected(event, market)
-                                      const locked = isLockedLiveOutcome(event, market)
-                                      return (
-                                        <button key={`${market.market_id}:${market.outcome}`} type="button" disabled={locked} aria-label={`${market.market_name}: ${market.outcome}, odds ${market.odds.toFixed(2)}`} aria-pressed={selected} onClick={() => toggleSelection(event, market)} className={marketButtonClass(selected)}>
-                                          <span className={`min-w-0 truncate text-xs font-semibold ${selected ? 'text-brand-text' : 'text-muted-foreground'}`}>{market.outcome}</span>
-                                          <span className={`shrink-0 font-mono text-lg font-bold leading-none ${selected ? 'text-brand-text' : 'text-foreground'}`}>
-                                            {locked ? <Lock size={14} aria-hidden="true" /> : <OddsValue odds={market.odds} movement={oddsMovements[oddsKey(event.id, market)]} selected={selected} />}
-                                          </span>
-                                        </button>
-                                      )
-                                    })}
+                                    {markets.map((market) => (
+                                      <MarketOutcomeButton
+                                        key={`${market.market_id}:${market.outcome}`}
+                                        market={market}
+                                        selected={isSelected(event, market)}
+                                        locked={isLockedLiveOutcome(event, market)}
+                                        movement={oddsMovements[oddsKey(event.id, market)]}
+                                        onToggle={() => toggleSelection(event, market)}
+                                      />
+                                    ))}
                                   </div>
                                 </div>
                               ))}
@@ -953,6 +982,7 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
           </section>
 
           <SiteFooter signedIn={signedIn} onMatches={() => navigateToTab('sports')} onLive={() => navigateToTab('live')} />
+          </div>
         </main>
 
         <aside id="bet-slip" aria-label="Betslip" className={`${slipOpen ? 'fixed inset-0 z-50 flex motion-safe:animate-[lagobet-sheet-up_0.2s_ease-out]' : 'hidden'} flex-col bg-background xl:sticky xl:inset-auto xl:top-13 xl:z-auto xl:flex xl:h-[calc(100vh-3.25rem)] xl:w-[300px] xl:shrink-0 xl:animate-none xl:border-l xl:border-border`}>

@@ -12,6 +12,8 @@ const translations: Record<string, string> = {
   'Ficha chaguo': 'Hide markets', 'Ona masoko': 'View markets', 'chaguo': 'options', 'Aina za masoko': 'Market categories',
   'ALL MARKETS': 'ALL MARKETS', 'MATCH RESULT': 'MATCH RESULT', 'DOUBLE CHANCE': 'DOUBLE CHANCE', 'OTHER MARKETS': 'OTHER MARKETS', 'GOALS & TOTALS': 'GOALS & TOTALS', 'CORRECT SCORE': 'CORRECT SCORE',
   'Hakuna masoko katika kundi hili kwa sasa.': 'No markets available in this category.', 'Soka': 'Football', 'dhidi ya': 'vs.',
+  'Rudi': 'Back', 'Haipo live': 'Not live', 'Hakuna masoko kwa sasa': 'No markets available', 'Mechi hii haipo live tena. Masoko yamefungwa.': 'This match is no longer live. Markets are closed.',
+  'Tiketi ya dau': 'Bet ticket', 'Tiketi hii imeshinda': 'This ticket won',
   'Dau lazima liwe kati ya TZS 500 na TZS 5,000,000.': 'Your stake must be between TZS 500 and TZS 5,000,000.',
   'Imeshindikana kuweka dau.': 'Could not place your bet.', 'Dau limepokelewa.': 'Bet placed successfully.', 'Mtandao haupatikani. Jaribu tena; ombi litatumia kitambulisho kilekile.': 'Network unavailable. Try again; your request will use the same reference.',
   'Angalia mechi': 'View matches', 'Cheza kwa uwajibikaji': 'Play responsibly', 'Ratiba moja.': 'One schedule.', 'Michezo, kwa uwazi': 'Sports, with transparency',
