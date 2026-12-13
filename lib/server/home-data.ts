@@ -23,18 +23,13 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
     getOddsApiEvents(),
     getSportmonksLiveMatches(),
   ])
-  const hasApiFootballOdds = apiFootballFeed.events.some((event) => event.odds_markets.length > 0)
-  const primaryFootballFeed = hasApiFootballOdds ? apiFootballFeed : await getSportmonksEvents()
-  const hasPrimaryFootballEvents = primaryFootballFeed.events.length > 0
   const oddsFootballEvents = oddsFeed.events.filter((event) => event.sport === 'football')
-  const isSameFootballMatch = (left: { home_team: string; away_team: string }, right: { home_team: string; away_team: string }) =>
-    left.home_team.toLowerCase() === right.home_team.toLowerCase() && left.away_team.toLowerCase() === right.away_team.toLowerCase()
-  const liveOddsFootballEvents = oddsFootballEvents.filter((event) =>
-    event.status === 'live' && !primaryFootballFeed.events.some((primary) => isSameFootballMatch(primary, event)),
-  )
-  const footballFeed = hasPrimaryFootballEvents
-    ? { events: [...primaryFootballFeed.events, ...liveOddsFootballEvents], status: primaryFootballFeed.status }
-    : { events: oddsFootballEvents, status: oddsFeed.statuses.football }
+  const hasOddsFootballEvents = oddsFootballEvents.length > 0
+  const hasApiFootballOdds = apiFootballFeed.events.some((event) => event.odds_markets.length > 0)
+  const fallbackFootballFeed = hasApiFootballOdds ? apiFootballFeed : await getSportmonksEvents()
+  const footballFeed = hasOddsFootballEvents
+    ? { events: oddsFootballEvents, status: oddsFeed.statuses.football }
+    : fallbackFootballFeed
 
   const footballEvents = footballFeed.events.map((event) => {
     if (event.status !== 'live') return event

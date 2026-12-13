@@ -182,16 +182,17 @@ export async function syncLiveMatchStates(matches: Map<string, LiveMatchState>) 
     if (error || !liveEvents) return
 
     await Promise.all(
-      liveEvents.map((event) => {
+      liveEvents.flatMap((event) => {
         const state = matches.get(footballMatchKey(event.home_team, event.away_team))
-        return admin
+        if (!state) return []
+        return [admin
           .from('lagobet_events')
           .update({
-            minute: state?.minute ?? null,
-            home_score: state?.home_score ?? null,
-            away_score: state?.away_score ?? null,
+            minute: state.minute,
+            home_score: state.home_score,
+            away_score: state.away_score,
           })
-          .eq('id', event.id)
+          .eq('id', event.id)]
       }),
     )
   } catch {
