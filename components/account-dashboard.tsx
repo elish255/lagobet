@@ -13,6 +13,7 @@ import MyBetsSheet from '@/components/my-bets-sheet'
 import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, Eye, EyeOff, History, LogOut, ReceiptText, Settings, ShieldCheck } from 'lucide-react'
 
 const providers = ['Tigo', 'Airtel', 'Halopesa', 'Azampesa', 'Mpesa'] as const
+const fullNamePattern = /^[\p{L}\p{M}][\p{L}\p{M}'’.-]*(?:\s+[\p{L}\p{M}][\p{L}\p{M}'’.-]*)+$/u
 
 type Deposit = { id: string; amount_tzs: number | string; status: string; created_at: string; provider_reference: string | null }
 type Withdrawal = { id: string; amount_tzs: number | string; status: string; created_at: string; provider_reference: string | null }
@@ -64,6 +65,9 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   const [message, setMessage] = useState('')
   const [withdrawMessage, setWithdrawMessage] = useState('')
   const [newUsername, setNewUsername] = useState(username)
+  const [accountFullName, setAccountFullName] = useState(fullName.trim())
+  const [fullNameDraft, setFullNameDraft] = useState(fullName.trim())
+  const [savingName, setSavingName] = useState(false)
   const [profileMessage, setProfileMessage] = useState('')
   const [balanceVisible, setBalanceVisible] = useState(true)
   const depositKey = useRef<string | null>(null)
@@ -194,6 +198,52 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
     }
   }
 
+  async function saveAccountName(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const normalizedFullName = fullNameDraft.trim().replace(/\s+/g, ' ')
+    if (!fullNamePattern.test(normalizedFullName) || normalizedFullName.length > 100) {
+      setProfileMessage('Weka majina yako kamili kisha ujaribu tena.')
+      return
+    }
+
+    setSavingName(true)
+    setProfileMessage('')
+    try {
+      const supabase = createClient()
+      const { data: { user }, error: userError } = await supabase.auth.getUser()
+      if (userError || !user) {
+        setProfileMessage('Ingia tena ili kuhifadhi jina lako.')
+        return
+      }
+
+      const { error: authError } = await supabase.auth.updateUser({
+        data: { ...user.user_metadata, full_name: normalizedFullName, display_name: normalizedFullName },
+      })
+      if (authError) throw authError
+
+      const { data: profile, error: profileError } = await supabase
+        .from('lagobet_profiles')
+        .update({ display_name: normalizedFullName })
+        .eq('user_id', user.id)
+        .select('user_id')
+        .maybeSingle()
+      if (profileError || !profile) {
+        setProfileMessage('Jina limehifadhiwa kwa miamala, lakini taarifa za akaunti hazijasasishwa. Jaribu tena.')
+        return
+      }
+
+      setAccountFullName(normalizedFullName)
+      setFullNameDraft(normalizedFullName)
+      setRecipientName(normalizedFullName)
+      setProfileMessage('Jina limehifadhiwa na litatumika kwenye miamala.')
+      router.refresh()
+    } catch {
+      setProfileMessage('Imeshindikana kuhifadhi jina. Jaribu tena.')
+    } finally {
+      setSavingName(false)
+    }
+  }
+
   async function copyReferralCode() {
     try {
       await navigator.clipboard.writeText(referralCode)
@@ -258,8 +308,14 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
           <h2 className="text-xl font-black">Taarifa za akaunti</h2>
           <form className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={updateUsername}>
             <label htmlFor="account-username" className="flex flex-1 flex-col gap-2 text-sm font-semibold">Username<input id="account-username" minLength={3} maxLength={20} pattern="[a-zA-Z0-9_]{3,20}" required value={newUsername} onChange={(event) => setNewUsername(event.target.value)} className="min-h-12 rounded-lg border border-border bg-background px-3 text-sm" /></label>
-            <button type="submit" className="min-h-12 rounded-lg border border-foreground/30 px-4 text-sm font-bold text-foreground hover:bg-background">Hifadhi</button>
+            <button type="submit" className="min-h-12 rounded-lg border border-foreground/30 px-4 py-3 text-sm font-bold text-foreground hover:bg-background">Hifadhi</button>
           </form>
+          {!accountFullName && (
+            <form className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={saveAccountName}>
+              <label htmlFor="account-full-name" className="flex flex-1 flex-col gap-2 text-sm font-semibold">Jina kamili<input id="account-full-name" type="text" autoComplete="name" minLength={5} maxLength={100} required value={fullNameDraft} onChange={(event) => setFullNameDraft(event.target.value)} className="min-h-12 rounded-lg border border-border bg-background px-3 text-sm" /></label>
+              <button type="submit" disabled={savingName} className="min-h-12 rounded-lg border border-foreground/30 px-4 py-3 text-sm font-bold text-foreground hover:bg-background disabled:opacity-60">{savingName ? 'Inahifadhi…' : 'Hifadhi jina'}</button>
+            </form>
+          )}
           <div className="mt-5 border-t border-border pt-4">
             <p className="text-sm font-semibold">Referral code yako</p>
             <div className="mt-2 flex flex-wrap items-center gap-3"><code className="rounded-lg bg-background px-3 py-2 text-sm font-black tracking-wide">{referralCode || '—'}</code><button type="button" onClick={copyReferralCode} disabled={!referralCode} className="rounded-lg border border-foreground/30 px-3 py-2 text-sm font-bold text-foreground hover:bg-background disabled:opacity-50">Nakili code</button></div>
@@ -293,7 +349,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
           <h2 className="text-xl font-black">Toa fedha</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni TZS 200,000.</p>
           <form className="mt-5 flex flex-col gap-4" onSubmit={startWithdrawal}>
-            <div className="flex flex-col gap-2"><label htmlFor="withdraw-name" className="text-sm font-semibold">Jina la mpokeaji</label><input id="withdraw-name" autoComplete="name" minLength={2} maxLength={100} required readOnly={Boolean(fullName)} value={recipientName} onChange={(event) => { withdrawalKey.current = null; setRecipientName(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm read-only:opacity-75" />{fullName && <p className="text-xs text-muted-foreground">Jina hili lililosajiliwa ndilo litatumika kwenye payout ya SplashPay.</p>}</div>
+            <div className="flex flex-col gap-2"><label htmlFor="withdraw-name" className="text-sm font-semibold">Jina la mpokeaji</label><input id="withdraw-name" autoComplete="name" minLength={2} maxLength={100} required readOnly={Boolean(accountFullName)} value={recipientName} onChange={(event) => { withdrawalKey.current = null; setRecipientName(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm read-only:opacity-75" />{accountFullName && <p className="text-xs text-muted-foreground">Jina hili lililosajiliwa ndilo litatumika kwenye payout ya SplashPay.</p>}</div>
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="withdraw-amount" type="number" inputMode="numeric" min="200000" max="5000000" step="1" required value={withdrawAmount} onChange={(event) => { withdrawalKey.current = null; setWithdrawAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-phone" className="text-sm font-semibold">Namba ya mpokeaji</label><input id="withdraw-phone" type="tel" inputMode="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={withdrawPhone} onChange={(event) => { withdrawalKey.current = null; setWithdrawPhone(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-provider" className="text-sm font-semibold">Mtandao wa mpokeaji</label><select id="withdraw-provider" value={withdrawProvider} onChange={(event) => { withdrawalKey.current = null; setWithdrawProvider(event.target.value as (typeof providers)[number]) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm">{providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
