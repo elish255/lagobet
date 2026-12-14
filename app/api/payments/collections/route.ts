@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { randomInt } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { getSplashPayHeaders, SPLASHPAY_API_BASE_URL } from '@/lib/server/splashpay'
@@ -54,7 +55,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ depositId: existing.id, status: existing.status, reference: existing.provider_reference })
   }
 
-  const externalId = `INV${crypto.randomUUID().replace(/-/g, '').slice(0, 26)}`
+  const externalId = `INV${Date.now()}${randomInt(0, 1_000_000).toString().padStart(6, '0')}`
   const { data: deposit, error: insertError } = await admin
     .from('lagobet_deposits')
     .insert({
