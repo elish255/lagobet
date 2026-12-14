@@ -107,9 +107,17 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
   const supplementalFootballEvents = [...apiFootballFeed.events, ...sportmonksFeed.events, ...statsApiFixtures.events]
   const fallbackFootballFeed = hasApiFootballOdds ? apiFootballFeed : sportmonksFeed
   const footballEventSources = [...oddsFootballEvents, ...apiFootballFeed.events, ...sportmonksFeed.events, ...statsApiFixtures.events]
-  const mergedFootballEvents = footballEventSources.filter((event, index, source) =>
-    source.findIndex((candidate) => isSameFootballFixture(event, candidate)) === index,
-  )
+  const mergedFootballEvents = footballEventSources.reduce<typeof footballEventSources>((merged, event) => {
+    const existingIndex = merged.findIndex((candidate) => isSameFootballFixture(event, candidate))
+    if (existingIndex === -1) {
+      merged.push(event)
+      return merged
+    }
+
+    const existing = merged[existingIndex]
+    if (event.odds_markets.length > existing.odds_markets.length) merged[existingIndex] = event
+    return merged
+  }, [])
   const footballFeed = {
     events: mergedFootballEvents,
     status: mergedFootballEvents.length > 0 ? 'ready' as const : fallbackFootballFeed.status,
