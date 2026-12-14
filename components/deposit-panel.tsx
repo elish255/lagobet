@@ -116,7 +116,6 @@ export default function DepositPanel() {
               className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm"
             />
           </div>
-          <p className="text-xs leading-relaxed text-muted-foreground">SplashPay itachagua mtandao wa simu kiotomatiki kulingana na namba yako. Barua pepe ya malipo itatengenezwa kutokana na jina la akaunti yako.</p>
           <button disabled={busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">
             {busy ? 'Tafadhali subiri…' : 'Deposit'}
           </button>
