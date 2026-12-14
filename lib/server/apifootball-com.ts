@@ -149,12 +149,25 @@ function oddsByMatchId(records: ApiFootballComOdds[]) {
     addMarket(1, 'Match Result (1X2)', 'Home', record.odd_1)
     addMarket(1, 'Match Result (1X2)', 'Draw', record.odd_x)
     addMarket(1, 'Match Result (1X2)', 'Away', record.odd_2)
+    addMarket(12, 'Double Chance', 'Home or Draw', record.odd_1x)
+    addMarket(12, 'Double Chance', 'Home or Away', record.odd_12)
+    addMarket(12, 'Double Chance', 'Draw or Away', record.odd_x2)
+    addMarket(8, 'Both Teams To Score (BTTS)', 'Yes', record.bts_yes)
+    addMarket(8, 'Both Teams To Score (BTTS)', 'No', record.bts_no)
 
     for (const [field, value] of Object.entries(record)) {
       const total = /^([ou])\+(\d+(?:\.\d+)?)$/i.exec(field)
-      if (!total) continue
-      const side = total[1].toLowerCase() === 'o' ? 'Over' : 'Under'
-      addMarket(5, 'Goals Over/Under', `${side} ${total[2]}`, value)
+      if (total) {
+        const side = total[1].toLowerCase() === 'o' ? 'Over' : 'Under'
+        addMarket(5, 'Goals Over/Under', `${side} ${total[2]}`, value)
+        continue
+      }
+
+      const handicap = /^ah([+-]?\d+(?:\.\d+)?)_(1|2)$/i.exec(field)
+      if (handicap) {
+        const team = handicap[2] === '1' ? 'Home' : 'Away'
+        addMarket(101, 'Asian Handicap', `${team} ${handicap[1]}`, value)
+      }
     }
 
     marketsByMatch.set(id, markets)
