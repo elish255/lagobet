@@ -988,8 +988,10 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
                                 </button>
                               )}
                               {hasBettingOdds && !isLive && (
-                                <button type="button" aria-expanded={isExpanded} aria-controls={`markets-${event.id}`} aria-label={isExpanded ? 'Funga masoko' : `Masoko yote ${marketCount} ya ${fixture}`} onClick={() => setExpandedEvents((current) => current.includes(event.id) ? current.filter((id) => id !== event.id) : [...current, event.id])} className="grid h-11 w-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition hover:text-foreground">
-                                  <ChevronRight size={18} aria-hidden="true" className={`transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
+                                <button type="button" aria-expanded={isExpanded} aria-controls={`markets-${event.id}`} aria-label={isExpanded ? 'Funga masoko' : `Masoko yote ${marketCount} ya ${fixture}`} onClick={() => setExpandedEvents((current) => current.includes(event.id) ? current.filter((id) => id !== event.id) : [...current, event.id])} className="flex h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-[10px] font-semibold text-muted-foreground transition hover:text-foreground">
+                                  <span>Masoko</span>
+                                  <span className="font-mono tabular-nums">{marketCount}</span>
+                                  <ChevronRight size={16} aria-hidden="true" className={`transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
                                 </button>
                               )}
                             </div>
