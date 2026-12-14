@@ -1,5 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
-import { fetchApi } from '@/lib/server/api-football'
+import { fetchApi, getApiFootballKey } from '@/lib/server/api-football'
 
 type FixtureResult = {
   fixture?: { id?: number; status?: { short?: string } }
@@ -125,7 +125,7 @@ async function gradePendingSelections(admin: AdminClient) {
 }
 
 async function fetchFinishedScores(admin: AdminClient) {
-  if (!process.env.API_FOOTBALL_KEY) return
+  if (!getApiFootballKey()) return
   const now = Date.now()
   if (now - lastRunAt < MIN_INTERVAL_MS) return
   lastRunAt = now

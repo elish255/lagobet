@@ -75,8 +75,17 @@ function darEsSalaamDate(offsetDays = 0) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
 }
 
+export function getApiFootballKey() {
+  return process.env.APIFOOTBAL_KEY
+    || process.env.APIFOOTBALL_KEY
+    || process.env.APIFOOTBAL
+    || process.env.APIFOOTBALL
+    || process.env.API_FOOTBALL_KEY
+    || process.env.API_FOOTBALL
+}
+
 export async function fetchApi<T extends { errors?: Record<string, unknown> | string[] }>(path: string, revalidateSeconds = API_CACHE_SECONDS): Promise<T | null> {
-  const key = process.env.API_FOOTBALL_KEY
+  const key = getApiFootballKey()
   if (!key) return null
 
   try {
@@ -207,7 +216,7 @@ function mapOdds(
 }
 
 export async function getFootballEvents(): Promise<{ events: FootballEvent[]; status: FootballFeedStatus }> {
-  if (!process.env.API_FOOTBALL_KEY) {
+  if (!getApiFootballKey()) {
     return { events: [], status: 'missing_key' }
   }
 
