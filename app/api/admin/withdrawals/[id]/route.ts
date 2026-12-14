@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminContext } from '@/lib/server/admin'
 import { DALI_PAY_DISBURSEMENTS_URL, getDaliPayHeaders } from '@/lib/server/dalipay'
+import { getSplashPayHeaders, getSplashPayNetwork, SPLASHPAY_API_BASE_URL } from '@/lib/server/splashpay'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -11,6 +12,15 @@ async function resolveFailed(admin: ReturnType<typeof import('@/lib/supabase/adm
     p_provider_uuid: null,
     p_provider_reference: null,
     p_provider_status: 'failed',
+  })
+}
+
+async function keepForReconciliation(admin: ReturnType<typeof import('@/lib/supabase/admin').createAdminClient>, id: string, reference: string) {
+  await admin.rpc('lagobet_resolve_withdrawal', {
+    p_id: id,
+    p_provider_uuid: null,
+    p_provider_reference: reference,
+    p_provider_status: 'processing',
   })
 }
 
@@ -42,7 +52,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     return NextResponse.json({ status: 'rejected', refunded: true })
   }
 
-  if (body.action !== 'approve') return NextResponse.json({ error: 'Chagua kuidhinisha au kukataa ombi.' }, { status: 400 })
+  const useSplashPay = body.action === 'approve_splashpay'
+  if (body.action !== 'approve' && !useSplashPay) return NextResponse.json({ error: 'Chagua kuidhinisha au kukataa ombi.' }, { status: 400 })
+  if (useSplashPay && !getSplashPayHeaders()) return NextResponse.json({ error: 'SplashPay haijasanidiwa kwa sasa.' }, { status: 503 })
+
   const { data: claimed, error: claimError } = await admin.rpc('lagobet_admin_claim_withdrawal', {
     p_id: id,
     p_admin_id: user.id,
@@ -59,17 +72,33 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     return NextResponse.json({ error: 'Ombi limeidhinishwa lakini taarifa zake hazikupatikana; salio limerejeshwa.' }, { status: 503 })
   }
 
-  const headers = getDaliPayHeaders()
+  const network = useSplashPay ? getSplashPayNetwork(withdrawal.provider) : null
+  if (useSplashPay && !network) {
+    await resolveFailed(admin, id)
+    return NextResponse.json({ error: 'Mtandao huu haupo kwenye SplashPay. Kiasi kimerejeshwa kwenye pochi.' }, { status: 400 })
+  }
+
+  const reference = `INV${withdrawal.id.replaceAll('-', '').toUpperCase()}`
+  const headers = useSplashPay ? getSplashPayHeaders(withdrawal.id) : getDaliPayHeaders()
   if (!headers) {
     await resolveFailed(admin, id)
     return NextResponse.json({ error: 'Huduma ya malipo haipatikani. Kiasi kimerejeshwa kwenye pochi.' }, { status: 503 })
   }
 
   try {
-    const response = await fetch(DALI_PAY_DISBURSEMENTS_URL, {
+    const response = await fetch(useSplashPay ? `${SPLASHPAY_API_BASE_URL}/disbursements/mobile-money` : DALI_PAY_DISBURSEMENTS_URL, {
       method: 'POST',
       headers,
-      body: JSON.stringify({
+      body: JSON.stringify(useSplashPay ? {
+        reference,
+        recipient_phone: `255${withdrawal.phone.slice(1)}`,
+        recipient_name: withdrawal.recipient_name,
+        amount: Number(withdrawal.amount_tzs),
+        currency: 'TZS',
+        network,
+        remarks: `Lagobet withdrawal ${withdrawal.id}`,
+        metadata: { withdrawal_id: withdrawal.id },
+      } : {
         account_number: withdrawal.phone,
         amount: Number(withdrawal.amount_tzs),
         provider: withdrawal.provider,
@@ -82,29 +111,38 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     })
     const result = await response.json().catch(() => null) as {
       success?: boolean
-      data?: { uuid?: string; reference?: string; status?: string; amount?: number }
+      status?: string
+      data?: { uuid?: string; reference?: string; status?: string; amount?: number | string }
     } | null
 
-    if (result?.success === false) {
-      await resolveFailed(admin, id)
-      return NextResponse.json({ error: 'Ombi la malipo halikukubaliwa. Kiasi kimerejeshwa.' }, { status: 502 })
-    }
-    if (!response.ok || result?.success !== true || !result.data?.uuid) {
+    const accepted = useSplashPay
+      ? response.ok && result?.status === 'success' && Boolean(result.data?.reference)
+      : response.ok && result?.success === true && Boolean(result.data?.uuid)
+    if (!accepted) {
+      if (response.status >= 400 && response.status < 500) {
+        await resolveFailed(admin, id)
+        return NextResponse.json({ error: 'Ombi la malipo halikukubaliwa. Kiasi kimerejeshwa.' }, { status: 502 })
+      }
+      if (useSplashPay) await keepForReconciliation(admin, id, reference)
       return NextResponse.json({ status: 'processing', message: 'Hali ya malipo haijathibitishwa. Usitume payout nyingine; ombi limeachwa kwa ulinganishi wa admin.' }, { status: 202 })
     }
-    if (result.data.amount !== undefined && Number(result.data.amount) !== Number(withdrawal.amount_tzs)) {
+    if (result?.data?.amount !== undefined && Number(result.data.amount) !== Number(withdrawal.amount_tzs)) {
+      if (useSplashPay) await keepForReconciliation(admin, id, result?.data?.reference ?? reference)
       return NextResponse.json({ status: 'processing', message: 'Kiasi cha malipo hakilingani. Ombi limeachwa kwa ulinganishi wa admin.' }, { status: 202 })
     }
 
+    const providerStatus = result?.data?.status ?? 'processing'
+    const normalizedStatus = providerStatus === 'paid' ? 'paid' : providerStatus === 'failed' || providerStatus === 'cancelled' ? 'failed' : 'processing'
     const { error: resolveError } = await admin.rpc('lagobet_resolve_withdrawal', {
       p_id: id,
-      p_provider_uuid: result.data.uuid,
-      p_provider_reference: result.data.reference ?? null,
-      p_provider_status: result.data.status ?? 'processing',
+      p_provider_uuid: useSplashPay ? null : result?.data?.uuid ?? null,
+      p_provider_reference: useSplashPay ? result?.data?.reference ?? reference : result?.data?.reference ?? null,
+      p_provider_status: normalizedStatus,
     })
     if (resolveError) return NextResponse.json({ status: 'processing', message: 'Ombi limepokelewa, lakini hali yake inasubiri kusawazishwa.' }, { status: 202 })
-    return NextResponse.json({ status: result.data.status ?? 'processing' }, { status: 202 })
+    return NextResponse.json({ status: normalizedStatus }, { status: 202 })
   } catch {
+    if (useSplashPay) await keepForReconciliation(admin, id, reference)
     return NextResponse.json({ status: 'processing', message: 'Hali ya payout haijathibitishwa. Usijaribu tena; admin atalinganisha ombi.' }, { status: 202 })
   }
 }
