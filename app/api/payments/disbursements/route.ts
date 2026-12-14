@@ -22,9 +22,10 @@ export async function POST(request: NextRequest) {
   const amount = Number(body.amount)
   const phone = String(body.phone ?? '').replace(/\s/g, '')
   const provider = String(body.provider ?? '')
-  const recipientName = String(body.recipientName ?? '').trim()
+  const registeredFullName = typeof user.user_metadata.full_name === 'string' ? user.user_metadata.full_name.trim().replace(/\s+/g, ' ') : ''
+  const recipientName = registeredFullName || String(body.recipientName ?? '').trim()
   const idempotencyKey = String(body.idempotencyKey ?? '')
-  if (!Number.isSafeInteger(amount) || amount < 200_000 || amount > 5_000_000 || !/^0[67]\d{8}$/.test(phone) || !DALI_PAY_PROVIDERS.includes(provider as (typeof DALI_PAY_PROVIDERS)[number]) || recipientName.length < 2 || recipientName.length > 100 || !uuidPattern.test(idempotencyKey)) {
+  if (!Number.isSafeInteger(amount) || amount < 200_000 || amount > 5_000_000 || !/^0[67]\d{8}$/.test(phone) || !DALI_PAY_PROVIDERS.includes(provider as (typeof DALI_PAY_PROVIDERS)[number]) || recipientName.length > 100 || !/^[\p{L}\p{M}][\p{L}\p{M}'’.-]*(?:\s+[\p{L}\p{M}][\p{L}\p{M}'’.-]*)+$/u.test(recipientName) || !uuidPattern.test(idempotencyKey)) {
     return NextResponse.json({ error: 'Kiasi cha chini cha withdrawal ni TZS 200,000; hakiki pia jina, namba na mtandao.' }, { status: 400 })
   }
 

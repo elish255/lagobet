@@ -9,7 +9,7 @@ const jsonError = (error: string, status: number) => NextResponse.json({ error }
 export async function POST(request: NextRequest) {
   if (!isSameOriginJsonRequest(request)) return jsonError('Ombi batili.', 403)
 
-  let body: { phone?: unknown; password?: unknown; adultConfirmed?: unknown; referralCode?: unknown; promoCode?: unknown }
+  let body: { phone?: unknown; fullName?: unknown; password?: unknown; adultConfirmed?: unknown; referralCode?: unknown }
   try {
     body = await request.json()
   } catch {
@@ -17,13 +17,13 @@ export async function POST(request: NextRequest) {
   }
 
   const phone = normalizeTanzaniaPhone(String(body.phone ?? ''))
+  const fullName = String(body.fullName ?? '').trim().replace(/\s+/g, ' ')
   const password = String(body.password ?? '')
   const referralCode = String(body.referralCode ?? '').trim().toUpperCase()
-  const promoCode = String(body.promoCode ?? '').trim().toUpperCase()
-  if (!phone || password.length < 6 || password.length > 128 || body.adultConfirmed !== true) {
-    return jsonError('Weka namba sahihi, nenosiri lenye angalau herufi 6, na uthibitishe kuwa una miaka 18 au zaidi.', 400)
+  if (!phone || !/^[\p{L}\p{M}][\p{L}\p{M}'’.-]*(?:\s+[\p{L}\p{M}][\p{L}\p{M}'’.-]*)+$/u.test(fullName) || fullName.length > 100 || password.length < 6 || password.length > 128 || body.adultConfirmed !== true) {
+    return jsonError('Weka majina kamili na namba sahihi, nenosiri lenye angalau herufi 6, na uthibitishe kuwa una miaka 18 au zaidi.', 400)
   }
-  if (referralCode.length > 32 || promoCode.length > 32) return jsonError('Msimbo wa rufaa au promo si sahihi.', 400)
+  if (referralCode.length > 32) return jsonError('Msimbo wa rufaa si sahihi.', 400)
 
   let admin: ReturnType<typeof createAdminClient>
   try {
@@ -46,16 +46,16 @@ export async function POST(request: NextRequest) {
 
   const { data: codesValid, error: validationError } = await admin.rpc('lagobet_validate_signup_codes', {
     p_referral_code: referralCode || null,
-    p_promo_code: promoCode || null,
+    p_promo_code: null,
   })
   if (validationError) return jsonError('Usajili haupatikani kwa sasa. Jaribu tena baadaye.', 503)
-  if (codesValid !== true) return jsonError('Msimbo wa rufaa au promo haupo au umefungwa.', 400)
+  if (codesValid !== true) return jsonError('Msimbo wa rufaa haupo au umefungwa.', 400)
 
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     phone: phone.e164,
     password,
     phone_confirm: true,
-    user_metadata: { display_name: 'Mchezaji', phone: phone.local },
+    user_metadata: { full_name: fullName, display_name: fullName, phone: phone.local },
   })
   if (createError || !created.user) {
     const phoneAlreadyRegistered = createError?.code === 'phone_exists' || /already (been )?registered/i.test(createError?.message ?? '')
@@ -67,11 +67,11 @@ export async function POST(request: NextRequest) {
   const { data: attributed, error: attributionError } = await admin.rpc('lagobet_apply_signup_codes', {
     p_user_id: created.user.id,
     p_referral_code: referralCode || null,
-    p_promo_code: promoCode || null,
+    p_promo_code: null,
   })
   if (attributionError || attributed !== true) {
     await admin.auth.admin.deleteUser(created.user.id)
-    return jsonError('Msimbo wa rufaa au promo haupo au umefungwa. Hakuna akaunti iliyoundwa.', 400)
+    return jsonError('Msimbo wa rufaa haupo au umefungwa. Hakuna akaunti iliyoundwa.', 400)
   }
 
   return NextResponse.json({ created: true }, { status: 201 })

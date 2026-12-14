@@ -23,11 +23,11 @@ export default function AuthForm({
   const safeNextPath = nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/'
   const [view, setView] = useState<FormView>(initialMode)
   const [phone, setPhone] = useState('')
+  const [fullName, setFullName] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [otp, setOtp] = useState('')
   const [referralCode, setReferralCode] = useState('')
-  const [promoCode, setPromoCode] = useState('')
   const [adultConfirmed, setAdultConfirmed] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -37,6 +37,11 @@ export default function AuthForm({
     event.preventDefault()
     setMessage('')
     const normalizedPhone = normalizeTanzaniaPhone(phone)
+    const normalizedFullName = fullName.trim().replace(/\s+/g, ' ')
+    if (view === 'signup' && (normalizedFullName.length > 100 || !/^[\p{L}\p{M}][\p{L}\p{M}'’.-]*(?:\s+[\p{L}\p{M}][\p{L}\p{M}'’.-]*)+$/u.test(normalizedFullName))) {
+      setMessage('Weka majina yako kamili, ikiwemo jina la kwanza na la mwisho.')
+      return
+    }
     if (!normalizedPhone) {
       setMessage('Weka namba sahihi ya Tanzania, mfano 0712345678.')
       return
@@ -63,10 +68,10 @@ export default function AuthForm({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             phone: normalizedPhone.local,
+            fullName: normalizedFullName,
             password,
             adultConfirmed,
             referralCode,
-            promoCode,
           }),
         })
         const result = await response.json()
@@ -155,12 +160,13 @@ export default function AuthForm({
 
           {isSignup && <>
             <div className="flex flex-col gap-2">
-              <label htmlFor="referral-code" className="text-sm font-semibold">Msimbo wa aliyekualika <span className="font-normal text-muted-foreground">(hiari)</span></label>
-              <input id="referral-code" autoComplete="off" maxLength={32} value={referralCode} onChange={(event) => setReferralCode(event.target.value.toUpperCase())} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm uppercase" />
+              <label htmlFor="full-name" className="text-sm font-semibold">Majina kamili</label>
+              <input id="full-name" type="text" autoComplete="name" minLength={5} maxLength={100} required value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Mfano: Amina Juma" className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" />
+              <p className="text-xs text-muted-foreground">Jina hili litatumika kuthibitisha mpokeaji wa malipo ya SplashPay.</p>
             </div>
             <div className="flex flex-col gap-2">
-              <label htmlFor="promo-code" className="text-sm font-semibold">Promo code <span className="font-normal text-muted-foreground">(hiari)</span></label>
-              <input id="promo-code" autoComplete="off" maxLength={32} value={promoCode} onChange={(event) => setPromoCode(event.target.value.toUpperCase())} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm uppercase" />
+              <label htmlFor="referral-code" className="text-sm font-semibold">Msimbo wa aliyekualika <span className="font-normal text-muted-foreground">(hiari)</span></label>
+              <input id="referral-code" autoComplete="off" maxLength={32} value={referralCode} onChange={(event) => setReferralCode(event.target.value.toUpperCase())} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm uppercase" />
             </div>
           </>}
 

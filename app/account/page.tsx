@@ -52,6 +52,7 @@ export default async function AccountPage() {
   return (
     <AccountDashboard
       phone={user.phone ?? ''}
+      fullName={typeof user.user_metadata.full_name === 'string' ? user.user_metadata.full_name : ''}
       displayName={profileResult.data?.display_name ?? ''}
       username={profileResult.data?.username ?? ''}
       referralCode={profileResult.data?.referral_code ?? ''}
