@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
-import { DALI_PAY_COLLECTIONS_URL, DALI_PAY_PROVIDERS, getDaliPayHeaders } from '@/lib/server/dalipay'
+import { getSplashPayHeaders, SPLASHPAY_API_BASE_URL } from '@/lib/server/splashpay'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
 import { getDepositLimits } from '@/lib/server/settings'
 
@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Ingia kwanza ili kuweka fedha.' }, { status: 401 })
 
-  let body: { amount?: unknown; phone?: unknown; provider?: unknown; idempotencyKey?: unknown }
+  let body: { amount?: unknown; phone?: unknown; idempotencyKey?: unknown }
   try {
     body = await request.json()
   } catch {
@@ -23,19 +23,22 @@ export async function POST(request: NextRequest) {
 
   const amount = Number(body.amount)
   const phone = String(body.phone ?? '').replace(/\s/g, '')
-  const provider = String(body.provider ?? '')
   const idempotencyKey = String(body.idempotencyKey ?? '')
+  const customerName = typeof user.user_metadata.full_name === 'string' ? user.user_metadata.full_name.trim() : ''
+  const emailName = customerName.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 64)
+  const customerEmail = emailName ? `${emailName}@gmail.com` : ''
   const admin = createAdminClient()
   const limits = await getDepositLimits(admin)
   if (!Number.isSafeInteger(amount) || amount < limits.min_tzs || amount > limits.max_tzs) {
     const fmt = (value: number) => value.toLocaleString('en-US')
     return NextResponse.json({ error: `Kiasi cha chini cha deposit ni TZS ${fmt(limits.min_tzs)} na kiwango cha juu ni TZS ${fmt(limits.max_tzs)}.` }, { status: 400 })
   }
-  if (!/^0[67]\d{8}$/.test(phone) || !DALI_PAY_PROVIDERS.includes(provider as (typeof DALI_PAY_PROVIDERS)[number]) || !uuidPattern.test(idempotencyKey)) {
-    return NextResponse.json({ error: 'Namba, mtandao, au kitambulisho cha ombi si sahihi.' }, { status: 400 })
+  if (!/^0[67]\d{8}$/.test(phone) || !uuidPattern.test(idempotencyKey)) {
+    return NextResponse.json({ error: 'Weka namba sahihi kabla ya kuendelea.' }, { status: 400 })
   }
+  if (!customerName || customerName.length > 100 || !customerEmail) return NextResponse.json({ error: 'Jina kamili halipo kwenye akaunti yako. Sasisha taarifa zako kisha ujaribu tena.' }, { status: 400 })
 
-  const headers = getDaliPayHeaders()
+  const headers = getSplashPayHeaders(idempotencyKey)
   if (!headers) return NextResponse.json({ error: 'Huduma ya malipo haipatikani kwa sasa.' }, { status: 503 })
 
   const { data: existing, error: lookupError } = await admin
@@ -47,8 +50,8 @@ export async function POST(request: NextRequest) {
 
   if (lookupError) return NextResponse.json({ error: 'Imeshindikana kuandaa malipo.' }, { status: 500 })
   if (existing) {
-    if (existing.provider_uuid) return NextResponse.json({ depositId: existing.id, status: existing.status, reference: existing.provider_reference })
-    return NextResponse.json({ error: 'Ombi hili tayari limepokelewa. Tumia kitambulisho kipya ikiwa unahitaji kujaribu tena.' }, { status: 409 })
+    if (existing.status === 'failed' || existing.status === 'cancelled') return NextResponse.json({ error: 'Ombi la awali halikufanikiwa. Anzisha ombi jipya.' }, { status: 409 })
+    return NextResponse.json({ depositId: existing.id, status: existing.status, reference: existing.provider_reference })
   }
 
   const externalId = `LG${crypto.randomUUID().replace(/-/g, '').slice(0, 26)}`
@@ -58,6 +61,8 @@ export async function POST(request: NextRequest) {
       user_id: user.id,
       amount_tzs: amount,
       phone,
+      provider: 'splashpay',
+      provider_uuid: externalId,
       idempotency_key: idempotencyKey,
       external_id: externalId,
       status: 'pending',
@@ -68,38 +73,43 @@ export async function POST(request: NextRequest) {
   if (insertError || !deposit) return NextResponse.json({ error: 'Imeshindikana kuandaa malipo.' }, { status: 500 })
 
   try {
-    const response = await fetch(DALI_PAY_COLLECTIONS_URL, {
+    const response = await fetch(`${SPLASHPAY_API_BASE_URL}/payments/mobile-money`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
-        account_number: phone,
         amount,
         currency: 'TZS',
-        provider,
-        external_id: externalId,
+        reference: externalId,
+        phone: `255${phone.slice(1)}`,
+        customer_name: customerName,
+        customer_email: customerEmail,
       }),
       cache: 'no-store',
       signal: AbortSignal.timeout(12_000),
     })
     const result = await response.json().catch(() => null) as {
-      success?: boolean
-      data?: { uuid?: string; reference?: string; status?: string }
+      status?: string
+      message?: string
+      data?: { reference?: string; status?: string; amount?: number | string; currency?: string }
     } | null
 
-    if (!response.ok || !result?.success || !result.data?.uuid) {
-      await admin.from('lagobet_deposits').update({ status: 'failed', updated_at: new Date().toISOString() }).eq('id', deposit.id)
-      return NextResponse.json({ error: 'Ombi la malipo halikukubaliwa. Hakuna fedha iliyoongezwa kwenye pochi.' }, { status: 502 })
+    if (!response.ok || result?.status !== 'success') {
+      if (response.status >= 400 && response.status < 500) {
+        await admin.from('lagobet_deposits').update({ status: 'failed', updated_at: new Date().toISOString() }).eq('id', deposit.id)
+        return NextResponse.json({ error: 'SplashPay haikukubali ombi. Hakuna fedha iliyoongezwa kwenye pochi.' }, { status: 502 })
+      }
+      return NextResponse.json({ error: 'Ombi limetumwa au linachakatwa. Angalia hali kabla ya kujaribu tena.' }, { status: 202 })
     }
 
+    const reference = typeof result.data?.reference === 'string' ? result.data.reference : externalId
     const { error: updateError } = await admin
       .from('lagobet_deposits')
-      .update({ provider_uuid: result.data.uuid, provider_reference: result.data.reference ?? null, updated_at: new Date().toISOString() })
+      .update({ provider_reference: reference, updated_at: new Date().toISOString() })
       .eq('id', deposit.id)
-    if (updateError) return NextResponse.json({ error: 'Ombi limetumwa lakini hali yake haijahifadhiwa. Sasisha hali ya malipo kabla ya kujaribu tena.' }, { status: 503 })
+    if (updateError) return NextResponse.json({ error: 'Ombi limetumwa lakini hali yake haijahifadhiwa. Angalia hali ya malipo kabla ya kujaribu tena.' }, { status: 202 })
 
-    return NextResponse.json({ depositId: deposit.id, status: result.data.status ?? 'processing', reference: result.data.reference ?? null }, { status: 201 })
+    return NextResponse.json({ depositId: deposit.id, status: result.data?.status ?? 'processing', reference }, { status: 201 })
   } catch {
-    await admin.from('lagobet_deposits').update({ status: 'failed', updated_at: new Date().toISOString() }).eq('id', deposit.id)
-    return NextResponse.json({ error: 'Huduma ya malipo haipatikani kwa sasa. Hakuna fedha iliyoongezwa kwenye pochi.' }, { status: 502 })
+    return NextResponse.json({ error: 'Ombi linaweza kuwa limefika SplashPay. Angalia hali ya malipo kabla ya kujaribu tena.' }, { status: 202 })
   }
 }

@@ -7,13 +7,9 @@ import { ArrowLeft, ArrowDownToLine } from 'lucide-react'
 import { formatMoney } from '@/lib/wallet'
 import { DEFAULT_DEPOSIT_LIMITS, fetchPublicSettings, type PublicSettings } from '@/lib/settings'
 
-const providers = ['Tigo', 'Airtel', 'Halopesa', 'Azampesa', 'Mpesa'] as const
-type Provider = (typeof providers)[number]
-
 export default function DepositPanel() {
   const [amount, setAmount] = useState('25000')
   const [phone, setPhone] = useState('')
-  const [provider, setProvider] = useState<Provider>('Mpesa')
   const [paymentId, setPaymentId] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -30,7 +26,7 @@ export default function DepositPanel() {
       const response = await fetch('/api/payments/collections', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: Number(amount), phone, provider, idempotencyKey: depositKey.current }),
+        body: JSON.stringify({ amount: Number(amount), phone, idempotencyKey: depositKey.current }),
       })
       const result = await response.json()
       if (!response.ok) {
@@ -120,19 +116,9 @@ export default function DepositPanel() {
               className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm"
             />
           </div>
-          <div className="flex flex-col gap-2">
-            <label htmlFor="deposit-provider" className="text-sm font-semibold">Mtandao wa simu</label>
-            <select
-              id="deposit-provider"
-              value={provider}
-              onChange={(event) => { depositKey.current = null; setProvider(event.target.value as Provider) }}
-              className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm"
-            >
-              {providers.map((item) => <option key={item} value={item}>{item}</option>)}
-            </select>
-          </div>
+          <p className="text-xs leading-relaxed text-muted-foreground">SplashPay itachagua mtandao wa simu kiotomatiki kulingana na namba yako. Barua pepe ya malipo itatengenezwa kutokana na jina la akaunti yako.</p>
           <button disabled={busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">
-            {busy ? 'Tafadhali subiri…' : 'Tuma ombi la malipo'}
+            {busy ? 'Tafadhali subiri…' : 'Deposit'}
           </button>
         </form>
 
