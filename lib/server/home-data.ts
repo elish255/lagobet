@@ -8,11 +8,19 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { liveScoreOverrideFields } from '@/lib/live-scores'
 
 const CORRECT_SCORE_MARKET_IDS = new Set([10, 31])
-const CORRECT_SCORE_NAME = /correct score|exact score/i
+const CORRECT_SCORE_NAME = /correct score|exact score|final score/i
 const MATCH_TIME_TOLERANCE_MS = 30 * 60 * 1000
 
 function normalizeTeamName(name: string) {
   return name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+}
+
+function sameTeamName(left: string, right: string) {
+  const normalizedLeft = normalizeTeamName(left)
+  const normalizedRight = normalizeTeamName(right)
+  const shorter = normalizedLeft.length <= normalizedRight.length ? normalizedLeft : normalizedRight
+  const longer = normalizedLeft.length <= normalizedRight.length ? normalizedRight : normalizedLeft
+  return normalizedLeft === normalizedRight || (shorter.length >= 4 && longer.startsWith(shorter))
 }
 
 function isCorrectScoreMarket(market: { market_id: number; market_name: string }) {
@@ -38,29 +46,48 @@ type MatchWithMarkets = {
 }
 
 function isSameFootballFixture(left: MatchWithMarkets, right: MatchWithMarkets) {
-  return normalizeTeamName(left.home_team) === normalizeTeamName(right.home_team)
-    && normalizeTeamName(left.away_team) === normalizeTeamName(right.away_team)
+  const sameOrientation = sameTeamName(left.home_team, right.home_team)
+    && sameTeamName(left.away_team, right.away_team)
+  const reversedOrientation = sameTeamName(left.home_team, right.away_team)
+    && sameTeamName(left.away_team, right.home_team)
+  return (sameOrientation || reversedOrientation)
     && Math.abs(new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime()) <= MATCH_TIME_TOLERANCE_MS
 }
 
-function attachSupplementalMarkets<T extends MatchWithMarkets & { status: 'open' | 'live' }>(events: T[], apiFootballEvents: (MatchWithMarkets & { status: 'open' | 'live' })[]) {
+function attachSupplementalMarkets<T extends MatchWithMarkets & { status: 'open' | 'live' }>(events: T[], supplementalEvents: (MatchWithMarkets & { status: 'open' | 'live' })[]) {
   return events.map((event) => {
-    const home = normalizeTeamName(event.home_team)
-    const away = normalizeTeamName(event.away_team)
     const kickoff = new Date(event.starts_at).getTime()
-    const supplemental = apiFootballEvents
-      .filter((candidate) => normalizeTeamName(candidate.home_team) === home
-        && normalizeTeamName(candidate.away_team) === away
-        && Math.abs(new Date(candidate.starts_at).getTime() - kickoff) <= MATCH_TIME_TOLERANCE_MS
-        && (candidate.odds_markets.some(isCorrectScoreMarket) || (event.status === 'live' && candidate.status === 'live')))
-      .sort((left, right) => Math.abs(new Date(left.starts_at).getTime() - kickoff) - Math.abs(new Date(right.starts_at).getTime() - kickoff))[0]
+    const supplemental = supplementalEvents
+      .map((candidate) => {
+        const sameOrientation = sameTeamName(event.home_team, candidate.home_team)
+          && sameTeamName(event.away_team, candidate.away_team)
+        const reversedOrientation = sameTeamName(event.home_team, candidate.away_team)
+          && sameTeamName(event.away_team, candidate.home_team)
+        return { candidate, sameOrientation, reversedOrientation }
+      })
+      .filter(({ candidate, sameOrientation, reversedOrientation }) => {
+        const sameFixture = sameOrientation || reversedOrientation
+        return candidate.id !== event.id
+          && sameFixture
+          && Math.abs(new Date(candidate.starts_at).getTime() - kickoff) <= MATCH_TIME_TOLERANCE_MS
+          && (candidate.odds_markets.some(isCorrectScoreMarket) || (event.status === 'live' && candidate.status === 'live'))
+      })
+      .sort((left, right) => Math.abs(new Date(left.candidate.starts_at).getTime() - kickoff) - Math.abs(new Date(right.candidate.starts_at).getTime() - kickoff))[0]
     if (!supplemental) return event
 
+    const { candidate, reversedOrientation } = supplemental
     const markets = new Map(event.odds_markets.map((market) => [`${market.market_id}:${market.outcome}`, market]))
-    for (const market of supplemental.odds_markets) {
-      if (!isCorrectScoreMarket(market) && (event.status !== 'live' || supplemental.status !== 'live')) continue
-      const key = `${market.market_id}:${market.outcome}`
-      if (!markets.has(key)) markets.set(key, market)
+    for (const market of candidate.odds_markets) {
+      const sameLiveFixture = event.status === 'live' && candidate.status === 'live' && !reversedOrientation
+      if (!isCorrectScoreMarket(market) && !sameLiveFixture) continue
+      let outcome = market.outcome
+      if (reversedOrientation) {
+        const score = outcome.match(/^(\d+)\s*[:\-–]\s*(\d+)$/)
+        if (!score) continue
+        outcome = `${score[2]}:${score[1]}`
+      }
+      const key = `${market.market_id}:${outcome}`
+      if (!markets.has(key)) markets.set(key, { ...market, outcome })
     }
     return { ...event, odds_markets: [...markets.values()] }
   })
@@ -74,8 +101,8 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
     getSportmonksEvents(),
   ])
   const oddsFootballEvents = oddsFeed.events.filter((event) => event.sport === 'football')
-  const hasOddsFootballEvents = oddsFootballEvents.length > 0
   const hasApiFootballOdds = apiFootballFeed.events.some((event) => event.odds_markets.length > 0)
+  const supplementalFootballEvents = [...apiFootballFeed.events, ...sportmonksFeed.events]
   const fallbackFootballFeed = hasApiFootballOdds ? apiFootballFeed : sportmonksFeed
   const footballEventSources = [...oddsFootballEvents, ...apiFootballFeed.events, ...sportmonksFeed.events]
   const mergedFootballEvents = footballEventSources.filter((event, index, source) =>
@@ -103,14 +130,14 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
   const storedEventIds = feedEvents.map((event) => event.id).filter((id) => UUID_PATTERN.test(id))
   const admin = createAdminClient()
 
-  if (hasOddsFootballEvents && apiFootballFeed.events.length > 0) {
+  if (footballEvents.length > 0 && supplementalFootballEvents.length > 0) {
     const { data: storedEvents, error: storedEventsError } = await admin
       .from('lagobet_events')
       .select('id, odds_markets')
-      .in('id', oddsFootballEvents.map((event) => event.id))
+      .in('id', footballEvents.map((event) => event.id))
     if (!storedEventsError && storedEvents) {
       const storedById = new Map(storedEvents.map((event) => [event.id, event.odds_markets]))
-      const supplemented = attachSupplementalMarkets(oddsFootballEvents, apiFootballFeed.events)
+      const supplemented = attachSupplementalMarkets(footballEvents, supplementalFootballEvents)
       const updates = supplemented.flatMap((event) => {
         const currentMarkets = storedById.get(event.id)
         const current = Array.isArray(currentMarkets) ? currentMarkets : []

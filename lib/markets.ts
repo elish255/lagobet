@@ -18,7 +18,7 @@ export function matchesMarketCategory(categoryKey: string, market: OddsMarket): 
   if (categoryKey === 'handicap') return /handicap|spread|winning margin/.test(name)
   if (categoryKey === 'btts') return /both teams to score|\bbtts\b/.test(name) || market.market_id === 8
   if (categoryKey === 'goals') return /over.?under|total goals|goal line/.test(name) || [5, 6, 16, 17, 38, 40, 41, 42, 46].includes(market.market_id)
-  if (categoryKey === 'score') return /correct score/.test(name) || [10, 31].includes(market.market_id)
+  if (categoryKey === 'score') return /correct score|exact score|final score/.test(name) || [10, 31].includes(market.market_id)
   if (categoryKey === 'other') return !matchesMarketCategory('result', market) && !matchesMarketCategory('double', market) && !matchesMarketCategory('handicap', market) && !matchesMarketCategory('btts', market) && !matchesMarketCategory('goals', market) && !matchesMarketCategory('score', market)
   return true
 }

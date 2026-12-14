@@ -18,7 +18,7 @@ type Slide = {
 }
 
 const slides: Slide[] = [
-  { key: 'sports', image: '/images/lagosbetx-slide-matchday.webp', tag: 'Soka · Basketball · Tennis', title: ['Beti kwa akili.', 'Shinda kubwa.'], description: 'Odds halisi za michezo mikubwa duniani.', cta: 'Beti sasa', tone: 'primary', action: 'matches' },
+  { key: 'sports', image: '/images/lagosbetx-slide-matchday.webp', tag: 'Soka · Basketball · Tennis', title: ['Furahia Kila Mchezo,', 'Beti kistaarabu.'], description: 'Odds halisi za michezo mikubwa duniani.', cta: 'Beti sasa', tone: 'primary', action: 'matches' },
   { key: 'live', image: '/images/football-night.webp', tag: 'Live sasa', title: ['Mchezo', 'hausimami.'], description: 'Weka dau mechi zikiendelea uwanjani.', cta: 'Beti live', tone: 'live', action: 'live' },
   { key: 'jackpot', image: '/images/lagosbetx-slide-fans.webp', tag: 'Jackpot', title: ['Sports Jackpot', 'inakusubiri.'], description: 'Chagua 1, X au 2 kwa kila mechi ya raundi.', cta: 'Cheza sasa', tone: 'gold', href: '/jackpot' },
   { key: 'aviator', image: '/images/aviator-banner.webp', tag: 'Crash game', title: ['Toa kabla ndege', 'haijaondoka!'], description: 'Tazama kizidisho kikipanda, toa kwa wakati.', cta: 'Ruka sasa', tone: 'primary', href: '/aviator' },
