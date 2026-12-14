@@ -24,9 +24,10 @@ type ApiSport = { key: string; active: boolean; title: string; group: string }
 type ApiOutcome = { name: string; price: number; point?: number }
 type ApiBookmaker = { title: string; markets?: Array<{ key: string; outcomes?: ApiOutcome[] }> }
 type ApiEvent = { id: string; commence_time: string; home_team: string; away_team: string; bookmakers?: ApiBookmaker[] }
-type ApiScoreEvent = { id: string; home_team: string; away_team: string; scores?: Array<{ name: string; score: string }> | null }
+type ApiScoreEvent = { id: string; home_team: string; away_team: string; completed?: boolean; scores?: Array<{ name: string; score: string }> | null }
 type LiveScore = { home: number; away: number }
 type SportBucket = Exclude<SportKey, 'formula1'>
+type StoredOddsApiEvent = { id: string; provider_event_id: string; competition: string | null }
 
 const API_ROOT = 'https://api.the-odds-api.com/v4'
 const ODDS_CACHE_SECONDS = 5 * 60
@@ -145,6 +146,63 @@ async function fetchLiveScores(apiSportKey: string) {
     scores.set(`oddsapi:${event.id}`, { home: homeScore, away: awayScore })
   }
   return scores
+}
+
+function normalizeLeagueName(value: string) {
+  return value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+}
+
+function parseFinalScore(event: ApiScoreEvent) {
+  if (!event.completed || !Array.isArray(event.scores)) return null
+  const home = event.scores.find((score) => score.name === event.home_team)?.score
+  const away = event.scores.find((score) => score.name === event.away_team)?.score
+  if (!/^\\d{1,3}$/.test(home ?? '') || !/^\\d{1,3}$/.test(away ?? '')) return null
+  return `${home}-${away}`
+}
+
+export async function fetchOddsApiFinalScores(events: StoredOddsApiEvent[]) {
+  if (!process.env.ODDS_API_KEY || events.length === 0) return []
+
+  const sportsUrl = new URL(`${API_ROOT}/sports`)
+  sportsUrl.searchParams.set('all', 'true')
+  const sports = await request<ApiSport[]>(sportsUrl, SPORTS_CACHE_SECONDS)
+  if (!sports) return []
+
+  const eventsBySport = new Map<string, Array<{ id: string; eventId: string }>>()
+  for (const event of events) {
+    const eventId = event.provider_event_id.slice('oddsapi:'.length)
+    if (!/^[a-f0-9]{32}$/i.test(eventId) || !event.competition) continue
+
+    const competition = normalizeLeagueName(event.competition)
+    const exactMatches = sports.filter((sport) => normalizeLeagueName(sport.title) === competition)
+    const groupMatches = exactMatches.length === 0
+      ? sports.filter((sport) => normalizeLeagueName(sport.group) === competition)
+      : []
+    const league = exactMatches.length === 1 ? exactMatches[0] : groupMatches.length === 1 ? groupMatches[0] : null
+    if (!league) continue
+
+    const groupedEvents = eventsBySport.get(league.key) ?? []
+    groupedEvents.push({ id: eventId, eventId: event.id })
+    eventsBySport.set(league.key, groupedEvents)
+  }
+
+  const finalScores: Array<{ eventId: string; score: string }> = []
+  for (const [sportKey, groupedEvents] of eventsBySport) {
+    for (let index = 0; index < groupedEvents.length; index += 20) {
+      const chunk = groupedEvents.slice(index, index + 20)
+      const url = new URL(`${API_ROOT}/sports/${encodeURIComponent(sportKey)}/scores`)
+      url.searchParams.set('daysFrom', '3')
+      url.searchParams.set('eventIds', chunk.map((event) => event.id).join(','))
+      const response = await request<ApiScoreEvent[]>(url, SCORES_CACHE_SECONDS)
+      for (const event of response ?? []) {
+        const score = parseFinalScore(event)
+        const matched = chunk.find((candidate) => candidate.id === event.id)
+        if (matched && score) finalScores.push({ eventId: matched.eventId, score })
+      }
+    }
+  }
+
+  return finalScores
 }
 
 function withLiveScore(event: SportsEvent, scores: Map<string, LiveScore>): SportsEvent {
