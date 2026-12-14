@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ depositId: existing.id, status: existing.status, reference: existing.provider_reference })
   }
 
-  const externalId = `LG${crypto.randomUUID().replace(/-/g, '').slice(0, 26)}`
+  const externalId = `INV${crypto.randomUUID().replace(/-/g, '').slice(0, 26)}`
   const { data: deposit, error: insertError } = await admin
     .from('lagobet_deposits')
     .insert({
