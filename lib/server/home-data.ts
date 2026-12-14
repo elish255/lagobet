@@ -3,6 +3,7 @@ import type { HomeFeed } from '@/components/lagobet-app'
 import { getFootballEvents as getApiFootballEvents } from '@/lib/server/apifootball-com'
 import { footballMatchKey, getFootballEvents as getSportmonksEvents, getSportmonksLiveMatches, syncLiveMatchStates } from '@/lib/server/sportmonks'
 import { getOddsApiEvents } from '@/lib/server/the-odds-api'
+import { getPreMatchCorrectScoreEvents } from '@/lib/server/thestatsapi'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { liveScoreOverrideFields } from '@/lib/live-scores'
@@ -20,7 +21,7 @@ function sameTeamName(left: string, right: string) {
   const normalizedRight = normalizeTeamName(right)
   const shorter = normalizedLeft.length <= normalizedRight.length ? normalizedLeft : normalizedRight
   const longer = normalizedLeft.length <= normalizedRight.length ? normalizedRight : normalizedLeft
-  return normalizedLeft === normalizedRight || (shorter.length >= 4 && longer.startsWith(shorter))
+  return normalizedLeft === normalizedRight || (shorter.length >= 4 && (longer.startsWith(shorter) || longer.endsWith(shorter)))
 }
 
 function isCorrectScoreMarket(market: { market_id: number; market_name: string }) {
@@ -126,18 +127,20 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
   })
   after(() => syncLiveMatchStates(sportmonksLiveMatches))
 
+  const statsApiCorrectScoreEvents = await getPreMatchCorrectScoreEvents(footballEvents)
+  const footballSupplementalEvents = [...supplementalFootballEvents, ...statsApiCorrectScoreEvents]
   let feedEvents = [...oddsFeed.events.filter((event) => event.sport !== 'football'), ...footballEvents]
   const storedEventIds = feedEvents.map((event) => event.id).filter((id) => UUID_PATTERN.test(id))
   const admin = createAdminClient()
 
-  if (footballEvents.length > 0 && supplementalFootballEvents.length > 0) {
+  if (footballEvents.length > 0 && footballSupplementalEvents.length > 0) {
     const { data: storedEvents, error: storedEventsError } = await admin
       .from('lagobet_events')
       .select('id, odds_markets')
       .in('id', footballEvents.map((event) => event.id))
     if (!storedEventsError && storedEvents) {
       const storedById = new Map(storedEvents.map((event) => [event.id, event.odds_markets]))
-      const supplemented = attachSupplementalMarkets(footballEvents, supplementalFootballEvents)
+      const supplemented = attachSupplementalMarkets(footballEvents, footballSupplementalEvents)
       const updates = supplemented.flatMap((event) => {
         const currentMarkets = storedById.get(event.id)
         const current = Array.isArray(currentMarkets) ? currentMarkets : []
