@@ -1,6 +1,6 @@
 import { after } from 'next/server'
 import type { HomeFeed } from '@/components/lagobet-app'
-import { getFootballEvents as getApiFootballEvents } from '@/lib/server/api-football'
+import { getFootballEvents as getApiFootballEvents } from '@/lib/server/apifootball-com'
 import { footballMatchKey, getFootballEvents as getSportmonksEvents, getSportmonksLiveMatches, syncLiveMatchStates } from '@/lib/server/sportmonks'
 import { getOddsApiEvents } from '@/lib/server/the-odds-api'
 import { createClient } from '@/lib/supabase/server'

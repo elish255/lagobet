@@ -1,5 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
-import { fetchApi, getApiFootballKey } from '@/lib/server/api-football'
+import { fetchApi, getApiSportsKey } from '@/lib/server/api-football'
+import { fetchApiFootballCom, getApiFootballComKey } from '@/lib/server/apifootball-com'
+import type { ApiFootballComEvent } from '@/lib/server/apifootball-com'
 
 type FixtureResult = {
   fixture?: { id?: number; status?: { short?: string } }
@@ -16,6 +18,7 @@ type GradedResult = 'won' | 'lost' | 'void'
 type Goals = { home: number; away: number }
 
 const FINISHED_STATUSES = new Set(['FT', 'AET', 'PEN'])
+const LEGACY_FINISHED_STATUS = /finished|full.?time|after\s*(extra\s*time|penalt)/i
 const IDS_PER_REQUEST = 20
 const MAX_REQUESTS_PER_RUN = 3
 const MATCH_DURATION_MS = 110 * 60_000
@@ -124,8 +127,38 @@ async function gradePendingSelections(admin: AdminClient) {
   }
 }
 
+function parseExternalScore(value: unknown) {
+  if (typeof value === 'number') return isGoalCount(value) ? value : null
+  if (typeof value === 'string' && /^\d{1,3}$/.test(value.trim())) return Number(value.trim())
+  return null
+}
+
+function apiFootballLocalDate(value: string) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Dar_es_Salaam',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(value))
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
+async function saveLegacyFixtureScore(admin: AdminClient, eventId: string, fixture: ApiFootballComEvent) {
+  const status = String(fixture.match_status ?? '').trim()
+  if (!LEGACY_FINISHED_STATUS.test(status)) return
+  const score = formatScore(parseExternalScore(fixture.match_hometeam_score), parseExternalScore(fixture.match_awayteam_score))
+  if (!score) return
+  const halftimeScore = formatScore(parseExternalScore(fixture.match_hometeam_halftime_score), parseExternalScore(fixture.match_awayteam_halftime_score))
+  await admin
+    .from('lagobet_bet_selections')
+    .update({ score, halftime_score: halftimeScore, result_updated_at: new Date().toISOString() })
+    .eq('event_id', eventId)
+    .is('score', null)
+}
+
 async function fetchFinishedScores(admin: AdminClient) {
-  if (!getApiFootballKey()) return
+  if (!getApiSportsKey() && !getApiFootballComKey()) return
   const now = Date.now()
   if (now - lastRunAt < MIN_INTERVAL_MS) return
   lastRunAt = now
@@ -138,23 +171,24 @@ async function fetchFinishedScores(admin: AdminClient) {
   if (pendingError || !pending?.length) return
 
   const eventIds = [...new Set(pending.map((row) => row.event_id as string))]
-  const { data: events, error: eventsError } = await admin
-    .from('lagobet_events')
-    .select('id, provider_event_id')
-    .in('id', eventIds)
-    .like('provider_event_id', 'apisports:%')
-    .lt('starts_at', new Date(now - MATCH_DURATION_MS).toISOString())
-    .order('starts_at', { ascending: true })
-    .limit(IDS_PER_REQUEST * MAX_REQUESTS_PER_RUN)
-  if (eventsError || !events?.length) return
+  const beforeKickoffCutoff = new Date(now - MATCH_DURATION_MS).toISOString()
+  const [apiSportsResult, apiFootballResult] = await Promise.all([
+    getApiSportsKey()
+      ? admin.from('lagobet_events').select('id, provider_event_id, starts_at').in('id', eventIds).like('provider_event_id', 'apisports:%').lt('starts_at', beforeKickoffCutoff).order('starts_at', { ascending: true }).limit(IDS_PER_REQUEST * MAX_REQUESTS_PER_RUN)
+      : Promise.resolve({ data: [] as { id: string; provider_event_id: string; starts_at: string }[], error: null }),
+    getApiFootballComKey()
+      ? admin.from('lagobet_events').select('id, provider_event_id, starts_at').in('id', eventIds).like('provider_event_id', 'apifootball:%').lt('starts_at', beforeKickoffCutoff).order('starts_at', { ascending: false }).limit(IDS_PER_REQUEST * MAX_REQUESTS_PER_RUN)
+      : Promise.resolve({ data: [] as { id: string; provider_event_id: string; starts_at: string }[], error: null }),
+  ])
+  if (apiSportsResult.error && apiFootballResult.error) return
 
+  const apiSportsEvents = apiSportsResult.data ?? []
   const eventIdByFixture = new Map<string, string>()
-  for (const event of events) {
+  for (const event of apiSportsEvents) {
     const fixtureId = String(event.provider_event_id).slice('apisports:'.length)
     if (/^\d+$/.test(fixtureId)) eventIdByFixture.set(fixtureId, event.id)
   }
   const fixtureIds = [...eventIdByFixture.keys()]
-
   for (let index = 0; index < fixtureIds.length; index += IDS_PER_REQUEST) {
     const chunk = fixtureIds.slice(index, index + IDS_PER_REQUEST)
     const data = await fetchApi<FixturesResponse>(`/fixtures?ids=${chunk.join('-')}`, RESULT_CACHE_SECONDS)
@@ -171,6 +205,30 @@ async function fetchFinishedScores(admin: AdminClient) {
         .update({ score, halftime_score: halftimeScore, result_updated_at: new Date().toISOString() })
         .eq('event_id', eventId)
         .is('score', null)
+    }
+  }
+
+  const legacyEvents = apiFootballResult.data ?? []
+  const eventsByLocalDate = new Map<string, typeof legacyEvents>()
+  for (const event of legacyEvents) {
+    const date = apiFootballLocalDate(event.starts_at)
+    eventsByLocalDate.set(date, [...(eventsByLocalDate.get(date) ?? []), event])
+  }
+  const dates = [...eventsByLocalDate.keys()].sort().reverse().slice(0, MAX_REQUESTS_PER_RUN)
+  for (const date of dates) {
+    const fixtures = await fetchApiFootballCom<ApiFootballComEvent[]>({
+      action: 'get_events',
+      from: date,
+      to: date,
+      timezone: 'Africa/Dar_es_Salaam',
+    }, RESULT_CACHE_SECONDS)
+    if (!Array.isArray(fixtures)) continue
+    const eventIdByMatch = new Map((eventsByLocalDate.get(date) ?? []).map((event) => [
+      String(event.provider_event_id).slice('apifootball:'.length), event.id,
+    ]))
+    for (const fixture of fixtures) {
+      const eventId = eventIdByMatch.get(String(fixture.match_id ?? ''))
+      if (eventId) await saveLegacyFixtureScore(admin, eventId, fixture)
     }
   }
 }

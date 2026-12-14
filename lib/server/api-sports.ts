@@ -1,4 +1,4 @@
-import { getApiFootballKey } from '@/lib/server/api-football'
+import { getApiSportsKey } from '@/lib/server/api-football'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export type SportKey = 'afl' | 'baseball' | 'basketball' | 'formula1' | 'handball' | 'hockey' | 'mma' | 'nba' | 'nfl' | 'rugby' | 'volleyball'
@@ -116,7 +116,7 @@ function mapProviderEvent(record: Record<string, unknown>, sport: (typeof provid
 }
 
 async function fetchProviderDay(host: string, endpoint: string, date: string) {
-  const key = getApiFootballKey()
+  const key = getApiSportsKey()
   if (!key) return null
 
   try {
@@ -182,7 +182,7 @@ export async function getOtherSportsEvents(): Promise<{
   const statuses = Object.fromEntries(providers.map(({ sport }) => [sport, 'unavailable'])) as Record<SportKey, SportsFeedStatus>
   statuses.formula1 = 'limited'
 
-  if (!getApiFootballKey()) {
+  if (!getApiSportsKey()) {
     for (const { sport } of providers) statuses[sport] = 'missing_key'
     return { events: [], statuses }
   }

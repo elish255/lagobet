@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { revalidateTag } from 'next/cache'
 import { getAdminContext } from '@/lib/server/admin'
-import { FOOTBALL_FEED_CACHE_TAG } from '@/lib/server/api-football'
+import { FOOTBALL_FEED_CACHE_TAG } from '@/lib/server/apifootball-com'
 import { isSameOriginRequest } from '@/lib/server/request'
 
 export async function POST(request: NextRequest) {
