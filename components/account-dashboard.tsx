@@ -52,7 +52,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   const closeBetSheet = useCallback(() => setSelectedBetId(null), [])
   const [openJackpotId, setOpenJackpotId] = useState<string | null>(null)
   const visibleBets = betTab === 'jackpot' ? [] : bets.filter((bet) => (betTab === 'open' ? isOpenBet(bet) : !isOpenBet(bet)))
-  const [amount, setAmount] = useState('25000')
+  const [amount, setAmount] = useState('50000')
   const [depositPhone, setDepositPhone] = useState('')
   const [provider, setProvider] = useState<(typeof providers)[number]>('Mpesa')
   const [paymentId, setPaymentId] = useState('')

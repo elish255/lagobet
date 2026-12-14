@@ -8,7 +8,7 @@ import { formatMoney } from '@/lib/wallet'
 import { DEFAULT_DEPOSIT_LIMITS, fetchPublicSettings, type PublicSettings } from '@/lib/settings'
 
 export default function DepositPanel() {
-  const [amount, setAmount] = useState('25000')
+  const [amount, setAmount] = useState('50000')
   const [phone, setPhone] = useState('')
   const [paymentId, setPaymentId] = useState('')
   const [busy, setBusy] = useState(false)
