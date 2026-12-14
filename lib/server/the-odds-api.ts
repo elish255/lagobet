@@ -33,7 +33,7 @@ const ODDS_CACHE_SECONDS = 5 * 60
 const SCORES_CACHE_SECONDS = 5 * 60
 const SPORTS_CACHE_SECONDS = 12 * 60 * 60
 const MAX_EVENTS_PER_SPORT = 60
-// Load one league with three core markets per sport; alternate lines are omitted to control credit usage.
+// Load every active football league plus up to three leagues for other sports; alternate lines are omitted to control credit usage.
 const sportBuckets: Array<{ sport: SportBucket; matches: (key: string, group: string) => boolean; preferred?: string[] }> = [
   {
     sport: 'football',
@@ -243,7 +243,7 @@ export async function getOddsApiEvents(options: { excludeSports?: SportKey[] } =
       ...preferredMatches,
       ...candidates.filter((item) => !preferredMatches.some((preferred) => preferred.key === item.key)),
     ]
-    const matchesToLoad = prioritizedMatches.slice(0, sport === 'football' ? 12 : 3)
+    const matchesToLoad = sport === 'football' ? prioritizedMatches : prioritizedMatches.slice(0, 3)
     return matchesToLoad.map((apiSport) => ({ sport, apiSport }))
   })
   if (selected.length === 0) {

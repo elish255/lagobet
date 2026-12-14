@@ -145,6 +145,30 @@ function parseMarketOdds(bookmakers: ApiFootballBookmaker[] | undefined): Footba
   return [...correctScoreMarkets, ...remainingMarkets]
 }
 
+function mapScheduledFixture(fixture: ApiFootballFixture): FootballEvent | null {
+  const fixtureId = fixture.fixture?.id
+  const startsAt = fixture.fixture?.date
+  const home = fixture.teams?.home?.name
+  const away = fixture.teams?.away?.name
+  const kickoff = startsAt ? new Date(startsAt) : null
+  if (!fixtureId || !startsAt || !home || !away || !kickoff || !Number.isFinite(kickoff.getTime())) return null
+  if (!['NS', 'TBD'].includes(fixture.fixture?.status?.short ?? '') || kickoff.getTime() <= Date.now()) return null
+
+  return {
+    id: `apisports:${fixtureId}`,
+    sport: 'football',
+    competition: fixture.league?.name ?? 'Soka',
+    home_team: home,
+    away_team: away,
+    starts_at: kickoff.toISOString(),
+    status: 'open',
+    odds_home: null,
+    odds_draw: null,
+    odds_away: null,
+    odds_markets: [],
+  }
+}
+
 function mapOdds(
   response: ApiFootballOddsResponse['response'],
   fixtures: Map<number, ApiFootballFixture>,
@@ -209,6 +233,10 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
     for (const event of mapOdds(result?.response, fixtureById, 'open')) events.set(event.id, event)
   }
   for (const event of mapOdds(live?.response, fixtureById, 'live')) events.set(event.id, event)
+  for (const fixture of fixturesByDate.flatMap((result) => result?.response ?? [])) {
+    const event = mapScheduledFixture(fixture)
+    if (event && !events.has(event.id)) events.set(event.id, event)
+  }
 
   // Fixtures are cached for hours, so drop kickoffs that already passed and live games without a score; the place-bet RPC rejects both.
   const now = Date.now()
