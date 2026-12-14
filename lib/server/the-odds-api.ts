@@ -33,7 +33,7 @@ const ODDS_CACHE_SECONDS = 5 * 60
 const SCORES_CACHE_SECONDS = 5 * 60
 const SPORTS_CACHE_SECONDS = 12 * 60 * 60
 const MAX_EVENTS_PER_SPORT = 60
-// Each bucket loads a single league to keep credit usage flat, so the league must be the one that is actually in play most often.
+// Load one league with three core markets per sport; alternate lines are omitted to control credit usage.
 const sportBuckets: Array<{ sport: SportBucket; matches: (key: string, group: string) => boolean; preferred?: string[] }> = [
   {
     sport: 'football',
@@ -231,7 +231,7 @@ export async function getOddsApiEvents(options: { excludeSports?: SportKey[] } =
   const results = await Promise.all(selected.map(async ({ sport, apiSport }) => {
     const oddsUrl = new URL(`${API_ROOT}/sports/${encodeURIComponent(apiSport.key)}/odds`)
     oddsUrl.searchParams.set('regions', 'eu')
-    oddsUrl.searchParams.set('markets', 'h2h')
+    oddsUrl.searchParams.set('markets', 'h2h,spreads,totals')
     oddsUrl.searchParams.set('oddsFormat', 'decimal')
     oddsUrl.searchParams.set('dateFormat', 'iso')
     const response = await request<ApiEvent[]>(oddsUrl)
