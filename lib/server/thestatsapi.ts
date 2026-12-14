@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { unstable_cache } from 'next/cache'
+import { createAdminClient } from '@/lib/supabase/admin'
 
 export type StatsApiMatchTarget = {
   id: string
@@ -22,6 +23,8 @@ export type StatsApiCorrectScoreEvent = {
 type StatsApiTeam = { name?: string }
 type StatsApiMatch = {
   id?: string
+  competition_id?: string
+  competition_name?: string
   utc_date?: string
   status?: string
   home_team?: StatsApiTeam
@@ -31,6 +34,16 @@ type StatsApiMatch = {
 type StatsApiMatchesResponse = {
   data?: StatsApiMatch[]
   meta?: { total_pages?: number }
+}
+type StatsApiCompetition = { id?: string; name?: string }
+type StatsApiCompetitionsResponse = { data?: StatsApiCompetition[] }
+type StatsApiScheduledEvent = StatsApiMatchTarget & {
+  sport: 'football'
+  competition: string
+  minute?: number | null
+  odds_home: null
+  odds_draw: null
+  odds_away: null
 }
 type StatsApiOddsResponse = {
   data?: {
@@ -96,6 +109,83 @@ async function fetchStatsApi<T>(path: string): Promise<T | null> {
     return await getCachedResponse()
   } catch {
     return null
+  }
+}
+
+export async function getScheduledFootballEvents(): Promise<{ events: StatsApiScheduledEvent[]; status: 'ready' | 'missing_key' | 'unavailable' | 'empty' }> {
+  if (!process.env.STATSAPI_API_KEY) return { events: [], status: 'missing_key' }
+
+  const query = new URLSearchParams({ status: 'scheduled', sort: 'utc_date', per_page: '100', page: '1' })
+  const matchesResponse = await fetchStatsApi<StatsApiMatchesResponse>(`/matches?${query.toString()}`)
+  if (!matchesResponse || !Array.isArray(matchesResponse.data)) return { events: [], status: 'unavailable' }
+  if (matchesResponse.data.length === 0) return { events: [], status: 'empty' }
+
+  const needsCompetitionLookup = matchesResponse.data.some((match) => !match.competition_name?.trim())
+  const competitionsResponse = needsCompetitionLookup
+    ? await fetchStatsApi<StatsApiCompetitionsResponse>('/competitions?per_page=100&page=1')
+    : null
+  const competitions = new Map((competitionsResponse?.data ?? []).flatMap((competition) =>
+    competition.id && competition.name ? [[competition.id, competition.name] as const] : [],
+  ))
+  const now = Date.now()
+  const fixtures = matchesResponse.data.flatMap((match): StatsApiScheduledEvent[] => {
+    const id = match.id?.trim()
+    const home = match.home_team?.name?.trim()
+    const away = match.away_team?.name?.trim()
+    const kickoff = new Date(match.utc_date ?? '')
+    if (!id || !/^mt_[a-z0-9_-]+$/i.test(id) || !home || !away || !Number.isFinite(kickoff.getTime()) || kickoff.getTime() <= now) return []
+    return [{
+      id: `thestatsapi:${id}`,
+      sport: 'football',
+      competition: match.competition_name?.trim() || competitions.get(match.competition_id ?? '') || 'Football',
+      home_team: home,
+      away_team: away,
+      starts_at: kickoff.toISOString(),
+      status: 'open',
+      odds_home: null,
+      odds_draw: null,
+      odds_away: null,
+      odds_markets: [],
+    }]
+  })
+  if (fixtures.length === 0) return { events: [], status: 'empty' }
+
+  try {
+    const admin = createAdminClient()
+    const nowIso = new Date(now).toISOString()
+    const rows = fixtures.map((event) => ({
+      provider_event_id: event.id,
+      sport: 'football',
+      competition: event.competition,
+      home_team: event.home_team,
+      away_team: event.away_team,
+      starts_at: event.starts_at,
+      status: event.status,
+      minute: null,
+      home_score: null,
+      away_score: null,
+      odds_home: null,
+      odds_draw: null,
+      odds_away: null,
+      odds_markets: [],
+      is_active: false,
+      is_demo: false,
+      updated_at: nowIso,
+    }))
+    const { data, error } = await admin
+      .from('lagobet_events')
+      .upsert(rows, { onConflict: 'provider_event_id' })
+      .select('id, provider_event_id')
+    if (error || !data) return { events: [], status: 'unavailable' }
+
+    const ids = new Map(data.map((event) => [event.provider_event_id, event.id]))
+    const savedFixtures = fixtures.flatMap((event) => {
+      const id = ids.get(event.id)
+      return id ? [{ ...event, id }] : []
+    })
+    return { events: savedFixtures, status: savedFixtures.length > 0 ? 'ready' : 'unavailable' }
+  } catch {
+    return { events: [], status: 'unavailable' }
   }
 }
 

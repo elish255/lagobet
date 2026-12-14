@@ -3,7 +3,7 @@ import type { HomeFeed } from '@/components/lagobet-app'
 import { getFootballEvents as getApiFootballEvents } from '@/lib/server/apifootball-com'
 import { footballMatchKey, getFootballEvents as getSportmonksEvents, getSportmonksLiveMatches, syncLiveMatchStates } from '@/lib/server/sportmonks'
 import { getOddsApiEvents } from '@/lib/server/the-odds-api'
-import { getPreMatchCorrectScoreEvents } from '@/lib/server/thestatsapi'
+import { getPreMatchCorrectScoreEvents, getScheduledFootballEvents } from '@/lib/server/thestatsapi'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { liveScoreOverrideFields } from '@/lib/live-scores'
@@ -95,17 +95,18 @@ function attachSupplementalMarkets<T extends MatchWithMarkets & { status: 'open'
 }
 
 export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
-  const [apiFootballFeed, oddsFeed, sportmonksLiveMatches, sportmonksFeed] = await Promise.all([
+  const [apiFootballFeed, oddsFeed, sportmonksLiveMatches, sportmonksFeed, statsApiFixtures] = await Promise.all([
     getApiFootballEvents(),
     getOddsApiEvents(),
     getSportmonksLiveMatches(),
     getSportmonksEvents(),
+    getScheduledFootballEvents(),
   ])
   const oddsFootballEvents = oddsFeed.events.filter((event) => event.sport === 'football')
   const hasApiFootballOdds = apiFootballFeed.events.some((event) => event.odds_markets.length > 0)
-  const supplementalFootballEvents = [...apiFootballFeed.events, ...sportmonksFeed.events]
+  const supplementalFootballEvents = [...apiFootballFeed.events, ...sportmonksFeed.events, ...statsApiFixtures.events]
   const fallbackFootballFeed = hasApiFootballOdds ? apiFootballFeed : sportmonksFeed
-  const footballEventSources = [...oddsFootballEvents, ...apiFootballFeed.events, ...sportmonksFeed.events]
+  const footballEventSources = [...oddsFootballEvents, ...apiFootballFeed.events, ...sportmonksFeed.events, ...statsApiFixtures.events]
   const mergedFootballEvents = footballEventSources.filter((event, index, source) =>
     source.findIndex((candidate) => isSameFootballFixture(event, candidate)) === index,
   )
