@@ -37,6 +37,7 @@
   --color-brand-gold: var(--brand-gold);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-mines-tile: var(--mines-tile);
   --color-popover-foreground: var(--foreground);
   --color-popover: var(--card);
   --color-card-foreground: var(--foreground);
@@ -68,6 +69,7 @@
   --odd: #f0f3f7;
   --primary: #8cd400;
   --primary-foreground: #0a0d12;
+  --mines-tile: #0c8497;
   /* Lime fails contrast as text on light surfaces, so accent text uses a darker green there. */
   --brand-text: #3f7a00;
   --brand-deep: #06200f;
@@ -100,6 +102,7 @@
   --odd: #1e2631;
   --primary: #c8f73c;
   --primary-foreground: #0a0d12;
+  --mines-tile: #126779;
   --brand-text: #c8f73c;
   --secondary: #39a0ff;
   --secondary-foreground: #0a0d12;

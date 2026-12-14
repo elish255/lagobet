@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import { useState } from 'react'
 import { COINFLIP_MULTIPLIER, type CoinSide, type InstantResult } from '@/lib/games/instant'
 import { formatMoney } from '@/lib/wallet'
@@ -43,13 +44,18 @@ export function CoinFlipGame({ signedIn }: { signedIn: boolean }) {
 
       <div className="flex justify-center py-6 [perspective:800px]">
         <div
+          role="img"
           aria-live="polite"
           aria-label={flipping ? 'Sarafu inarushwa' : `Sarafu: ${LABEL[shown]}`}
           className="relative size-40 transition-transform duration-1000 ease-out [transform-style:preserve-3d] motion-reduce:duration-0"
           style={{ transform: `rotateY(${spins * 180}deg)` }}
         >
-          <span className="absolute inset-0 grid place-items-center rounded-full border-4 border-primary bg-primary text-4xl font-black text-primary-foreground [backface-visibility:hidden]">H</span>
-          <span className="absolute inset-0 grid place-items-center rounded-full border-4 border-primary bg-background text-4xl font-black text-primary [backface-visibility:hidden] [transform:rotateY(180deg)]">T</span>
+          <div className="absolute inset-0 [backface-visibility:hidden]">
+            <Image src="/images/coinflip-heads.webp" alt="" aria-hidden="true" width={320} height={320} className="size-full object-contain" style={{ clipPath: 'circle(47%)' }} />
+          </div>
+          <div className="absolute inset-0 [backface-visibility:hidden] [transform:rotateY(180deg)]">
+            <Image src="/images/coinflip-tails.webp" alt="" aria-hidden="true" width={320} height={320} className="size-full object-contain" style={{ clipPath: 'circle(47%)' }} />
+          </div>
         </div>
       </div>
 

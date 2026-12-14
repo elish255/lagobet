@@ -206,7 +206,7 @@ export function MinesGame({ signedIn }: { signedIn: boolean }) {
                   onClick={() => revealTile(tile)}
                   disabled={!isActive || pending}
                   aria-label={`Kigae ${tile + 1}`}
-                  className="aspect-square rounded-lg border border-border bg-background transition hover:border-primary disabled:cursor-not-allowed disabled:opacity-60"
+                  className="aspect-square rounded-lg border border-mines-tile bg-mines-tile transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
                 />
               )
             })}
