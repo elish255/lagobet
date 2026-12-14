@@ -238,8 +238,13 @@ export async function getOddsApiEvents(options: { excludeSports?: SportKey[] } =
   const selected = sportBuckets.flatMap(({ sport, matches, preferred = [] }) => {
     if (excludedSports.has(sport)) return []
     const candidates = activeSports.filter((item) => matches(item.key, item.group))
-    const match = preferred.flatMap((key) => candidates.filter((item) => item.key === key))[0] ?? candidates[0]
-    return match ? [{ sport, apiSport: match }] : []
+    const preferredMatches = preferred.flatMap((key) => candidates.filter((item) => item.key === key))
+    const prioritizedMatches = [
+      ...preferredMatches,
+      ...candidates.filter((item) => !preferredMatches.some((preferred) => preferred.key === item.key)),
+    ]
+    const matchesToLoad = prioritizedMatches.slice(0, sport === 'football' ? 12 : 3)
+    return matchesToLoad.map((apiSport) => ({ sport, apiSport }))
   })
   if (selected.length === 0) {
     for (const { sport } of sportBuckets) statuses[sport] = 'empty'
@@ -254,7 +259,6 @@ export async function getOddsApiEvents(options: { excludeSports?: SportKey[] } =
     oddsUrl.searchParams.set('dateFormat', 'iso')
     const response = await request<ApiEvent[]>(oddsUrl)
     if (!response) {
-      statuses[sport] = 'unavailable'
       return { sport, successful: false, events: [] as SportsEvent[] }
     }
     const events = response
@@ -264,15 +268,32 @@ export async function getOddsApiEvents(options: { excludeSports?: SportKey[] } =
       })
       .sort((left, right) => new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime())
       .slice(0, MAX_EVENTS_PER_SPORT)
-    statuses[sport] = events.length > 0 ? 'ready' : 'empty'
     const hasLiveEvent = events.some((event) => event.status === 'live')
     const liveScores = hasLiveEvent ? await fetchLiveScores(apiSport.key) : new Map<string, LiveScore>()
     return { sport, successful: true, events: events.map((event) => withLiveScore(event, liveScores)).filter(isBettableEvent) }
   }))
 
-  const successfulSports = results.filter((result) => result.successful).map((result) => result.sport)
+  const selectedSports = [...new Set(selected.map((result) => result.sport))]
+  const successfulSports = [...new Set(results.filter((result) => result.successful).map((result) => result.sport))]
+  for (const sport of selectedSports) {
+    const sportResults = results.filter((result) => result.sport === sport)
+    const hasSuccessfulFeed = sportResults.some((result) => result.successful)
+    statuses[sport] = !hasSuccessfulFeed
+      ? 'unavailable'
+      : sportResults.some((result) => result.events.length > 0) ? 'ready' : 'empty'
+  }
   if (successfulSports.length === 0) return { events: [], statuses }
-  const saved = await saveEvents(successfulSports, results.flatMap((result) => result.events))
+  const eventsBySport = new Map<SportBucket, Map<string, SportsEvent>>()
+  for (const result of results) {
+    if (!result.successful) continue
+    const events = eventsBySport.get(result.sport) ?? new Map<string, SportsEvent>()
+    for (const event of result.events) events.set(event.id, event)
+    eventsBySport.set(result.sport, events)
+  }
+  const eventsToSave = [...eventsBySport.values()].flatMap((events) => [...events.values()]
+    .sort((left, right) => new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime())
+    .slice(0, MAX_EVENTS_PER_SPORT))
+  const saved = await saveEvents(successfulSports, eventsToSave)
   if (!saved) {
     for (const sport of successfulSports) statuses[sport] = 'unavailable'
     return { events: [], statuses }

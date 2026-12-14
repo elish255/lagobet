@@ -1,6 +1,7 @@
 'use client'
 
 import { FormEvent, Suspense, use, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useLanguage } from '@/components/language-provider'
 import { REUSE_SLIP_EVENT, takePendingSlipReuse } from '@/lib/reuse-slip'
 import CasinoGames from '@/components/casino/casino-games'
 import HeroCarousel from '@/components/home/hero-carousel'
@@ -204,11 +205,20 @@ const sports: { key: SportKey; label: string }[] = [
 const TIME_ZONE = 'Africa/Dar_es_Salaam'
 const dayKey = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: TIME_ZONE })
 
-function dayTag(iso: string) {
+function dayTag(iso: string, language: 'sw' | 'en') {
   const key = dayKey(iso)
-  if (key === dayKey(new Date().toISOString())) return 'Leo'
-  if (key === dayKey(new Date(Date.now() + 86_400_000).toISOString())) return 'Kesho'
-  return new Date(iso).toLocaleDateString('sw-TZ', { timeZone: TIME_ZONE, weekday: 'short', day: 'numeric' })
+  const today = dayKey(new Date().toISOString())
+  const tomorrow = dayKey(new Date(Date.now() + 86_400_000).toISOString())
+  const locale = language === 'en' ? 'en-GB' : 'sw-TZ'
+  const dateLabel = new Date(iso).toLocaleDateString(locale, {
+    timeZone: TIME_ZONE,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  })
+  if (key === today) return `${language === 'en' ? 'Today' : 'Leo'} · ${dateLabel}`
+  if (key === tomorrow) return `${language === 'en' ? 'Tomorrow' : 'Kesho'} · ${dateLabel}`
+  return dateLabel
 }
 
 const STAKE_PRESETS = [1000, 2000, 5000, 10000]
@@ -253,6 +263,7 @@ function MatchFeedFallback() {
 }
 
 function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBalance, isAdmin, publishedSlip, publishedSlipResult }: ContentProps) {
+  const { language } = useLanguage()
   const searchParams = useSearchParams()
   const { data: liveScores } = useLiveScores(initialEvents.some((event) => event.status === 'live'))
   const events = useMemo(() => applyLiveScoreOverrides(initialEvents, liveScores), [initialEvents, liveScores])
@@ -363,12 +374,10 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
   }
 
   const clockNow = liveClock?.now ?? null
-  const bettableEvents = useMemo(() => events.filter((event) => {
-    if (event.status === 'open' && clockNow !== null && new Date(event.starts_at).getTime() <= clockNow) return false
-    const disabled = new Set(event.disabled_market_ids ?? [])
-    return (event.odds_markets ?? []).some((market) => !disabled.has(market.market_id))
-  }), [events, clockNow])
-  const sportEvents = useMemo(() => sportFilter === 'all' ? bettableEvents : bettableEvents.filter((event) => event.sport === sportFilter), [bettableEvents, sportFilter])
+  const scheduleEvents = useMemo(() => events.filter((event) =>
+    event.status !== 'open' || clockNow === null || new Date(event.starts_at).getTime() > clockNow,
+  ), [events, clockNow])
+  const sportEvents = useMemo(() => sportFilter === 'all' ? scheduleEvents : scheduleEvents.filter((event) => event.sport === sportFilter), [scheduleEvents, sportFilter])
   const searchedEvents = useMemo(() => {
     const query = eventSearch.trim().toLocaleLowerCase()
     return query ? sportEvents.filter((event) => `${event.home_team} ${event.away_team} ${event.competition}`.toLocaleLowerCase().includes(query)) : sportEvents
@@ -407,7 +416,6 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
     return {
       event,
       kickoffTime: kickoffDate.toLocaleTimeString('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit' }),
-      kickoffDay: dayTag(event.starts_at),
       availableMarkets,
       marketCount: new Set(availableMarkets.map((market) => `${market.market_id}:${market.market_name}`)).size,
       hasBettingOdds: availableMarkets.length > 0,
@@ -427,31 +435,39 @@ const winBonus = selections.length >= 2 ? netWinnings * WIN_BONUS_RATE : 0
 const withholdingTax = (netWinnings + winBonus) * WITHHOLDING_TAX_RATE
 const payoutAfterTax = grossReturn + winBonus - withholdingTax
   const liveCount = sportEvents.filter((event) => event.status === 'live').length
-  const leagueGroups = useMemo(() => {
-    const groups: { key: string; name: string; live: boolean; views: typeof eventViews }[] = []
-    const positions = new Map<string, number>()
+  const dateGroups = useMemo(() => {
+    const groups: {
+      key: string
+      label: string
+      leagues: { key: string; name: string; live: boolean; views: typeof eventViews }[]
+    }[] = []
+    const dayPositions = new Map<string, number>()
     for (const view of eventViews) {
-      const live = view.event.status === 'live'
-      const key = `${live ? 'live' : 'open'}:${view.event.competition}`
-      const position = positions.get(key)
-      if (position === undefined) {
-        positions.set(key, groups.length)
-        groups.push({ key, name: view.event.competition, live, views: [view] })
-      } else {
-        groups[position].views.push(view)
+      const key = dayKey(view.event.starts_at)
+      let dayPosition = dayPositions.get(key)
+      if (dayPosition === undefined) {
+        dayPosition = groups.length
+        dayPositions.set(key, dayPosition)
+        groups.push({ key, label: dayTag(view.event.starts_at, language), leagues: [] })
       }
+      const day = groups[dayPosition]
+      const live = view.event.status === 'live'
+      const leagueKey = `${live ? 'live' : 'open'}:${view.event.competition}`
+      const league = day.leagues.find((item) => item.key === leagueKey)
+      if (league) league.views.push(view)
+      else day.leagues.push({ key: leagueKey, name: view.event.competition, live, views: [view] })
     }
     return groups
-  }, [eventViews])
-  const menuSports = useMemo(() => sports.map((sport) => ({ ...sport, count: bettableEvents.filter((event) => event.sport === sport.key).length })), [bettableEvents])
+  }, [eventViews, language])
+  const menuSports = useMemo(() => sports.map((sport) => ({ ...sport, count: scheduleEvents.filter((event) => event.sport === sport.key).length })), [scheduleEvents])
   const menuLeagues = useMemo(() => {
     const counts = new Map<string, number>()
-    for (const event of bettableEvents) counts.set(event.competition, (counts.get(event.competition) ?? 0) + 1)
+    for (const event of scheduleEvents) counts.set(event.competition, (counts.get(event.competition) ?? 0) + 1)
     return [...counts]
       .map(([name, count]) => ({ name, count }))
       .sort((left, right) => right.count - left.count || left.name.localeCompare(right.name))
       .slice(0, 15)
-  }, [bettableEvents])
+  }, [scheduleEvents])
 
   function notify(message: string) {
     setNotice(message)
@@ -879,23 +895,29 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
             </div>
 
             <div className="flex flex-col gap-2 px-2 pb-3 pt-2">
-              {leagueGroups.length === 0 ? (
+              {dateGroups.length === 0 ? (
                 <div className="rounded-2xl border border-border bg-card px-5 py-10 text-center">
                   <CalendarDays size={28} className="mx-auto text-muted-foreground" aria-hidden="true" />
                   <h3 className="mt-4 text-base font-bold">{activeTab === 'live' ? 'Hakuna mechi za live kwa sasa' : activeFeedStatus === 'limited' ? 'Ratiba ya Formula 1 haipatikani kwenye mpango huu' : activeFeedStatus === 'missing_key' ? 'Unganisha The Odds API' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Feed haipatikani kwa sasa' : 'Hakuna mechi kwenye ratiba kwa sasa'}</h3>
                   <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{sportFilter === 'formula1' && activeFeedStatus === 'limited' ? 'Formula 1 haipatikani kwenye orodha ya michezo inayotolewa na The Odds API kwa sasa.' : activeFeedStatus === 'missing_key' ? 'ODDS_API_KEY haipo. Weka API key ya The Odds API ili kupakia ratiba na odds.' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Imeshindikana kupata ratiba kutoka kwa mtoa data. Hakiki ODDS_API_KEY, sports zinazopatikana kwenye mpango wako, na region ya EU, kisha ujaribu tena.' : activeTab === 'live' ? 'Hakuna mechi inayoendelea kwenye mchezo huu kwa sasa.' : 'Hakuna mechi zijazo zilizorudishwa na API katika kipindi hiki. Hatutengenezi ratiba za kubuni.'}</p>
                 </div>
-              ) : leagueGroups.map((group) => (
-                <article key={group.key} className="overflow-hidden rounded-2xl border border-border bg-card">
-                  <header className="flex items-center justify-between gap-3 border-b border-border px-3 py-2.5">
-                    <h3 className="flex min-w-0 items-center gap-2 text-xs font-bold">
-                      {group.live && <span className="shrink-0 rounded bg-crash px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-on-media">Live</span>}
-                      <span className="truncate">{group.name}</span>
-                    </h3>
-                    <span className="shrink-0 text-[11px] font-medium text-muted-foreground">{`${group.views.length} mechi`}</span>
+              ) : dateGroups.map((dayGroup) => (
+                <section key={dayGroup.key} className="flex flex-col gap-2" aria-labelledby={`match-day-${dayGroup.key}`}>
+                  <header className="flex items-center gap-2 border-b border-border px-1 pb-2">
+                    <CalendarDays size={15} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <h3 id={`match-day-${dayGroup.key}`} className="text-sm font-bold capitalize">{dayGroup.label}</h3>
                   </header>
-                  <ul>
-                    {group.views.map(({ event, kickoffTime, kickoffDay, availableMarkets, marketCount, hasBettingOdds, availableCategories, featuredOutcomes }) => {
+                  {dayGroup.leagues.map((group) => (
+                    <article key={group.key} className="overflow-hidden rounded-2xl border border-border bg-card">
+                      <header className="flex items-center justify-between gap-3 border-b border-border px-3 py-2.5">
+                        <h4 className="flex min-w-0 items-center gap-2 text-xs font-bold">
+                          {group.live && <span className="shrink-0 rounded bg-crash px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-on-media">Live</span>}
+                          <span className="truncate">{group.name}</span>
+                        </h4>
+                        <span className="shrink-0 text-[11px] font-medium text-muted-foreground">{`${group.views.length} mechi`}</span>
+                      </header>
+                      <ul>
+                    {group.views.map(({ event, kickoffTime, availableMarkets, marketCount, hasBettingOdds, availableCategories, featuredOutcomes }) => {
                       const marketSearch = marketSearches[event.id] ?? ''
                       const normalizedMarketSearch = marketSearch.trim().toLocaleLowerCase()
                       const visibleMarkets = availableMarkets.filter((market) => {
@@ -919,7 +941,6 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
                             ) : (
                               <>
                                 <span className="font-mono text-base font-bold tabular-nums">{kickoffTime}</span>
-                                <span className="text-[11px] text-muted-foreground">{kickoffDay}</span>
                               </>
                             )}
                           </span>
@@ -960,7 +981,7 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
                                     </span>
                                   </button>
                                 )
-                              }) : <p className="flex min-h-11 flex-1 items-center rounded-lg bg-odd px-3 text-xs text-muted-foreground">{hasBettingOdds ? 'Fungua masoko kuona odds' : 'Ratiba tu · odds bado hazijapatikana'}</p>}
+                              }) : <p className="flex min-h-11 flex-1 items-center rounded-lg bg-odd px-3 text-xs text-muted-foreground">{hasBettingOdds ? 'Fungua masoko kuona odds' : 'Ratiba tu · odds za mchezo huu bado hazijaunganishwa.'}</p>}
                               {hasBettingOdds && isLive && (
                                 <button type="button" aria-label={`Fungua mechi ya live ya ${fixture}`} onClick={() => openLiveMatch(event.id)} className="grid h-11 w-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition hover:text-foreground">
                                   <ChevronRight size={18} aria-hidden="true" />
@@ -1008,8 +1029,10 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
                         </li>
                       )
                     })}
-                  </ul>
-                </article>
+                      </ul>
+                    </article>
+                  ))}
+                </section>
               ))}
             </div>
           </section>

@@ -37,6 +37,12 @@ type MatchWithMarkets = {
   odds_markets: { market_id: number; market_name: string; outcome: string; odds: number }[]
 }
 
+function isSameFootballFixture(left: MatchWithMarkets, right: MatchWithMarkets) {
+  return normalizeTeamName(left.home_team) === normalizeTeamName(right.home_team)
+    && normalizeTeamName(left.away_team) === normalizeTeamName(right.away_team)
+    && Math.abs(new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime()) <= MATCH_TIME_TOLERANCE_MS
+}
+
 function attachCorrectScoreMarkets<T extends MatchWithMarkets>(events: T[], apiFootballEvents: MatchWithMarkets[]) {
   return events.map((event) => {
     const home = normalizeTeamName(event.home_team)
@@ -58,18 +64,24 @@ function attachCorrectScoreMarkets<T extends MatchWithMarkets>(events: T[], apiF
 }
 
 export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
-  const [apiFootballFeed, oddsFeed, sportmonksLiveMatches] = await Promise.all([
+  const [apiFootballFeed, oddsFeed, sportmonksLiveMatches, sportmonksFeed] = await Promise.all([
     getApiFootballEvents(),
     getOddsApiEvents(),
     getSportmonksLiveMatches(),
+    getSportmonksEvents(),
   ])
   const oddsFootballEvents = oddsFeed.events.filter((event) => event.sport === 'football')
   const hasOddsFootballEvents = oddsFootballEvents.length > 0
   const hasApiFootballOdds = apiFootballFeed.events.some((event) => event.odds_markets.length > 0)
-  const fallbackFootballFeed = hasApiFootballOdds ? apiFootballFeed : await getSportmonksEvents()
-  const footballFeed = hasOddsFootballEvents
-    ? { events: oddsFootballEvents, status: oddsFeed.statuses.football }
-    : fallbackFootballFeed
+  const fallbackFootballFeed = hasApiFootballOdds ? apiFootballFeed : sportmonksFeed
+  const footballEventSources = [...oddsFootballEvents, ...apiFootballFeed.events, ...sportmonksFeed.events]
+  const mergedFootballEvents = footballEventSources.filter((event, index, source) =>
+    source.findIndex((candidate) => isSameFootballFixture(event, candidate)) === index,
+  )
+  const footballFeed = {
+    events: mergedFootballEvents,
+    status: mergedFootballEvents.length > 0 ? 'ready' as const : fallbackFootballFeed.status,
+  }
 
   const footballEvents = footballFeed.events.map((event) => {
     if (event.status !== 'live') return event

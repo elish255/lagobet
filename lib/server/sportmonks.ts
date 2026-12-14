@@ -273,7 +273,7 @@ export async function getFootballEvents(): Promise<{ events: FootballEvent[]; st
       .update({ is_active: false, updated_at: now })
       .eq('sport', 'football')
       .eq('is_demo', false)
-      .not('provider_event_id', 'is', null)
+      .like('provider_event_id', 'football:%')
     if (deactivateError) return { events: [], status: 'unavailable' }
 
     const rows = sortedEvents.map((event) => ({
