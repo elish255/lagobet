@@ -20,7 +20,7 @@ const SOCIAL_IMAGE = {
   width: 1200,
   height: 630,
   type: 'image/jpeg',
-  alt: 'Nembo ya Lagobet: mpira wa miguu wenye taji la dhahabu',
+  alt: 'Nembo ya Lagobet yenye kauli mbiu Furahia kila mchezo',
 }
 
 export const metadata: Metadata = {
