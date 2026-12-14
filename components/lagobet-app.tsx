@@ -13,7 +13,7 @@ import TeamCrest from '@/components/home/team-crest'
 import LiveMatchView from '@/components/home/live-match-view'
 import { MarketOutcomeButton, OddsValue, pillClass, type OddsMovement } from '@/components/home/market-odds'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ArrowLeft, CalendarDays, ChevronRight, Lock, Search, ShieldCheck, Ticket, X } from 'lucide-react'
+import { ArrowLeft, CalendarDays, ChevronRight, LoaderCircle, Lock, Search, ShieldCheck, Ticket, X } from 'lucide-react'
 import { isLockedLiveOutcome } from '@/lib/live-odds-lock'
 import { groupMarketsByName, marketCategories, matchesMarketCategory, type OddsMarket } from '@/lib/markets'
 import { applyLiveScoreOverrides } from '@/lib/live-scores'
@@ -255,10 +255,23 @@ function LagobetAppWithFeed({ feed, walletBalance, user }: Props) {
 
 function MatchFeedFallback() {
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-3 p-4" aria-busy="true">
-      <p className="sr-only" role="status">Mechi zinapakia...</p>
-      {Array.from({ length: 4 }, (_, index) => <div key={index} className="h-24 animate-pulse rounded-xl bg-card" />)}
-    </div>
+    <section className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 pb-24 pt-6" aria-busy="true" aria-live="polite">
+      <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
+        <LoaderCircle className="size-5 shrink-0 animate-spin text-primary" aria-hidden="true" />
+        <p className="text-sm font-semibold text-foreground" role="status">Inapakia mechi na odds…</p>
+      </div>
+      <div className="flex flex-col gap-3" aria-hidden="true">
+        {Array.from({ length: 3 }, (_, index) => (
+          <div key={index} className="flex h-24 items-center gap-3 rounded-xl border border-border bg-card px-4">
+            <div className="flex flex-1 flex-col gap-3">
+              <div className="h-3 w-2/5 animate-pulse rounded-full bg-muted" />
+              <div className="h-4 w-3/4 animate-pulse rounded-full bg-muted" />
+            </div>
+            <div className="h-12 w-16 animate-pulse rounded-lg bg-muted" />
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }
 
