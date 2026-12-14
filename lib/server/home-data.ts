@@ -7,6 +7,18 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { liveScoreOverrideFields } from '@/lib/live-scores'
 
+const CORRECT_SCORE_MARKET_IDS = new Set([10, 31])
+const CORRECT_SCORE_NAME = /correct score|exact score/i
+const MATCH_TIME_TOLERANCE_MS = 30 * 60 * 1000
+
+function normalizeTeamName(name: string) {
+  return name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+}
+
+function isCorrectScoreMarket(market: { market_id: number; market_name: string }) {
+  return CORRECT_SCORE_MARKET_IDS.has(market.market_id) || CORRECT_SCORE_NAME.test(market.market_name)
+}
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type EventSettingsRow = {
@@ -15,6 +27,34 @@ type EventSettingsRow = {
   score_override_home: number | null
   score_override_away: number | null
   minute_override: number | null
+}
+
+type MatchWithMarkets = {
+  id: string
+  home_team: string
+  away_team: string
+  starts_at: string
+  odds_markets: { market_id: number; market_name: string; outcome: string; odds: number }[]
+}
+
+function attachCorrectScoreMarkets<T extends MatchWithMarkets>(events: T[], apiFootballEvents: MatchWithMarkets[]) {
+  return events.map((event) => {
+    const home = normalizeTeamName(event.home_team)
+    const away = normalizeTeamName(event.away_team)
+    const kickoff = new Date(event.starts_at).getTime()
+    const supplemental = apiFootballEvents
+      .filter((candidate) => normalizeTeamName(candidate.home_team) === home
+        && normalizeTeamName(candidate.away_team) === away
+        && Math.abs(new Date(candidate.starts_at).getTime() - kickoff) <= MATCH_TIME_TOLERANCE_MS)
+      .sort((left, right) => Math.abs(new Date(left.starts_at).getTime() - kickoff) - Math.abs(new Date(right.starts_at).getTime() - kickoff))[0]
+    if (!supplemental) return event
+
+    const markets = new Map(event.odds_markets.map((market) => [`${market.market_id}:${market.outcome}`, market]))
+    for (const market of supplemental.odds_markets.filter(isCorrectScoreMarket)) {
+      markets.set(`${market.market_id}:${market.outcome}`, market)
+    }
+    return { ...event, odds_markets: [...markets.values()] }
+  })
 }
 
 export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
@@ -44,9 +84,42 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
   })
   after(() => syncLiveMatchStates(sportmonksLiveMatches))
 
-  const feedEvents = [...oddsFeed.events.filter((event) => event.sport !== 'football'), ...footballEvents]
+  let feedEvents = [...oddsFeed.events.filter((event) => event.sport !== 'football'), ...footballEvents]
   const storedEventIds = feedEvents.map((event) => event.id).filter((id) => UUID_PATTERN.test(id))
   const admin = createAdminClient()
+
+  if (hasOddsFootballEvents && apiFootballFeed.events.length > 0) {
+    const { data: storedEvents, error: storedEventsError } = await admin
+      .from('lagobet_events')
+      .select('id, odds_markets')
+      .in('id', oddsFootballEvents.map((event) => event.id))
+    if (!storedEventsError && storedEvents) {
+      const storedById = new Map(storedEvents.map((event) => [event.id, event.odds_markets]))
+      const supplemented = attachCorrectScoreMarkets(oddsFootballEvents, apiFootballFeed.events)
+      const updates = supplemented.flatMap((event) => {
+        const currentMarkets = storedById.get(event.id)
+        const current = Array.isArray(currentMarkets) ? currentMarkets : []
+        if (!event.odds_markets.some(isCorrectScoreMarket) || JSON.stringify(current) === JSON.stringify(event.odds_markets)) return []
+        return [{ id: event.id, markets: event.odds_markets }]
+      })
+      const updateResults = await Promise.all(updates.map(async ({ id, markets }) => {
+        const { error } = await admin.from('lagobet_events').update({ odds_markets: markets }).eq('id', id)
+        return error ? null : [id, markets] as const
+      }))
+      const persistedMarkets = new Map(updateResults.flatMap((result) => result ? [result] : []))
+      for (const event of supplemented) {
+        const current = storedById.get(event.id)
+        if (Array.isArray(current) && JSON.stringify(current) === JSON.stringify(event.odds_markets)) {
+          persistedMarkets.set(event.id, event.odds_markets)
+        }
+      }
+      feedEvents = feedEvents.map((event) => {
+        const markets = persistedMarkets.get(event.id)
+        return markets ? { ...event, odds_markets: markets } : event
+      })
+    }
+  }
+
   const [
     { data: marketSettings, error: marketSettingsError },
     { data: adminMembership },

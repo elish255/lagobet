@@ -175,25 +175,43 @@ async function saveEvents(sports: SportBucket[], events: SportsEvent[]) {
   if (deactivateError) return null
   if (events.length === 0) return []
 
-  const rows = events.map((event) => ({
-    provider_event_id: event.id,
-    sport: event.sport,
-    competition: event.competition,
-    home_team: event.home_team,
-    away_team: event.away_team,
-    starts_at: event.starts_at,
-    status: event.status,
-    minute: event.minute ?? null,
-    home_score: event.home_score ?? null,
-    away_score: event.away_score ?? null,
-    odds_home: event.odds_home,
-    odds_draw: event.odds_draw,
-    odds_away: event.odds_away,
-    odds_markets: event.odds_markets,
-    is_active: (event.status === 'open' || event.status === 'live') && event.odds_markets.length > 0,
-    is_demo: false,
-    updated_at: now,
-  }))
+  const { data: existingEvents, error: existingEventsError } = await admin
+    .from('lagobet_events')
+    .select('provider_event_id, odds_markets')
+    .in('provider_event_id', events.map((event) => event.id))
+  if (existingEventsError) return null
+  const correctScoreMarkets = new Map((existingEvents ?? []).map((event) => [
+    event.provider_event_id,
+    (Array.isArray(event.odds_markets) ? event.odds_markets : []).filter((market: OddsMarket) =>
+      [10, 31].includes(Number(market.market_id)) || /correct score|exact score/i.test(market.market_name)),
+  ] as const))
+
+  const rows = events.map((event) => {
+    const mergedMarkets = new Map(event.odds_markets.map((market) => [`${market.market_id}:${market.outcome}`, market]))
+    for (const market of correctScoreMarkets.get(event.id) ?? []) {
+      mergedMarkets.set(`${market.market_id}:${market.outcome}`, market)
+    }
+    const oddsMarkets = [...mergedMarkets.values()]
+    return {
+      provider_event_id: event.id,
+      sport: event.sport,
+      competition: event.competition,
+      home_team: event.home_team,
+      away_team: event.away_team,
+      starts_at: event.starts_at,
+      status: event.status,
+      minute: event.minute ?? null,
+      home_score: event.home_score ?? null,
+      away_score: event.away_score ?? null,
+      odds_home: event.odds_home,
+      odds_draw: event.odds_draw,
+      odds_away: event.odds_away,
+      odds_markets: oddsMarkets,
+      is_active: (event.status === 'open' || event.status === 'live') && oddsMarkets.length > 0,
+      is_demo: false,
+      updated_at: now,
+    }
+  })
   const { data, error } = await admin.from('lagobet_events').upsert(rows, { onConflict: 'provider_event_id' }).select('id, provider_event_id')
   if (error || !data) return null
   const ids = new Map(data.map((event) => [event.provider_event_id, event.id]))

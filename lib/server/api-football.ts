@@ -139,7 +139,10 @@ function parseMarketOdds(bookmakers: ApiFootballBookmaker[] | undefined): Footba
       }
     }
   }
-  return [...markets.values()].slice(0, 180)
+  const allMarkets = [...markets.values()]
+  const correctScoreMarkets = allMarkets.filter((market) => [10, 31].includes(market.market_id) || /correct score|exact score/i.test(market.market_name))
+  const remainingMarkets = allMarkets.filter((market) => !correctScoreMarkets.includes(market)).slice(0, Math.max(0, 180 - correctScoreMarkets.length))
+  return [...correctScoreMarkets, ...remainingMarkets]
 }
 
 function mapOdds(
