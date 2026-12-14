@@ -178,6 +178,11 @@ function oddsByMatchId(records: ApiFootballComOdds[]) {
 
 function liveOddsMarkets(odds: ApiFootballComLiveOdd[] | undefined): FootballMarket[] {
   const markets = new Map<string, FootballMarket>()
+  const marketIdFor = (name: string) => {
+    let hash = 0
+    for (const character of name.toLowerCase()) hash = (hash * 31 + character.charCodeAt(0)) >>> 0
+    return (hash % 8000) + 1000
+  }
   for (const item of odds ?? []) {
     if (item.suspended?.toLowerCase() === 'yes') continue
     const name = item.odd_name?.trim() ?? ''
@@ -185,30 +190,49 @@ function liveOddsMarkets(odds: ApiFootballComLiveOdd[] | undefined): FootballMar
     const price = parseOdds(item.value)
     if (!name || !type || !price) continue
 
+    let marketId: number
+    let marketName = name
+    let outcome = type
     if (/1x2|match result|match winner|full.?time result/i.test(name)) {
       const side = type.toLowerCase()
-      const outcome = ['1', 'home', 'home team'].includes(side)
+      const result = ['1', 'home', 'home team'].includes(side)
         ? 'Home'
         : ['x', 'draw', 'tie'].includes(side)
           ? 'Draw'
           : ['2', 'away', 'away team'].includes(side)
             ? 'Away'
             : null
-      if (!outcome) continue
-      const key = `1:${outcome}`
-      if (!markets.has(key)) markets.set(key, { market_id: 1, market_name: 'Match Result (1X2)', outcome, odds: price })
-      continue
-    }
-
-    if (/over.?under|total goals|goal line/i.test(name)) {
+      if (!result) continue
+      marketId = 1
+      marketName = 'Match Result (1X2)'
+      outcome = result
+    } else if (/correct score|exact score/i.test(name)) {
+      marketId = 10
+      marketName = 'Correct Score'
+      outcome = type.replace(/[-–]/g, ':').replace(/\s+/g, '')
+    } else if (/double chance/i.test(name)) {
+      marketId = 12
+      marketName = 'Double Chance'
+    } else if (/both teams to score|\bbtts\b/i.test(name)) {
+      marketId = 8
+      marketName = 'Both Teams To Score (BTTS)'
+    } else if (/over.?under|total goals|goal line/i.test(name)) {
       const selection = /^(over|under)\s+(\d+(?:\.\d+)?)$/i.exec(type)
       const line = selection?.[2] ?? item.handicap?.match(/\d+(?:\.\d+)?/)?.[0]
       const side = selection?.[1] ?? /\bover\b/i.exec(type)?.[0] ?? (/\bunder\b/i.test(type) ? 'Under' : null)
       if (!line || !side) continue
-      const outcome = `${side[0].toUpperCase()}${side.slice(1).toLowerCase()} ${line}`
-      const key = `5:${outcome}`
-      if (!markets.has(key)) markets.set(key, { market_id: 5, market_name: 'Goals Over/Under', outcome, odds: price })
+      marketId = 5
+      marketName = 'Goals Over/Under'
+      outcome = `${side[0].toUpperCase()}${side.slice(1).toLowerCase()} ${line}`
+    } else if (/handicap|spread/i.test(name)) {
+      marketId = 101
+      marketName = /asian/i.test(name) ? 'Asian Handicap' : 'Handicap'
+    } else {
+      marketId = marketIdFor(name)
     }
+
+    const key = `${marketId}:${outcome}`
+    if (!markets.has(key)) markets.set(key, { market_id: marketId, market_name: marketName, outcome, odds: price })
   }
   return [...markets.values()]
 }

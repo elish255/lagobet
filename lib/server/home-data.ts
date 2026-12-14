@@ -43,7 +43,7 @@ function isSameFootballFixture(left: MatchWithMarkets, right: MatchWithMarkets) 
     && Math.abs(new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime()) <= MATCH_TIME_TOLERANCE_MS
 }
 
-function attachCorrectScoreMarkets<T extends MatchWithMarkets>(events: T[], apiFootballEvents: MatchWithMarkets[]) {
+function attachSupplementalMarkets<T extends MatchWithMarkets & { status: 'open' | 'live' }>(events: T[], apiFootballEvents: (MatchWithMarkets & { status: 'open' | 'live' })[]) {
   return events.map((event) => {
     const home = normalizeTeamName(event.home_team)
     const away = normalizeTeamName(event.away_team)
@@ -51,13 +51,16 @@ function attachCorrectScoreMarkets<T extends MatchWithMarkets>(events: T[], apiF
     const supplemental = apiFootballEvents
       .filter((candidate) => normalizeTeamName(candidate.home_team) === home
         && normalizeTeamName(candidate.away_team) === away
-        && Math.abs(new Date(candidate.starts_at).getTime() - kickoff) <= MATCH_TIME_TOLERANCE_MS)
+        && Math.abs(new Date(candidate.starts_at).getTime() - kickoff) <= MATCH_TIME_TOLERANCE_MS
+        && (candidate.odds_markets.some(isCorrectScoreMarket) || (event.status === 'live' && candidate.status === 'live')))
       .sort((left, right) => Math.abs(new Date(left.starts_at).getTime() - kickoff) - Math.abs(new Date(right.starts_at).getTime() - kickoff))[0]
     if (!supplemental) return event
 
     const markets = new Map(event.odds_markets.map((market) => [`${market.market_id}:${market.outcome}`, market]))
-    for (const market of supplemental.odds_markets.filter(isCorrectScoreMarket)) {
-      markets.set(`${market.market_id}:${market.outcome}`, market)
+    for (const market of supplemental.odds_markets) {
+      if (!isCorrectScoreMarket(market) && (event.status !== 'live' || supplemental.status !== 'live')) continue
+      const key = `${market.market_id}:${market.outcome}`
+      if (!markets.has(key)) markets.set(key, market)
     }
     return { ...event, odds_markets: [...markets.values()] }
   })
@@ -107,11 +110,11 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
       .in('id', oddsFootballEvents.map((event) => event.id))
     if (!storedEventsError && storedEvents) {
       const storedById = new Map(storedEvents.map((event) => [event.id, event.odds_markets]))
-      const supplemented = attachCorrectScoreMarkets(oddsFootballEvents, apiFootballFeed.events)
+      const supplemented = attachSupplementalMarkets(oddsFootballEvents, apiFootballFeed.events)
       const updates = supplemented.flatMap((event) => {
         const currentMarkets = storedById.get(event.id)
         const current = Array.isArray(currentMarkets) ? currentMarkets : []
-        if (!event.odds_markets.some(isCorrectScoreMarket) || JSON.stringify(current) === JSON.stringify(event.odds_markets)) return []
+        if (JSON.stringify(current) === JSON.stringify(event.odds_markets)) return []
         return [{ id: event.id, markets: event.odds_markets }]
       })
       const updateResults = await Promise.all(updates.map(async ({ id, markets }) => {
