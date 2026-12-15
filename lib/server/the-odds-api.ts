@@ -30,16 +30,30 @@ type SportBucket = Exclude<SportKey, 'formula1'>
 type StoredOddsApiEvent = { id: string; provider_event_id: string; competition: string | null }
 
 const API_ROOT = 'https://api.the-odds-api.com/v4'
-const ODDS_CACHE_SECONDS = 5 * 60
-const SCORES_CACHE_SECONDS = 5 * 60
+const ODDS_CACHE_SECONDS = 60 * 60
+const SCORES_CACHE_SECONDS = 10 * 60
 const SPORTS_CACHE_SECONDS = 12 * 60 * 60
 const MAX_EVENTS_PER_SPORT = 60
-// Load every active football league plus up to three leagues for other sports; alternate lines are omitted to control credit usage.
+const KEY_EXHAUSTED_COOLDOWN_MS = 6 * 60 * 60 * 1000
+// Each odds request costs (markets x regions) credits, so football loads only the listed leagues and other sports load one league with h2h only.
+const FOOTBALL_LEAGUES = [
+  'soccer_epl',
+  'soccer_uefa_champs_league',
+  'soccer_spain_la_liga',
+  'soccer_italy_serie_a',
+  'soccer_germany_bundesliga',
+  'soccer_france_ligue_one',
+  'soccer_uefa_europa_league',
+  'soccer_efl_champ',
+]
+const FOOTBALL_MARKETS = 'h2h,totals'
+const OTHER_SPORT_MARKETS = 'h2h'
+const exhaustedKeys = new Map<string, number>()
 const sportBuckets: Array<{ sport: SportBucket; matches: (key: string, group: string) => boolean; preferred?: string[] }> = [
   {
     sport: 'football',
-    matches: (key) => key.startsWith('soccer_'),
-    preferred: ['soccer_epl', 'soccer_spain_la_liga', 'soccer_italy_serie_a', 'soccer_germany_bundesliga', 'soccer_france_ligue_one', 'soccer_uefa_champs_league'],
+    matches: (key) => FOOTBALL_LEAGUES.includes(key),
+    preferred: FOOTBALL_LEAGUES,
   },
   { sport: 'afl', matches: (key) => key.startsWith('aussierules_') },
   { sport: 'baseball', matches: (key) => key.startsWith('baseball_'), preferred: ['baseball_mlb'] },
@@ -56,17 +70,33 @@ const sportBuckets: Array<{ sport: SportBucket; matches: (key: string, group: st
   { sport: 'volleyball', matches: (key) => key.startsWith('volleyball_') },
 ]
 
+function oddsApiKeys() {
+  return (process.env.ODDS_API_KEY ?? '').split(/[\s,;]+/).filter(Boolean)
+}
+
+// ODDS_API_KEY may hold several comma-separated keys; a key that runs out of credits is skipped until the cooldown passes.
 async function request<T>(url: URL, revalidateSeconds = ODDS_CACHE_SECONDS): Promise<T | null> {
-  const key = process.env.ODDS_API_KEY
-  if (!key) return null
-  url.searchParams.set('apiKey', key)
-  try {
-    const response = await fetch(url, { next: { revalidate: revalidateSeconds }, signal: AbortSignal.timeout(8_000) })
-    if (!response.ok) return null
-    return (await response.json()) as T
-  } catch {
-    return null
+  const now = Date.now()
+  const keys = oddsApiKeys().filter((key) => (exhaustedKeys.get(key) ?? 0) <= now)
+  for (const key of keys) {
+    const keyedUrl = new URL(url)
+    keyedUrl.searchParams.set('apiKey', key)
+    try {
+      const response = await fetch(keyedUrl, { next: { revalidate: revalidateSeconds }, signal: AbortSignal.timeout(8_000) })
+      if (response.status === 401 || response.status === 429) {
+        exhaustedKeys.set(key, Date.now() + KEY_EXHAUSTED_COOLDOWN_MS)
+        continue
+      }
+      if (!response.ok) return null
+      if (response.headers.get('x-requests-remaining') === '0') {
+        exhaustedKeys.set(key, Date.now() + KEY_EXHAUSTED_COOLDOWN_MS)
+      }
+      return (await response.json()) as T
+    } catch {
+      return null
+    }
   }
+  return null
 }
 
 function marketId(key: string) {
@@ -301,7 +331,7 @@ export async function getOddsApiEvents(options: { excludeSports?: SportKey[] } =
       ...preferredMatches,
       ...candidates.filter((item) => !preferredMatches.some((preferred) => preferred.key === item.key)),
     ]
-    const matchesToLoad = sport === 'football' ? prioritizedMatches : prioritizedMatches.slice(0, 3)
+    const matchesToLoad = sport === 'football' ? prioritizedMatches : prioritizedMatches.slice(0, 1)
     return matchesToLoad.map((apiSport) => ({ sport, apiSport }))
   })
   if (selected.length === 0) {
@@ -312,7 +342,7 @@ export async function getOddsApiEvents(options: { excludeSports?: SportKey[] } =
   const results = await Promise.all(selected.map(async ({ sport, apiSport }) => {
     const oddsUrl = new URL(`${API_ROOT}/sports/${encodeURIComponent(apiSport.key)}/odds`)
     oddsUrl.searchParams.set('regions', 'eu')
-    oddsUrl.searchParams.set('markets', 'h2h,spreads,totals')
+    oddsUrl.searchParams.set('markets', sport === 'football' ? FOOTBALL_MARKETS : OTHER_SPORT_MARKETS)
     oddsUrl.searchParams.set('oddsFormat', 'decimal')
     oddsUrl.searchParams.set('dateFormat', 'iso')
     const response = await request<ApiEvent[]>(oddsUrl)
