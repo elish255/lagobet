@@ -21,8 +21,10 @@ const MIN_ODDS = 1.03
 const MAX_RESULT_ODDS = 15
 const MAX_OTHER_ODDS = 25
 const OVER_UNDER_LINES = [0.5, 1.5, 2.5, 3.5, 4.5]
+const CORRECT_SCORE_MAX_GOALS = 4
+const MAX_CORRECT_SCORE_ODDS = 100
 
-const MARGIN = { result: 0.1, double: 0.07, btts: 0.08, goals: 0.08 } as const
+const MARGIN = { result: 0.1, double: 0.07, btts: 0.08, goals: 0.08, correctScore: 0.2 } as const
 
 function poisson(lambda: number) {
   const probabilities = [Math.exp(-lambda)]
@@ -106,6 +108,11 @@ export function buildModelMarkets(homeGoals: number, awayGoals: number): OddsMar
     const over = sumGrid(grid, (home, away) => home + away > line)
     add(5, 'Goals Over/Under', `Over ${line}`, over, MARGIN.goals)
     add(5, 'Goals Over/Under', `Under ${line}`, 1 - over, MARGIN.goals)
+  }
+  for (let home = 0; home <= CORRECT_SCORE_MAX_GOALS; home++) {
+    for (let away = 0; away <= CORRECT_SCORE_MAX_GOALS; away++) {
+      add(10, 'Correct Score', `${home}:${away}`, grid[home][away], MARGIN.correctScore, MAX_CORRECT_SCORE_ODDS)
+    }
   }
   return markets
 }

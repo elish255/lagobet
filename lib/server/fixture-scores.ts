@@ -30,7 +30,7 @@ const RESULT_CACHE_SECONDS = 900
 
 const MATCH_WINNER_NAME = /match winner|1x2|full ?time result/i
 const OVER_UNDER_NAME = /over\s*\/\s*under/i
-const EXACT_SCORE_NAME = /exact score/i
+const EXACT_SCORE_NAME = /exact score|correct score/i
 const EXACT_SCORE_OUTCOME = /^(\d{1,3})\s*[:-]\s*(\d{1,3})$/
 const FIRST_HALF_NAME = /first half|1st half/i
 const SECOND_HALF_NAME = /second half|2nd half/i
@@ -116,7 +116,7 @@ function gradeSelection(selection: { market_id: number | null; market_name: stri
   const marketName = selection.market_name ?? ''
   const outcome = selection.outcome ?? ''
 
-  if (EXACT_SCORE_NAME.test(marketName)) return gradeExactScore(outcome, fullTime)
+  if (EXACT_SCORE_NAME.test(marketName)) return /half/i.test(marketName) ? null : gradeExactScore(outcome, fullTime)
   if (!/half/i.test(marketName) && DOUBLE_CHANCE_NAME.test(marketName)) return gradeDoubleChance(outcome, fullTime)
   if (!/half/i.test(marketName) && BOTH_TEAMS_TO_SCORE_NAME.test(marketName)) return gradeBothTeamsToScore(outcome, fullTime)
   if (OVER_UNDER_NAME.test(marketName)) {

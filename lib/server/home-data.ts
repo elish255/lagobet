@@ -66,7 +66,7 @@ function isSameFootballFixture(left: MatchWithMarkets, right: MatchWithMarkets) 
     && Math.abs(new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime()) <= MATCH_TIME_TOLERANCE_MS
 }
 
-function attachSupplementalMarkets<T extends MatchWithMarkets & { status: 'open' | 'live' }>(events: T[], supplementalEvents: (MatchWithMarkets & { status: 'open' | 'live' })[]) {
+function attachSupplementalMarkets<T extends MatchWithMarkets & { status: 'open' | 'live' }>(events: T[], supplementalEvents: (MatchWithMarkets & { status: 'open' | 'live' })[], modelOddsEventIds: Set<string>) {
   return events.map((event) => {
     const kickoff = new Date(event.starts_at).getTime()
     const supplemental = supplementalEvents
@@ -88,7 +88,9 @@ function attachSupplementalMarkets<T extends MatchWithMarkets & { status: 'open'
     if (!supplemental) return event
 
     const { candidate, reversedOrientation } = supplemental
-    const markets = new Map(event.odds_markets.map((market) => [`${market.market_id}:${market.outcome}`, market]))
+    const replaceModelCorrectScore = modelOddsEventIds.has(event.id) && candidate.odds_markets.some(isCorrectScoreMarket)
+    const ownMarkets = replaceModelCorrectScore ? event.odds_markets.filter((market) => !isCorrectScoreMarket(market)) : event.odds_markets
+    const markets = new Map(ownMarkets.map((market) => [`${market.market_id}:${market.outcome}`, market]))
     for (const market of candidate.odds_markets) {
       const sameLiveFixture = event.status === 'live' && candidate.status === 'live' && !reversedOrientation
       if (!isCorrectScoreMarket(market) && !sameLiveFixture) continue
@@ -178,7 +180,7 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
     )
     if (!storedEventsError && storedEvents) {
       const storedById = new Map(storedEvents.map((event) => [event.id, event.odds_markets]))
-      const supplemented = attachSupplementalMarkets(footballEvents, footballSupplementalEvents)
+      const supplemented = attachSupplementalMarkets(footballEvents, footballSupplementalEvents, modelOddsEventIds)
       const updates = supplemented.flatMap((event) => {
         const currentMarkets = storedById.get(event.id)
         const current = Array.isArray(currentMarkets) ? currentMarkets : []
