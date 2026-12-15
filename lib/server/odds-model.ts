@@ -1,0 +1,111 @@
+import type { OddsMarket } from '@/lib/markets'
+
+/**
+ * Model odds for fixtures that have no bookmaker prices (ported from KEKABET).
+ *
+ * Each team's goals for/against per game in its league table give attack and
+ * defence ratings (shrunk towards the league average so a few games don't
+ * swing them), which give expected goals for a Poisson score grid with home
+ * advantage. Every market is priced from that grid with its own margin, so the
+ * prices of any complete set of outcomes always add up to more than 100%.
+ */
+
+export type LeagueTableRow = { teamId: number; played: number; goalsFor: number; goalsAgainst: number }
+
+const MAX_GOALS = 10
+const MIN_PLAYED = 4
+const SHRINK_GAMES = 5
+const HOME_ADVANTAGE = 1.12
+const AWAY_ADJUSTMENT = 0.9
+const MIN_ODDS = 1.03
+const MAX_RESULT_ODDS = 15
+const MAX_OTHER_ODDS = 25
+const OVER_UNDER_LINES = [0.5, 1.5, 2.5, 3.5, 4.5]
+
+const MARGIN = { result: 0.1, double: 0.07, btts: 0.08, goals: 0.08 } as const
+
+function poisson(lambda: number) {
+  const probabilities = [Math.exp(-lambda)]
+  for (let goals = 1; goals <= MAX_GOALS; goals++) {
+    probabilities.push((probabilities[goals - 1] * lambda) / goals)
+  }
+  return probabilities
+}
+
+function scoreGrid(homeGoals: number, awayGoals: number) {
+  const home = poisson(homeGoals)
+  const away = poisson(awayGoals)
+  const grid = home.map((homeProbability) => away.map((awayProbability) => homeProbability * awayProbability))
+  const total = grid.flat().reduce((sum, value) => sum + value, 0)
+  return grid.map((row) => row.map((value) => value / total))
+}
+
+function sumGrid(grid: number[][], include: (home: number, away: number) => boolean) {
+  let probability = 0
+  for (let home = 0; home <= MAX_GOALS; home++) {
+    for (let away = 0; away <= MAX_GOALS; away++) {
+      if (include(home, away)) probability += grid[home][away]
+    }
+  }
+  return probability
+}
+
+function price(probability: number, margin: number, maxOdds: number) {
+  if (!(probability > 0)) return null
+  const odds = Math.floor((1 / (probability * (1 + margin))) * 100) / 100
+  return odds >= MIN_ODDS && odds <= maxOdds ? odds : null
+}
+
+export function expectedGoals(table: LeagueTableRow[], homeTeamId: number, awayTeamId: number) {
+  const played = table.reduce((sum, row) => sum + row.played, 0)
+  if (played <= 0) return null
+  const leagueAverage = table.reduce((sum, row) => sum + row.goalsFor, 0) / played
+  if (!(leagueAverage > 0.3)) return null
+
+  const home = table.find((row) => row.teamId === homeTeamId)
+  const away = table.find((row) => row.teamId === awayTeamId)
+  if (!home || !away || home.played < MIN_PLAYED || away.played < MIN_PLAYED) return null
+
+  const rating = (row: LeagueTableRow) => ({
+    attack: (row.goalsFor + leagueAverage * SHRINK_GAMES) / (row.played + SHRINK_GAMES) / leagueAverage,
+    defence: (row.goalsAgainst + leagueAverage * SHRINK_GAMES) / (row.played + SHRINK_GAMES) / leagueAverage,
+  })
+  const homeRating = rating(home)
+  const awayRating = rating(away)
+  const clamp = (value: number) => Math.min(4, Math.max(0.2, value))
+  return {
+    home: clamp(leagueAverage * HOME_ADVANTAGE * homeRating.attack * awayRating.defence),
+    away: clamp(leagueAverage * AWAY_ADJUSTMENT * awayRating.attack * homeRating.defence),
+  }
+}
+
+export function buildModelMarkets(homeGoals: number, awayGoals: number): OddsMarket[] {
+  const grid = scoreGrid(homeGoals, awayGoals)
+  const homeWin = sumGrid(grid, (home, away) => home > away)
+  const draw = sumGrid(grid, (home, away) => home === away)
+  const awayWin = sumGrid(grid, (home, away) => home < away)
+  const bothScore = sumGrid(grid, (home, away) => home > 0 && away > 0)
+
+  const markets: OddsMarket[] = []
+  const add = (marketId: number, marketName: string, outcome: string, probability: number, margin: number, maxOdds = MAX_OTHER_ODDS) => {
+    const odds = price(probability, margin, maxOdds)
+    if (odds) markets.push({ market_id: marketId, market_name: marketName, outcome, odds })
+  }
+
+  add(1, 'Match Result (1X2)', 'Home', homeWin, MARGIN.result, MAX_RESULT_ODDS)
+  add(1, 'Match Result (1X2)', 'Draw', draw, MARGIN.result, MAX_RESULT_ODDS)
+  add(1, 'Match Result (1X2)', 'Away', awayWin, MARGIN.result, MAX_RESULT_ODDS)
+  if (markets.length < 3) return []
+
+  add(12, 'Double Chance', 'Home or Draw', homeWin + draw, MARGIN.double)
+  add(12, 'Double Chance', 'Home or Away', homeWin + awayWin, MARGIN.double)
+  add(12, 'Double Chance', 'Draw or Away', draw + awayWin, MARGIN.double)
+  add(8, 'Both Teams To Score (BTTS)', 'Yes', bothScore, MARGIN.btts)
+  add(8, 'Both Teams To Score (BTTS)', 'No', 1 - bothScore, MARGIN.btts)
+  for (const line of OVER_UNDER_LINES) {
+    const over = sumGrid(grid, (home, away) => home + away > line)
+    add(5, 'Goals Over/Under', `Over ${line}`, over, MARGIN.goals)
+    add(5, 'Goals Over/Under', `Under ${line}`, 1 - over, MARGIN.goals)
+  }
+  return markets
+}

@@ -39,6 +39,16 @@ type EventSettingsRow = {
   minute_override: number | null
 }
 
+// PostgREST puts `.in()` ids in the URL, so hundreds of UUIDs in one request exceed the URL limit and the request fails.
+const IDS_PER_QUERY = 150
+
+async function selectEventsInChunks<Row>(admin: ReturnType<typeof createAdminClient>, columns: string, ids: string[]) {
+  const chunks = Array.from({ length: Math.ceil(ids.length / IDS_PER_QUERY) }, (_, index) => ids.slice(index * IDS_PER_QUERY, (index + 1) * IDS_PER_QUERY))
+  const results = await Promise.all(chunks.map((chunk) => admin.from('lagobet_events').select(columns).in('id', chunk)))
+  const error = results.find((result) => result.error)?.error ?? null
+  return { data: error ? null : results.flatMap((result) => (result.data ?? []) as Row[]), error }
+}
+
 type MatchWithMarkets = {
   id: string
   home_team: string
@@ -109,6 +119,9 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
   const supplementalFootballEvents = [...apiFootballFeed.events, ...sportmonksFeed.events, ...statsApiFixtures.events, ...sportApiFeed.events]
   const fallbackFootballFeed = hasApiFootballOdds ? apiFootballFeed : sportmonksFeed
   const footballEventSources = [...oddsFootballEvents, ...apiFootballFeed.events, ...sportmonksFeed.events, ...statsApiFixtures.events, ...sportApiFeed.events]
+  const modelOddsEventIds = new Set(sportApiFeed.events.filter((event) => event.odds_markets.length > 0).map((event) => event.id))
+  const oddsRank = (event: (typeof footballEventSources)[number]) =>
+    event.odds_markets.length === 0 ? 0 : modelOddsEventIds.has(event.id) ? 1 : 2
   const mergedFootballEvents = footballEventSources.reduce<typeof footballEventSources>((merged, event) => {
     const existingIndex = merged.findIndex((candidate) => isSameFootballFixture(event, candidate))
     if (existingIndex === -1) {
@@ -117,9 +130,22 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
     }
 
     const existing = merged[existingIndex]
-    if (event.odds_markets.length > existing.odds_markets.length) merged[existingIndex] = event
+    const eventRank = oddsRank(event)
+    const existingRank = oddsRank(existing)
+    if (eventRank > existingRank || (eventRank === existingRank && event.odds_markets.length > existing.odds_markets.length)) {
+      merged[existingIndex] = event
+    }
     return merged
   }, [])
+  const hiddenModelEventIds = [...modelOddsEventIds].filter((id) => !mergedFootballEvents.some((event) => event.id === id))
+  if (hiddenModelEventIds.length > 0) {
+    after(async () => {
+      const client = createAdminClient()
+      for (let index = 0; index < hiddenModelEventIds.length; index += IDS_PER_QUERY) {
+        await client.from('lagobet_events').update({ is_active: false }).in('id', hiddenModelEventIds.slice(index, index + IDS_PER_QUERY))
+      }
+    })
+  }
   const footballFeed = {
     events: mergedFootballEvents,
     status: mergedFootballEvents.length > 0 ? 'ready' as const : fallbackFootballFeed.status,
@@ -145,10 +171,11 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
   const admin = createAdminClient()
 
   if (footballEvents.length > 0 && footballSupplementalEvents.length > 0) {
-    const { data: storedEvents, error: storedEventsError } = await admin
-      .from('lagobet_events')
-      .select('id, odds_markets')
-      .in('id', footballEvents.map((event) => event.id))
+    const { data: storedEvents, error: storedEventsError } = await selectEventsInChunks<{ id: string; odds_markets: unknown }>(
+      admin,
+      'id, odds_markets',
+      footballEvents.map((event) => event.id).filter((id) => UUID_PATTERN.test(id)),
+    )
     if (!storedEventsError && storedEvents) {
       const storedById = new Map(storedEvents.map((event) => [event.id, event.odds_markets]))
       const supplemented = attachSupplementalMarkets(footballEvents, footballSupplementalEvents)
@@ -181,9 +208,7 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
     { data: adminMembership },
     { data: publishedSlipRow },
   ] = await Promise.all([
-    storedEventIds.length
-      ? admin.from('lagobet_events').select('id, disabled_market_ids, score_override_home, score_override_away, minute_override').in('id', storedEventIds)
-      : Promise.resolve({ data: [] as EventSettingsRow[], error: null }),
+    selectEventsInChunks<EventSettingsRow>(admin, 'id, disabled_market_ids, score_override_home, score_override_away, minute_override', storedEventIds),
     userId
       ? admin.from('lagobet_admins').select('user_id').eq('user_id', userId).maybeSingle()
       : Promise.resolve({ data: null }),

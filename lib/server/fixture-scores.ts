@@ -40,6 +40,13 @@ const OUTCOME_SIDES: Record<string, 'home' | 'draw' | 'away'> = {
   draw: 'draw', x: 'draw',
   away: 'away', '2': 'away', '2 (away)': 'away',
 }
+const DOUBLE_CHANCE_NAME = /double chance/i
+const BOTH_TEAMS_TO_SCORE_NAME = /both teams to score|\bbtts\b/i
+const DOUBLE_CHANCE_SIDES: Record<string, Array<'home' | 'draw' | 'away'>> = {
+  'home or draw': ['home', 'draw'], '1x': ['home', 'draw'],
+  'home or away': ['home', 'away'], '12': ['home', 'away'],
+  'draw or away': ['draw', 'away'], x2: ['draw', 'away'],
+}
 
 let lastRunAt = 0
 
@@ -70,6 +77,20 @@ function gradeExactScore(outcome: string, fullTime: Goals): GradedResult | null 
   return isExact ? 'won' : 'lost'
 }
 
+function gradeDoubleChance(outcome: string, fullTime: Goals): GradedResult | null {
+  const sides = DOUBLE_CHANCE_SIDES[outcome.trim().toLowerCase()]
+  if (!sides) return null
+  const winner = fullTime.home > fullTime.away ? 'home' : fullTime.home < fullTime.away ? 'away' : 'draw'
+  return sides.includes(winner) ? 'won' : 'lost'
+}
+
+function gradeBothTeamsToScore(outcome: string, fullTime: Goals): GradedResult | null {
+  const choice = outcome.trim().toLowerCase()
+  if (choice !== 'yes' && choice !== 'no') return null
+  const bothScored = fullTime.home > 0 && fullTime.away > 0
+  return bothScored === (choice === 'yes') ? 'won' : 'lost'
+}
+
 function gradeOverUnder(outcome: string, totalGoals: number): GradedResult | null {
   const match = OVER_UNDER_OUTCOME.exec(outcome.trim())
   if (!match) return null
@@ -96,6 +117,8 @@ function gradeSelection(selection: { market_id: number | null; market_name: stri
   const outcome = selection.outcome ?? ''
 
   if (EXACT_SCORE_NAME.test(marketName)) return gradeExactScore(outcome, fullTime)
+  if (!/half/i.test(marketName) && DOUBLE_CHANCE_NAME.test(marketName)) return gradeDoubleChance(outcome, fullTime)
+  if (!/half/i.test(marketName) && BOTH_TEAMS_TO_SCORE_NAME.test(marketName)) return gradeBothTeamsToScore(outcome, fullTime)
   if (OVER_UNDER_NAME.test(marketName)) {
     const goals = overUnderGoals(marketName, fullTime, parseScore(selection.halftime_score))
     return goals === null ? null : gradeOverUnder(outcome, goals)
