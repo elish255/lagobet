@@ -4,6 +4,7 @@ import { getFootballEvents as getApiFootballEvents } from '@/lib/server/apifootb
 import { footballMatchKey, getFootballEvents as getSportmonksEvents, getSportmonksLiveMatches, syncLiveMatchStates } from '@/lib/server/sportmonks'
 import { getOddsApiEvents } from '@/lib/server/the-odds-api'
 import { getPreMatchCorrectScoreEvents, getScheduledFootballEvents } from '@/lib/server/thestatsapi'
+import { getSportApiFootballEvents } from '@/lib/server/sportapi'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { liveScoreOverrideFields } from '@/lib/live-scores'
@@ -95,18 +96,19 @@ function attachSupplementalMarkets<T extends MatchWithMarkets & { status: 'open'
 }
 
 export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
-  const [apiFootballFeed, oddsFeed, sportmonksLiveMatches, sportmonksFeed, statsApiFixtures] = await Promise.all([
+  const [apiFootballFeed, oddsFeed, sportmonksLiveMatches, sportmonksFeed, statsApiFixtures, sportApiFeed] = await Promise.all([
     getApiFootballEvents(),
     getOddsApiEvents(),
     getSportmonksLiveMatches(),
     getSportmonksEvents(),
     getScheduledFootballEvents(),
+    getSportApiFootballEvents(),
   ])
   const oddsFootballEvents = oddsFeed.events.filter((event) => event.sport === 'football')
   const hasApiFootballOdds = apiFootballFeed.events.some((event) => event.odds_markets.length > 0)
-  const supplementalFootballEvents = [...apiFootballFeed.events, ...sportmonksFeed.events, ...statsApiFixtures.events]
+  const supplementalFootballEvents = [...apiFootballFeed.events, ...sportmonksFeed.events, ...statsApiFixtures.events, ...sportApiFeed.events]
   const fallbackFootballFeed = hasApiFootballOdds ? apiFootballFeed : sportmonksFeed
-  const footballEventSources = [...oddsFootballEvents, ...apiFootballFeed.events, ...sportmonksFeed.events, ...statsApiFixtures.events]
+  const footballEventSources = [...oddsFootballEvents, ...apiFootballFeed.events, ...sportmonksFeed.events, ...statsApiFixtures.events, ...sportApiFeed.events]
   const mergedFootballEvents = footballEventSources.reduce<typeof footballEventSources>((merged, event) => {
     const existingIndex = merged.findIndex((candidate) => isSameFootballFixture(event, candidate))
     if (existingIndex === -1) {

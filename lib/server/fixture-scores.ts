@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { fetchApi, getApiSportsKey } from '@/lib/server/api-football'
 import { fetchApiFootballCom, getApiFootballComKey } from '@/lib/server/apifootball-com'
 import { fetchOddsApiFinalScores } from '@/lib/server/the-odds-api'
+import { fetchSportApiFinalScores } from '@/lib/server/sportapi'
 import type { ApiFootballComEvent } from '@/lib/server/apifootball-com'
 
 type FixtureResult = {
@@ -182,7 +183,7 @@ async function saveLegacyFixtureScore(admin: AdminClient, eventId: string, fixtu
 }
 
 async function fetchFinishedScores(admin: AdminClient) {
-  if (!getApiSportsKey() && !getApiFootballComKey() && !process.env.ODDS_API_KEY) return
+  if (!getApiSportsKey() && !getApiFootballComKey() && !process.env.ODDS_API_KEY && !process.env.SPORTAPI_API_KEY) return
   const now = Date.now()
   if (now - lastRunAt < MIN_INTERVAL_MS) return
   lastRunAt = now
@@ -197,7 +198,7 @@ async function fetchFinishedScores(admin: AdminClient) {
   const eventIds = [...new Set(pending.map((row) => row.event_id as string))]
   const beforeKickoffCutoff = new Date(now - MATCH_DURATION_MS).toISOString()
   const oddsApiLookback = new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString()
-  const [apiSportsResult, apiFootballResult, oddsApiEventsResult] = await Promise.all([
+  const [apiSportsResult, apiFootballResult, oddsApiEventsResult, sportApiEventsResult] = await Promise.all([
     getApiSportsKey()
       ? admin.from('lagobet_events').select('id, provider_event_id, starts_at').in('id', eventIds).like('provider_event_id', 'apisports:%').lt('starts_at', beforeKickoffCutoff).order('starts_at', { ascending: true }).limit(IDS_PER_REQUEST * MAX_REQUESTS_PER_RUN)
       : Promise.resolve({ data: [] as { id: string; provider_event_id: string; starts_at: string }[], error: null }),
@@ -207,6 +208,9 @@ async function fetchFinishedScores(admin: AdminClient) {
     process.env.ODDS_API_KEY
       ? admin.from('lagobet_events').select('id, provider_event_id, competition').in('id', eventIds).like('provider_event_id', 'oddsapi:%').lt('starts_at', beforeKickoffCutoff).gte('starts_at', oddsApiLookback).limit(IDS_PER_REQUEST * MAX_REQUESTS_PER_RUN)
       : Promise.resolve({ data: [] as { id: string; provider_event_id: string; competition: string | null }[], error: null }),
+    process.env.SPORTAPI_API_KEY
+      ? admin.from('lagobet_events').select('id, provider_event_id, starts_at').in('id', eventIds).like('provider_event_id', 'sportapi:%').lt('starts_at', beforeKickoffCutoff).order('starts_at', { ascending: true }).limit(60)
+      : Promise.resolve({ data: [] as { id: string; provider_event_id: string; starts_at: string }[], error: null }),
   ])
 
   const apiSportsEvents = apiSportsResult.data ?? []
@@ -238,6 +242,16 @@ async function fetchFinishedScores(admin: AdminClient) {
   const oddsApiEvents = oddsApiEventsResult.data ?? []
   const oddsApiFinalScores = await fetchOddsApiFinalScores(oddsApiEvents)
   await Promise.all(oddsApiFinalScores.map(({ eventId, score }) =>
+    admin
+      .from('lagobet_bet_selections')
+      .update({ score, result_updated_at: new Date().toISOString() })
+      .eq('event_id', eventId)
+      .is('score', null),
+  ))
+
+  const sportApiEvents = sportApiEventsResult.data ?? []
+  const sportApiFinalScores = await fetchSportApiFinalScores(sportApiEvents)
+  await Promise.all(sportApiFinalScores.map(({ eventId, score }) =>
     admin
       .from('lagobet_bet_selections')
       .update({ score, result_updated_at: new Date().toISOString() })
