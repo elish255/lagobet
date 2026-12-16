@@ -212,11 +212,13 @@
   }
   html {
     min-height: 100%;
+    overflow-x: clip;
     background: var(--background);
   }
   body {
     @apply bg-background text-foreground font-sans;
     min-height: 100vh;
+    overflow-x: clip;
   }
   button, input {
     font: inherit;
