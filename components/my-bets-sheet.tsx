@@ -54,7 +54,7 @@ const betStateBadge: Record<BetState, { label: string; className: string }> = {
 
 const resultStyles: Record<SelectionResult, { label: string; dot: string; text: string; pill: string }> = {
   pending: { label: 'Inasubiri', dot: 'bg-muted-foreground', text: 'text-foreground', pill: 'border-border' },
-  won: { label: 'Imeshinda', dot: 'bg-primary', text: 'text-brand-text', pill: 'border-primary' },
+  won: { label: 'Imeshinda', dot: 'bg-up', text: 'text-brand-text', pill: 'border-primary' },
   lost: { label: 'Imepoteza', dot: 'bg-crash', text: 'text-crash', pill: 'border-crash' },
   void: { label: 'Imefutwa', dot: 'border border-muted-foreground bg-transparent', text: 'text-muted-foreground', pill: 'border-border' },
 }
