@@ -22,7 +22,7 @@ export function CoinFlipGame({ signedIn }: { signedIn: boolean }) {
     setResult(null)
     setFlipping(true)
     const outcome = await game.play({ side })
-    if (!outcome || !('result' in outcome.outcome)) {
+    if (!outcome || !('result' in outcome.outcome) || typeof outcome.outcome.result !== 'string') {
       setFlipping(false)
       return
     }

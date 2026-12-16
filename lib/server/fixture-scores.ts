@@ -3,6 +3,7 @@ import { fetchApi, getApiSportsKey } from '@/lib/server/api-football'
 import { fetchApiFootballCom, getApiFootballComKey } from '@/lib/server/apifootball-com'
 import { fetchOddsApiFinalScores } from '@/lib/server/the-odds-api'
 import { fetchSportApiFinalScores } from '@/lib/server/sportapi'
+import { fetchFootballDataFinalScores, hasFootballDataKey } from '@/lib/server/football-data'
 import type { ApiFootballComEvent } from '@/lib/server/apifootball-com'
 
 type FixtureResult = {
@@ -110,11 +111,66 @@ function overUnderGoals(marketName: string, fullTime: Goals, halfTime: Goals | n
   return fullTime.home + fullTime.away
 }
 
+const winnerOf = (home: number, away: number) => (home > away ? 'home' : home < away ? 'away' : 'draw')
+
+// Markets priced by odds-model.ts. Matched by exact name so they never fall through to the generic graders below
+// (for example "Home Team Total Goals" would otherwise be graded as a match total by the Over/Under rule).
+function gradeModelMarket(marketName: string, outcome: string, fullTime: Goals): GradedResult | null | undefined {
+  const name = marketName.trim().toLowerCase()
+  const choice = outcome.trim().toLowerCase()
+  const total = fullTime.home + fullTime.away
+  const winner = winnerOf(fullTime.home, fullTime.away)
+
+  switch (name) {
+    case 'draw no bet':
+      if (choice !== 'home' && choice !== 'away') return null
+      return winner === 'draw' ? 'void' : winner === choice ? 'won' : 'lost'
+    case 'home team total goals':
+      return gradeOverUnder(outcome, fullTime.home)
+    case 'away team total goals':
+      return gradeOverUnder(outcome, fullTime.away)
+    case 'total goals odd/even':
+      if (choice !== 'odd' && choice !== 'even') return null
+      return (total % 2 === 1) === (choice === 'odd') ? 'won' : 'lost'
+    case 'exact total goals': {
+      const match = /^(\d{1,2})(\+?)$/.exec(choice)
+      if (!match) return null
+      const goals = Number(match[1])
+      return (match[2] ? total >= goals : total === goals) ? 'won' : 'lost'
+    }
+    case 'result & total goals 2.5':
+    case 'result & btts': {
+      const [sidePart, secondPart] = choice.split(' & ')
+      const side = OUTCOME_SIDES[sidePart ?? '']
+      if (!side || !secondPart) return null
+      const second = name === 'result & btts' ? gradeBothTeamsToScore(secondPart, fullTime) : gradeOverUnder(secondPart, total)
+      if (!second || second === 'void') return null
+      return side === winner && second === 'won' ? 'won' : 'lost'
+    }
+    case 'handicap home -1':
+    case 'handicap away -1': {
+      const side = OUTCOME_SIDES[choice]
+      if (!side) return null
+      const adjusted = name === 'handicap home -1' ? winnerOf(fullTime.home - 1, fullTime.away) : winnerOf(fullTime.home, fullTime.away - 1)
+      return side === adjusted ? 'won' : 'lost'
+    }
+    case 'win to nil':
+      if (choice === 'home') return fullTime.home > fullTime.away && fullTime.away === 0 ? 'won' : 'lost'
+      if (choice === 'away') return fullTime.away > fullTime.home && fullTime.home === 0 ? 'won' : 'lost'
+      return null
+    default:
+      return undefined
+  }
+}
+
 function gradeSelection(selection: { market_id: number | null; market_name: string | null; outcome: string | null; score: string | null; halftime_score: string | null }): GradedResult | null {
   const fullTime = parseScore(selection.score)
   if (!fullTime) return null
   const marketName = selection.market_name ?? ''
   const outcome = selection.outcome ?? ''
+
+  const modelResult = gradeModelMarket(marketName, outcome, fullTime)
+  if (modelResult !== undefined) return modelResult
 
   if (EXACT_SCORE_NAME.test(marketName)) return /half/i.test(marketName) ? null : gradeExactScore(outcome, fullTime)
   if (!/half/i.test(marketName) && DOUBLE_CHANCE_NAME.test(marketName)) return gradeDoubleChance(outcome, fullTime)
@@ -221,7 +277,7 @@ async function fetchFinishedScores(admin: AdminClient) {
   const eventIds = [...new Set(pending.map((row) => row.event_id as string))]
   const beforeKickoffCutoff = new Date(now - MATCH_DURATION_MS).toISOString()
   const oddsApiLookback = new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString()
-  const [apiSportsResult, apiFootballResult, oddsApiEventsResult, sportApiEventsResult] = await Promise.all([
+  const [apiSportsResult, apiFootballResult, oddsApiEventsResult, sportApiEventsResult, footballDataEventsResult] = await Promise.all([
     getApiSportsKey()
       ? admin.from('lagobet_events').select('id, provider_event_id, starts_at').in('id', eventIds).like('provider_event_id', 'apisports:%').lt('starts_at', beforeKickoffCutoff).order('starts_at', { ascending: true }).limit(IDS_PER_REQUEST * MAX_REQUESTS_PER_RUN)
       : Promise.resolve({ data: [] as { id: string; provider_event_id: string; starts_at: string }[], error: null }),
@@ -234,6 +290,9 @@ async function fetchFinishedScores(admin: AdminClient) {
     process.env.SPORTAPI_API_KEY
       ? admin.from('lagobet_events').select('id, provider_event_id, starts_at').in('id', eventIds).like('provider_event_id', 'sportapi:%').lt('starts_at', beforeKickoffCutoff).order('starts_at', { ascending: true }).limit(60)
       : Promise.resolve({ data: [] as { id: string; provider_event_id: string; starts_at: string }[], error: null }),
+    hasFootballDataKey()
+      ? admin.from('lagobet_events').select('id, provider_event_id').in('id', eventIds).like('provider_event_id', 'footballdata:%').lt('starts_at', beforeKickoffCutoff).order('starts_at', { ascending: true }).limit(60)
+      : Promise.resolve({ data: [] as { id: string; provider_event_id: string }[], error: null }),
   ])
 
   const apiSportsEvents = apiSportsResult.data ?? []
@@ -278,6 +337,15 @@ async function fetchFinishedScores(admin: AdminClient) {
     admin
       .from('lagobet_bet_selections')
       .update({ score, result_updated_at: new Date().toISOString() })
+      .eq('event_id', eventId)
+      .is('score', null),
+  ))
+
+  const footballDataFinalScores = await fetchFootballDataFinalScores(footballDataEventsResult.data ?? [])
+  await Promise.all(footballDataFinalScores.map(({ eventId, score, halftimeScore }) =>
+    admin
+      .from('lagobet_bet_selections')
+      .update({ score, halftime_score: halftimeScore, result_updated_at: new Date().toISOString() })
       .eq('event_id', eventId)
       .is('score', null),
   ))

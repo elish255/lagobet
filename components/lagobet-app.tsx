@@ -11,11 +11,11 @@ import SiteFooter from '@/components/home/site-footer'
 import SiteHeader from '@/components/home/site-header'
 import TeamCrest from '@/components/home/team-crest'
 import LiveMatchView from '@/components/home/live-match-view'
-import { MarketOutcomeButton, OddsValue, pillClass, type OddsMovement } from '@/components/home/market-odds'
+import { OddsValue, pillClass, type OddsMovement } from '@/components/home/market-odds'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeft, CalendarDays, ChevronRight, LoaderCircle, Lock, Search, ShieldCheck, Ticket, X } from 'lucide-react'
 import { isLockedLiveOutcome } from '@/lib/live-odds-lock'
-import { groupMarketsByName, marketCategories, matchesMarketCategory, type OddsMarket } from '@/lib/markets'
+import { matchesMarketCategory, type OddsMarket } from '@/lib/markets'
 import { applyLiveScoreOverrides } from '@/lib/live-scores'
 import { useLiveScores } from '@/components/use-live-scores'
 import useSWR from 'swr'
@@ -327,10 +327,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [stakeError, setStakeError] = useState('')
-  const [expandedEvents, setExpandedEvents] = useState<string[]>([])
   const [eventSearch, setEventSearch] = useState('')
-  const [marketCategory, setMarketCategory] = useState<string>('all')
-  const [marketSearches, setMarketSearches] = useState<Record<string, string>>({})
   const requestKey = useRef<string | null>(null)
   const [bookingCodeInput, setBookingCodeInput] = useState('')
   const [sharedCode, setSharedCode] = useState<{ code: string; signature: string } | null>(null)
@@ -350,17 +347,19 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
   }, [router])
 
   const openMatchId = searchParams.get('match')
-  const liveOpenMatch = openMatchId ? events.find((event) => event.id === openMatchId && event.status === 'live') ?? null : null
-  // The last live snapshot keeps the match page open after the fixture leaves the live feed.
+  const feedOpenMatch = openMatchId ? events.find((event) => event.id === openMatchId && (event.status === 'live' || event.status === 'open')) ?? null : null
+  // The last snapshot keeps the match page open after the fixture leaves the feed.
   const [matchSnapshot, setMatchSnapshot] = useState<EventRow | null>(null)
-  if (liveOpenMatch && liveOpenMatch !== matchSnapshot) setMatchSnapshot(liveOpenMatch)
-  const openMatch = liveOpenMatch ?? (matchSnapshot?.id === openMatchId ? matchSnapshot : null)
+  if (feedOpenMatch && feedOpenMatch !== matchSnapshot) setMatchSnapshot(feedOpenMatch)
+  const openMatch = feedOpenMatch ?? (matchSnapshot?.id === openMatchId ? matchSnapshot : null)
+  const liveOpenMatch = feedOpenMatch?.status === 'live' ? feedOpenMatch : null
   const openMatchKey = openMatch?.id ?? null
+  const openMatchClosed = feedOpenMatch?.status === 'open' && liveClock !== null && new Date(feedOpenMatch.starts_at).getTime() <= liveClock.now
   const openMatchMarkets = useMemo(() => {
-    if (!liveOpenMatch) return []
-    const disabled = new Set(liveOpenMatch.disabled_market_ids ?? [])
-    return (liveOpenMatch.odds_markets ?? []).filter((market) => !disabled.has(market.market_id))
-  }, [liveOpenMatch])
+    if (!feedOpenMatch || openMatchClosed) return []
+    const disabled = new Set(feedOpenMatch.disabled_market_ids ?? [])
+    return (feedOpenMatch.odds_markets ?? []).filter((market) => !disabled.has(market.market_id))
+  }, [feedOpenMatch, openMatchClosed])
   const listScrollY = useRef(0)
   useEffect(() => {
     if (!openMatchKey) return
@@ -429,10 +428,8 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
     return {
       event,
       kickoffTime: kickoffDate.toLocaleTimeString('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit' }),
-      availableMarkets,
       marketCount: new Set(availableMarkets.map((market) => `${market.market_id}:${market.market_name}`)).size,
       hasBettingOdds: availableMarkets.length > 0,
-      availableCategories: marketCategories.filter((category) => category.key === 'all' || availableMarkets.some((market) => matchesMarketCategory(category.key, market))),
       featuredOutcomes,
     }
   })
@@ -809,7 +806,6 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
   const matchesHeading = activeTab === 'live'
     ? sportFilter === 'all' ? 'Mechi za live' : `Mechi za live za ${activeSportLabel}`
     : sportFilter === 'all' ? 'Ratiba za michezo' : `Mechi za ${activeSportLabel}`
-  const selectedCategory = marketCategories.find((category) => category.key === marketCategory) ?? marketCategories[0]
   const isSelected = (event: EventRow, market: OddsMarket) => selections.some((item) => item.event.id === event.id && item.market_id === market.market_id && item.outcome === market.outcome)
   const openMatchMinute = openMatch ? liveMinuteLabel(openMatch, liveClock) : null
   const menuProps = {
@@ -848,6 +844,7 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
               match={openMatch}
               isLive={Boolean(liveOpenMatch)}
               minuteLabel={liveOpenMatch && openMatchMinute !== 'LIVE' ? openMatchMinute : null}
+              kickoffLabel={new Date(openMatch.starts_at).toLocaleString('sw-TZ', { timeZone: TIME_ZONE, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
               markets={openMatchMarkets}
               isSelected={(market) => isSelected(openMatch, market)}
               isLocked={(market) => isLockedLiveOutcome(openMatch, market)}
@@ -930,17 +927,8 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
                         <span className="shrink-0 text-[11px] font-medium text-muted-foreground">{`${group.views.length} mechi`}</span>
                       </header>
                       <ul>
-                    {group.views.map(({ event, kickoffTime, availableMarkets, marketCount, hasBettingOdds, availableCategories, featuredOutcomes }) => {
-                      const marketSearch = marketSearches[event.id] ?? ''
-                      const normalizedMarketSearch = marketSearch.trim().toLocaleLowerCase()
-                      const visibleMarkets = availableMarkets.filter((market) => {
-                        const inCategory = matchesMarketCategory(selectedCategory.key, market)
-                        const matchesSearch = !normalizedMarketSearch || `${market.market_name} ${market.outcome}`.toLocaleLowerCase().includes(normalizedMarketSearch)
-                        return inCategory && matchesSearch
-                      })
-                      const marketGroups = groupMarketsByName(visibleMarkets)
+                    {group.views.map(({ event, kickoffTime, marketCount, hasBettingOdds, featuredOutcomes }) => {
                       const isLive = event.status === 'live'
-                      const isExpanded = !isLive && expandedEvents.includes(event.id)
                       const hasScore = event.home_score != null && event.away_score != null
                       const fixture = `${event.home_team} dhidi ya ${event.away_team}`
                       const fixtureSummary = (
@@ -974,10 +962,10 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
                       return (
                         <li key={event.id} className="border-t border-border first:border-t-0">
                           <div className="flex flex-col gap-2 px-3 py-2.5 min-[400px]:flex-row min-[400px]:items-center">
-                            {isLive ? (
+                            {hasBettingOdds || isLive ? (
                               <button type="button" onClick={() => openLiveMatch(event.id)} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left">
                                 {fixtureSummary}
-                                <span className="sr-only">Fungua mechi ya live</span>
+                                <span className="sr-only">{isLive ? 'Fungua mechi ya live' : 'Fungua masoko yote ya mechi'}</span>
                               </button>
                             ) : (
                               <div className="flex min-w-0 flex-1 items-center gap-2.5">{fixtureSummary}</div>
@@ -995,52 +983,14 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
                                   </button>
                                 )
                               }) : <p className="flex min-h-11 flex-1 items-center rounded-lg bg-odd px-3 text-xs text-muted-foreground">{hasBettingOdds ? 'Fungua masoko kuona odds' : 'Ratiba tu · odds za mchezo huu bado hazijaunganishwa.'}</p>}
-                              {hasBettingOdds && isLive && (
-                                <button type="button" aria-label={`Fungua mechi ya live ya ${fixture}`} onClick={() => openLiveMatch(event.id)} className="grid h-11 w-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition hover:text-foreground">
-                                  <ChevronRight size={18} aria-hidden="true" />
-                                </button>
-                              )}
-                              {hasBettingOdds && !isLive && (
-                                <button type="button" aria-expanded={isExpanded} aria-controls={`markets-${event.id}`} aria-label={isExpanded ? 'Funga masoko' : `Masoko yote ${marketCount} ya ${fixture}`} onClick={() => setExpandedEvents((current) => current.includes(event.id) ? current.filter((id) => id !== event.id) : [...current, event.id])} className="flex h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-[10px] font-semibold text-muted-foreground transition hover:text-foreground">
-                                  <span>Masoko</span>
-                                  <span className="font-mono tabular-nums">{marketCount}</span>
-                                  <ChevronRight size={16} aria-hidden="true" className={`transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
+                              {hasBettingOdds && (
+                                <button type="button" aria-label={`Masoko yote ${marketCount} ya ${fixture}`} onClick={() => openLiveMatch(event.id)} className="flex h-11 w-10 shrink-0 flex-col items-center justify-center rounded-lg text-muted-foreground transition hover:text-foreground">
+                                  <span className="font-mono text-[11px] font-bold tabular-nums">+{marketCount}</span>
+                                  <ChevronRight size={14} aria-hidden="true" />
                                 </button>
                               )}
                             </div>
                           </div>
-                          {hasBettingOdds && isExpanded && (
-                            <section id={`markets-${event.id}`} className="flex flex-col gap-3 border-t border-border bg-surface px-3 py-3" aria-label={`Masoko ya ${fixture}`}>
-                              <label className="flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-3 text-muted-foreground focus-within:border-primary">
-                                <Search size={15} aria-hidden="true" className="shrink-0" />
-                                <span className="sr-only">Tafuta soko au matokeo</span>
-                                <input type="search" value={marketSearch} onChange={(input) => setMarketSearches((current) => ({ ...current, [event.id]: input.target.value }))} placeholder="Tafuta soko au matokeo" className="h-full min-w-0 flex-1 bg-transparent text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground" />
-                              </label>
-                              <div className="no-scrollbar flex gap-1.5 overflow-x-auto" role="group" aria-label="Aina za masoko">
-                                {availableCategories.map((category) => {
-                                  const count = category.key === 'all' ? availableMarkets.length : availableMarkets.filter((market) => matchesMarketCategory(category.key, market)).length
-                                  return <button key={category.key} type="button" onClick={() => setMarketCategory(category.key)} aria-pressed={marketCategory === category.key} className={pillClass(marketCategory === category.key)}>{category.label} <span className="ml-0.5 font-mono tabular-nums opacity-70">{count}</span></button>
-                                })}
-                              </div>
-                              {marketGroups.length === 0 ? <p className="py-4 text-center text-sm text-muted-foreground">Hakuna masoko katika kundi hili kwa sasa.</p> : marketGroups.map(([groupKey, markets]) => (
-                                <div key={groupKey} className="flex flex-col gap-2">
-                                  <h4 className="text-xs font-bold text-foreground">{markets[0].market_name}</h4>
-                                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                                    {markets.map((market) => (
-                                      <MarketOutcomeButton
-                                        key={`${market.market_id}:${market.outcome}`}
-                                        market={market}
-                                        selected={isSelected(event, market)}
-                                        locked={isLockedLiveOutcome(event, market)}
-                                        movement={oddsMovements[oddsKey(event.id, market)]}
-                                        onToggle={() => toggleSelection(event, market)}
-                                      />
-                                    ))}
-                                  </div>
-                                </div>
-                              ))}
-                            </section>
-                          )}
                         </li>
                       )
                     })}

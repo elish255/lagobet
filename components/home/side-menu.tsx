@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Bomb, ChevronRight, CircleDot, Coins, Dices, FerrisWheel, Gamepad2, Gift, Plane, Play, Trophy, UserRound, Volleyball, X, type LucideIcon } from 'lucide-react'
+import { Bomb, Cherry, ChevronRight, CircleDot, Coins, Disc3, Goal, Grid3x3, Rocket, Scissors, Ticket, Dices, FerrisWheel, Gamepad2, Gift, Plane, Play, Trophy, UserRound, Volleyball, X, type LucideIcon } from 'lucide-react'
 import { AppInstallButton } from '@/components/app-install'
 import BrandMark from '@/components/home/brand-mark'
 import { LanguageToggle } from '@/components/home/site-header'
@@ -40,6 +40,13 @@ const casinoLinks: { href: string; label: string; icon: LucideIcon; hot?: boolea
   { href: '/plinko', label: 'Plinko', icon: CircleDot },
   { href: '/wheel', label: 'Lucky Wheel', icon: FerrisWheel },
   { href: '/coinflip', label: 'Coin Flip', icon: Coins },
+  { href: '/slots', label: 'Lucky 777', icon: Cherry },
+  { href: '/penalty', label: 'Penalty Kick', icon: Goal },
+  { href: '/limbo', label: 'Rocket Limbo', icon: Rocket },
+  { href: '/roulette', label: 'Roulette', icon: Disc3 },
+  { href: '/keno', label: 'Keno', icon: Grid3x3 },
+  { href: '/scratch', label: 'Scratch & Win', icon: Ticket },
+  { href: '/rps', label: 'Rock Paper Scissors', icon: Scissors },
 ]
 
 function TileContent({ icon: Icon, tone, label, badge }: { icon: LucideIcon; tone: Tone; label: string; badge?: { text: string; tone: 'new' | 'hot' } }) {

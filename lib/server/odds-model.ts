@@ -24,7 +24,11 @@ const OVER_UNDER_LINES = [0.5, 1.5, 2.5, 3.5, 4.5]
 const CORRECT_SCORE_MAX_GOALS = 4
 const MAX_CORRECT_SCORE_ODDS = 100
 
-const MARGIN = { result: 0.1, double: 0.07, btts: 0.08, goals: 0.08, correctScore: 0.2 } as const
+const TEAM_TOTAL_LINES = [0.5, 1.5, 2.5]
+const EXACT_TOTAL_MAX = 6
+const MAX_COMBO_ODDS = 50
+
+const MARGIN = { result: 0.1, double: 0.07, btts: 0.08, goals: 0.08, correctScore: 0.2, exactTotal: 0.15, combo: 0.12 } as const
 
 function poisson(lambda: number) {
   const probabilities = [Math.exp(-lambda)]
@@ -114,5 +118,46 @@ export function buildModelMarkets(homeGoals: number, awayGoals: number): OddsMar
       add(10, 'Correct Score', `${home}:${away}`, grid[home][away], MARGIN.correctScore, MAX_CORRECT_SCORE_ODDS)
     }
   }
+
+  // Every market below is settled from the full-time score only (see gradeModelMarket in fixture-scores.ts).
+  if (draw < 1) {
+    add(120, 'Draw No Bet', 'Home', homeWin / (1 - draw), MARGIN.double)
+    add(120, 'Draw No Bet', 'Away', awayWin / (1 - draw), MARGIN.double)
+  }
+  for (const line of TEAM_TOTAL_LINES) {
+    const homeOver = sumGrid(grid, (home) => home > line)
+    const awayOver = sumGrid(grid, (_, away) => away > line)
+    add(121, 'Home Team Total Goals', `Over ${line}`, homeOver, MARGIN.goals)
+    add(121, 'Home Team Total Goals', `Under ${line}`, 1 - homeOver, MARGIN.goals)
+    add(122, 'Away Team Total Goals', `Over ${line}`, awayOver, MARGIN.goals)
+    add(122, 'Away Team Total Goals', `Under ${line}`, 1 - awayOver, MARGIN.goals)
+  }
+  const odd = sumGrid(grid, (home, away) => (home + away) % 2 === 1)
+  add(123, 'Total Goals Odd/Even', 'Odd', odd, MARGIN.goals)
+  add(123, 'Total Goals Odd/Even', 'Even', 1 - odd, MARGIN.goals)
+  for (let total = 0; total <= EXACT_TOTAL_MAX; total++) {
+    const probability = total === EXACT_TOTAL_MAX ? sumGrid(grid, (home, away) => home + away >= total) : sumGrid(grid, (home, away) => home + away === total)
+    add(124, 'Exact Total Goals', total === EXACT_TOTAL_MAX ? `${total}+` : String(total), probability, MARGIN.exactTotal, MAX_COMBO_ODDS)
+  }
+
+  const sides = [
+    { label: 'Home', test: (home: number, away: number) => home > away },
+    { label: 'Draw', test: (home: number, away: number) => home === away },
+    { label: 'Away', test: (home: number, away: number) => home < away },
+  ]
+  for (const side of sides) {
+    add(125, 'Result & Total Goals 2.5', `${side.label} & Over 2.5`, sumGrid(grid, (home, away) => side.test(home, away) && home + away > 2.5), MARGIN.combo, MAX_COMBO_ODDS)
+    add(125, 'Result & Total Goals 2.5', `${side.label} & Under 2.5`, sumGrid(grid, (home, away) => side.test(home, away) && home + away < 2.5), MARGIN.combo, MAX_COMBO_ODDS)
+  }
+  for (const side of sides) {
+    add(126, 'Result & BTTS', `${side.label} & Yes`, sumGrid(grid, (home, away) => side.test(home, away) && home > 0 && away > 0), MARGIN.combo, MAX_COMBO_ODDS)
+    add(126, 'Result & BTTS', `${side.label} & No`, sumGrid(grid, (home, away) => side.test(home, away) && (home === 0 || away === 0)), MARGIN.combo, MAX_COMBO_ODDS)
+  }
+  for (const side of sides) {
+    add(127, 'Handicap Home -1', side.label, sumGrid(grid, (home, away) => side.test(home - 1, away)), MARGIN.result)
+    add(128, 'Handicap Away -1', side.label, sumGrid(grid, (home, away) => side.test(home, away - 1)), MARGIN.result)
+  }
+  add(129, 'Win To Nil', 'Home', sumGrid(grid, (home, away) => home > away && away === 0), MARGIN.result)
+  add(129, 'Win To Nil', 'Away', sumGrid(grid, (home, away) => away > home && home === 0), MARGIN.result)
   return markets
 }

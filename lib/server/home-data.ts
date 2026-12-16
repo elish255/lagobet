@@ -5,6 +5,7 @@ import { footballMatchKey, getFootballEvents as getSportmonksEvents, getSportmon
 import { getOddsApiEvents } from '@/lib/server/the-odds-api'
 import { getPreMatchCorrectScoreEvents, getScheduledFootballEvents } from '@/lib/server/thestatsapi'
 import { getSportApiFootballEvents } from '@/lib/server/sportapi'
+import { getFootballDataEvents } from '@/lib/server/football-data'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { liveScoreOverrideFields } from '@/lib/live-scores'
@@ -108,20 +109,21 @@ function attachSupplementalMarkets<T extends MatchWithMarkets & { status: 'open'
 }
 
 export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
-  const [apiFootballFeed, oddsFeed, sportmonksLiveMatches, sportmonksFeed, statsApiFixtures, sportApiFeed] = await Promise.all([
+  const [apiFootballFeed, oddsFeed, sportmonksLiveMatches, sportmonksFeed, statsApiFixtures, sportApiFeed, footballDataFeed] = await Promise.all([
     getApiFootballEvents(),
     getOddsApiEvents(),
     getSportmonksLiveMatches(),
     getSportmonksEvents(),
     getScheduledFootballEvents(),
     getSportApiFootballEvents(),
+    getFootballDataEvents(),
   ])
   const oddsFootballEvents = oddsFeed.events.filter((event) => event.sport === 'football')
   const hasApiFootballOdds = apiFootballFeed.events.some((event) => event.odds_markets.length > 0)
-  const supplementalFootballEvents = [...apiFootballFeed.events, ...sportmonksFeed.events, ...statsApiFixtures.events, ...sportApiFeed.events]
-  const fallbackFootballFeed = hasApiFootballOdds ? apiFootballFeed : sportmonksFeed
-  const footballEventSources = [...oddsFootballEvents, ...apiFootballFeed.events, ...sportmonksFeed.events, ...statsApiFixtures.events, ...sportApiFeed.events]
-  const modelOddsEventIds = new Set(sportApiFeed.events.filter((event) => event.odds_markets.length > 0).map((event) => event.id))
+  const supplementalFootballEvents = [...apiFootballFeed.events, ...sportmonksFeed.events, ...statsApiFixtures.events, ...sportApiFeed.events, ...footballDataFeed.events]
+  const fallbackFootballFeed = hasApiFootballOdds ? apiFootballFeed : footballDataFeed.events.length > 0 ? footballDataFeed : sportmonksFeed
+  const footballEventSources = [...oddsFootballEvents, ...apiFootballFeed.events, ...sportmonksFeed.events, ...statsApiFixtures.events, ...sportApiFeed.events, ...footballDataFeed.events]
+  const modelOddsEventIds = new Set([...sportApiFeed.events, ...footballDataFeed.events].filter((event) => event.odds_markets.length > 0).map((event) => event.id))
   const oddsRank = (event: (typeof footballEventSources)[number]) =>
     event.odds_markets.length === 0 ? 0 : modelOddsEventIds.has(event.id) ? 1 : 2
   const mergedFootballEvents = footballEventSources.reduce<typeof footballEventSources>((merged, event) => {
