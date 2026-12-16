@@ -32,7 +32,7 @@ export function LanguageToggle({ className = '' }: { className?: string }) {
 
 export default function SiteHeader({ signedIn, balanceLabel, onMenu, onHome, onSearch }: Props) {
   return (
-    <header id="top" className="sticky top-0 z-40 bg-brand-deep text-on-media shadow-md">
+    <header id="top" className="sticky top-0 z-40 bg-header text-on-media shadow-md">
       <div className="flex h-13 items-center gap-1.5 px-2">
         <button type="button" onClick={onMenu} aria-label="Fungua menyu" className="grid size-9 shrink-0 place-items-center rounded-lg transition hover:bg-on-media/10 xl:hidden">
           <Menu size={22} aria-hidden="true" />
@@ -53,14 +53,14 @@ export default function SiteHeader({ signedIn, balanceLabel, onMenu, onHome, onS
               <Link href="/account" aria-label={`Salio: ${balanceLabel}`} className="inline-flex h-8 min-w-0 items-center rounded-md bg-on-media/10 px-2.5 font-mono text-sm font-bold tabular-nums">
                 <span className="truncate">{balanceLabel}</span>
               </Link>
-              <Link href="/deposit" className="inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1 rounded-md bg-primary px-2 text-xs font-extrabold text-primary-foreground transition hover:brightness-105 sm:px-3">
+              <Link href="/deposit" className="inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1 rounded-md bg-on-media px-2 text-xs font-extrabold text-header transition hover:brightness-105 sm:px-3">
                 <Plus size={16} aria-hidden="true" className="sm:hidden" />
                 <span className="sr-only sm:not-sr-only">Weka fedha</span>
               </Link>
             </>
           ) : (
             <>
-              <Link href="/auth?mode=signup" className="inline-flex h-8 shrink-0 items-center rounded-md bg-primary px-3 text-xs font-extrabold text-primary-foreground transition hover:brightness-105">Jisajili</Link>
+              <Link href="/auth?mode=signup" className="inline-flex h-8 shrink-0 items-center rounded-md bg-on-media px-3 text-xs font-extrabold text-header transition hover:brightness-105">Jisajili</Link>
               <Link href="/auth?mode=login" className="inline-flex h-8 shrink-0 items-center rounded-md border border-on-media/70 px-3 text-xs font-bold transition hover:bg-on-media/10">Ingia</Link>
             </>
           )}

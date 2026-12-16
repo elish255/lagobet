@@ -273,7 +273,7 @@ function MatchFeedFallback() {
   return (
     <div className="min-h-screen bg-background" aria-busy="true">
       <span className="sr-only" role="status">Mechi zinafunguka</span>
-      <div className="h-13 bg-brand-deep" />
+      <div className="h-13 bg-header" />
       <div className="flex gap-2 overflow-hidden bg-card p-2" aria-hidden="true">
         {Array.from({ length: 6 }, (_, index) => <div key={index} className="h-17 w-[4.5rem] shrink-0 animate-pulse rounded-lg bg-odd" />)}
       </div>
@@ -1186,8 +1186,8 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
         <aside id="bet-slip" aria-label="Betslip" className={`${slipOpen ? 'fixed inset-0 z-50 flex' : 'hidden'} flex-col justify-end xl:sticky xl:inset-auto xl:top-13 xl:z-auto xl:flex xl:h-[calc(100vh-3.25rem)] xl:w-[320px] xl:shrink-0 xl:justify-start xl:border-l xl:border-border`}>
           <button type="button" tabIndex={-1} aria-hidden="true" onClick={closeSlip} className="absolute inset-0 bg-scrim/60 xl:hidden" />
           <div role={slipOpen ? 'dialog' : undefined} aria-modal={slipOpen ? true : undefined} aria-label="Betslip" className="relative flex max-h-[92dvh] min-h-0 flex-col overflow-hidden rounded-t-2xl bg-background shadow-2xl motion-safe:animate-[lagobet-sheet-up_0.22s_ease-out] xl:h-full xl:max-h-none xl:rounded-none xl:shadow-none xl:animate-none">
-          <div className="flex shrink-0 items-center gap-2.5 bg-brand-deep px-3 py-2.5 text-on-media">
-            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary font-mono text-sm font-black text-primary-foreground">{selections.length}</span>
+          <div className="flex shrink-0 items-center gap-2.5 bg-header px-3 py-2.5 text-on-media">
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-on-media font-mono text-sm font-black text-header">{selections.length}</span>
             <h2 className="text-base font-extrabold tracking-tight">Betslip</h2>
             <button type="button" onClick={closeSlip} aria-label="Funga betslip" className="mx-auto grid size-8 place-items-center rounded-full text-on-media transition hover:bg-on-media/10 xl:hidden">
               <ChevronDown size={22} aria-hidden="true" />
@@ -1203,7 +1203,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
             )}
           </div>
 
-          <div className="flex shrink-0 gap-1 bg-brand-deep px-2 pt-1" role="tablist" aria-label="Aina ya dau">
+          <div className="flex shrink-0 gap-1 bg-header px-2 pt-1" role="tablist" aria-label="Aina ya dau">
             {(['single', 'multiple'] as const).map((mode) => {
               const active = mode === 'single' ? isSingleMode || selections.length === 1 : !isSingleMode && selections.length !== 1
               return (
@@ -1356,7 +1356,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
       </div>
 
       {!slipOpen && !menuOpen && (
-        <button type="button" onClick={openSlip} aria-label={`Fungua betslip, machaguo ${selections.length}${selections.length > 0 ? `, odds ${totalOdds.toFixed(2)}` : ''}`} className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-[45] flex size-15 flex-col items-center justify-center rounded-full bg-up text-on-media shadow-xl ring-4 ring-up/25 transition active:scale-95 xl:hidden">
+        <button type="button" onClick={openSlip} aria-label={`Fungua betslip, machaguo ${selections.length}${selections.length > 0 ? `, odds ${totalOdds.toFixed(2)}` : ''}`} className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-[45] flex size-15 flex-col items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xl ring-4 ring-primary/25 transition active:scale-95 xl:hidden">
           {selections.length > 0
             ? <span className="max-w-13 truncate font-mono text-sm font-bold tabular-nums">{totalOdds >= 1000 ? `${Math.round(totalOdds / 100) / 10}K` : totalOdds.toFixed(2)}</span>
             : <Ticket size={24} aria-hidden="true" />}
