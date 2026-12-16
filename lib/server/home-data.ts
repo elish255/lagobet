@@ -9,6 +9,7 @@ import { getFootballDataEvents } from '@/lib/server/football-data'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { liveScoreOverrideFields } from '@/lib/live-scores'
+import { matchesMarketCategory } from '@/lib/markets'
 
 const CORRECT_SCORE_MARKET_IDS = new Set([10, 31])
 const CORRECT_SCORE_NAME = /correct score|exact score|final score/i
@@ -290,11 +291,16 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
   const settingsByEvent = new Map((marketSettings ?? []).map((row) => [row.id, row]))
   const events = feedEvents.map((event) => {
     const settings = settingsByEvent.get(event.id)
+    const allMarkets = event.odds_markets ?? []
+    // The full market list is ~95% of the page payload; the list only needs 1X2 and the
+    // match page fetches the rest from /api/events/markets.
     return {
       ...event,
       ...(event.status === 'live' ? liveScoreOverrideFields(settings) : {}),
+      odds_markets: allMarkets.filter((market) => matchesMarketCategory('result', market)),
+      market_count: new Set(allMarkets.map((market) => market.market_id)).size,
       disabled_market_ids: marketSettingsError
-        ? (event.odds_markets ?? []).map((market) => market.market_id)
+        ? allMarkets.map((market) => market.market_id)
         : settings?.disabled_market_ids ?? [],
     }
   })

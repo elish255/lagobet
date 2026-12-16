@@ -11,6 +11,7 @@ import SiteFooter from '@/components/home/site-footer'
 import SiteHeader from '@/components/home/site-header'
 import TeamCrest from '@/components/home/team-crest'
 import LiveMatchView from '@/components/home/live-match-view'
+import LoadMore from '@/components/home/load-more'
 import { OddsValue, pillClass, type OddsMovement } from '@/components/home/market-odds'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeft, CalendarDays, ChevronRight, LoaderCircle, Lock, Search, ShieldCheck, Ticket, X } from 'lucide-react'
@@ -39,7 +40,18 @@ type EventRow = {
   odds_draw: number | null
   odds_away: number | null
   odds_markets?: OddsMarket[]
+  market_count?: number
   disabled_market_ids?: number[]
+}
+
+const LIST_PAGE_SIZE = 30
+
+type EventMarketsResponse = { markets: Record<string, OddsMarket[]> }
+
+async function fetchEventMarkets(ids: string[]): Promise<EventMarketsResponse> {
+  const response = await fetch(`/api/events/markets?ids=${ids.map(encodeURIComponent).join(',')}`)
+  if (!response.ok) throw new Error('markets_unavailable')
+  return response.json()
 }
 type Selection = { event: EventRow; market_id: number; market_name: string; outcome: string; odds: number }
 type RejectedLegReason = 'started' | 'ended' | 'live_odds' | 'market' | 'locked'
@@ -173,7 +185,7 @@ function liveMinuteLabel(event: EventRow, clock: LiveClock | null) {
   return minute > 90 ? "90+'" : `${minute}'`
 }
 
-const marketTotal = (event: EventRow) => new Set((event.odds_markets ?? []).map((market) => market.market_id)).size
+const marketTotal = (event: EventRow) => event.market_count ?? new Set((event.odds_markets ?? []).map((market) => market.market_id)).size
 
 type SortMode = 'upcoming' | 'popular'
 const MATCH_TABS: { key: SortMode | 'live'; label: string }[] = [
@@ -355,11 +367,17 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
   const liveOpenMatch = feedOpenMatch?.status === 'live' ? feedOpenMatch : null
   const openMatchKey = openMatch?.id ?? null
   const openMatchClosed = feedOpenMatch?.status === 'open' && liveClock !== null && new Date(feedOpenMatch.starts_at).getTime() <= liveClock.now
+  const { data: openMatchMarketData } = useSWR(
+    feedOpenMatch && !openMatchClosed ? ['event-markets', feedOpenMatch.id] : null,
+    ([, id]) => fetchEventMarkets([id]),
+    { refreshInterval: feedOpenMatch?.status === 'live' ? 30_000 : 0, keepPreviousData: false },
+  )
   const openMatchMarkets = useMemo(() => {
     if (!feedOpenMatch || openMatchClosed) return []
     const disabled = new Set(feedOpenMatch.disabled_market_ids ?? [])
-    return (feedOpenMatch.odds_markets ?? []).filter((market) => !disabled.has(market.market_id))
-  }, [feedOpenMatch, openMatchClosed])
+    const markets = openMatchMarketData?.markets[feedOpenMatch.id] ?? feedOpenMatch.odds_markets ?? []
+    return markets.filter((market) => !disabled.has(market.market_id))
+  }, [feedOpenMatch, openMatchClosed, openMatchMarketData])
   const listScrollY = useRef(0)
   useEffect(() => {
     if (!openMatchKey) return
@@ -409,8 +427,14 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
       return left.home_team.localeCompare(right.home_team)
     })
   }, [activeTab, searchedEvents, sortMode])
+  const listResetKey = `${activeTab}|${sortMode}|${sportFilter}|${eventSearch}`
+  const [visibleState, setVisibleState] = useState({ key: listResetKey, count: LIST_PAGE_SIZE })
+  if (visibleState.key !== listResetKey) setVisibleState({ key: listResetKey, count: LIST_PAGE_SIZE })
+  const visibleCount = visibleState.key === listResetKey ? visibleState.count : LIST_PAGE_SIZE
+  const hiddenEventCount = Math.max(0, shownEvents.length - visibleCount)
+  const showMoreEvents = () => setVisibleState((current) => ({ key: current.key, count: current.count + LIST_PAGE_SIZE }))
   const eventViews = useMemo(() => {
-    return shownEvents.map((event) => {
+    return shownEvents.slice(0, visibleCount).map((event) => {
     const kickoffDate = new Date(event.starts_at)
     const disabledMarketIds = new Set(event.disabled_market_ids ?? [])
     const availableMarkets: OddsMarket[] = (event.odds_markets ?? []).filter((market) => !disabledMarketIds.has(market.market_id))
@@ -433,7 +457,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
       featuredOutcomes,
     }
   })
-  }, [shownEvents])
+  }, [shownEvents, visibleCount])
   const activeFeedStatus = sportFilter === 'all' ? null : feedStatuses[sportFilter]
   const allFeedsUnavailable = sports.filter((sport) => sport.key !== 'formula1').every(({ key }) => ['unavailable', 'missing_key'].includes(feedStatuses[key]))
   const totalOdds = selections.reduce((total, item) => total * item.odds, 1)
@@ -647,10 +671,25 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
     }
   }
 
-  function applySharedSelections(shared: SharedSelection[]) {
+  async function applySharedSelections(shared: SharedSelection[]) {
+    const findInFeed = (eventId: string, marketId: number, outcome: string) =>
+      events.find((item) => item.id === eventId)?.odds_markets?.find((item) => item.market_id === marketId && item.outcome === outcome)
+    const missingIds = [...new Set(shared
+      .filter(({ event_id, market_id, outcome }) => events.some((item) => item.id === event_id) && !findInFeed(event_id, market_id, outcome))
+      .map(({ event_id }) => event_id))].slice(0, 30)
+    let fetched: Record<string, OddsMarket[]> = {}
+    if (missingIds.length > 0) {
+      try {
+        fetched = (await fetchEventMarkets(missingIds)).markets
+      } catch {
+        notify('Mtandao haupatikani. Jaribu tena.')
+        return false
+      }
+    }
     const loaded = shared.flatMap(({ event_id, market_id, outcome }) => {
       const event = events.find((item) => item.id === event_id)
-      const market = event?.odds_markets?.find((item) => item.market_id === market_id && item.outcome === outcome)
+      const market = findInFeed(event_id, market_id, outcome)
+        ?? fetched[event_id]?.find((item) => item.market_id === market_id && item.outcome === outcome)
       if (!event || !market || event.disabled_market_ids?.includes(market_id)) return []
       return [{ event, ...market }]
     })
@@ -772,7 +811,7 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
         notify(result.error ?? 'Imeshindikana kupakia mkeka.')
         return
       }
-      if (applySharedSelections(result.selections as SharedSelection[])) setBookingCodeInput('')
+      if (await applySharedSelections(result.selections as SharedSelection[])) setBookingCodeInput('')
     } catch {
       notify('Mtandao haupatikani. Jaribu tena.')
     } finally {
@@ -999,6 +1038,7 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
                   ))}
                 </section>
               ))}
+              {hiddenEventCount > 0 && <LoadMore remaining={hiddenEventCount} onLoadMore={showMoreEvents} />}
             </div>
           </section>
 

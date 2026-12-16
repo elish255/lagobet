@@ -1,8 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { FormEvent, useState } from 'react'
+import { FormEvent, useRef, useState } from 'react'
 import { normalizeTanzaniaPhone } from '@/lib/phone'
 import { createClient } from '@/lib/supabase/client'
 
@@ -31,7 +30,13 @@ export default function AuthForm({
   const [adultConfirmed, setAdultConfirmed] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
-  const router = useRouter()
+  const navigating = useRef(false)
+
+  // A full load guarantees the server sees the fresh session cookie, even when nextPath is the current page (/elly).
+  function enterAccount() {
+    navigating.current = true
+    window.location.assign(safeNextPath)
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -84,8 +89,7 @@ export default function AuthForm({
           setMessage('Akaunti imeundwa. Ingia kwa namba yako na nenosiri uliloweka.')
           return
         }
-        router.replace(safeNextPath)
-        router.refresh()
+        enterAccount()
         return
       }
 
@@ -93,8 +97,7 @@ export default function AuthForm({
         const supabase = createClient()
         const { error } = await supabase.auth.signInWithPassword({ phone: normalizedPhone.e164, password })
         if (error) throw new Error('Namba au nenosiri si sahihi.')
-        router.replace(safeNextPath)
-        router.refresh()
+        enterAccount()
         return
       }
 
@@ -126,12 +129,11 @@ export default function AuthForm({
         setMessage('Nenosiri limesasishwa. Ingia kwa kutumia nenosiri jipya.')
         return
       }
-      router.replace(safeNextPath)
-      router.refresh()
+      enterAccount()
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Imeshindikana kukamilisha ombi. Jaribu tena.')
     } finally {
-      setBusy(false)
+      if (!navigating.current) setBusy(false)
     }
   }
 
@@ -162,7 +164,6 @@ export default function AuthForm({
             <div className="flex flex-col gap-2">
               <label htmlFor="full-name" className="text-sm font-semibold">Majina kamili</label>
               <input id="full-name" type="text" autoComplete="name" minLength={5} maxLength={100} required value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Mfano: Amina Juma" className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" />
-              <p className="text-xs text-muted-foreground">Jina hili litatumika kuthibitisha mpokeaji wa malipo ya SplashPay.</p>
             </div>
             <div className="flex flex-col gap-2">
               <label htmlFor="referral-code" className="text-sm font-semibold">Msimbo wa aliyekualika <span className="font-normal text-muted-foreground">(hiari)</span></label>

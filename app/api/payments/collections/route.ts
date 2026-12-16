@@ -97,7 +97,7 @@ export async function POST(request: NextRequest) {
     if (!response.ok || result?.status !== 'success') {
       if (response.status >= 400 && response.status < 500) {
         await admin.from('lagobet_deposits').update({ status: 'failed', updated_at: new Date().toISOString() }).eq('id', deposit.id)
-        return NextResponse.json({ error: 'SplashPay haikukubali ombi. Hakuna fedha iliyoongezwa kwenye pochi.' }, { status: 502 })
+        return NextResponse.json({ error: 'Malipo hayakukubaliwa. Hakuna fedha iliyoongezwa kwenye pochi.' }, { status: 502 })
       }
       return NextResponse.json({ error: 'Ombi limetumwa au linachakatwa. Angalia hali kabla ya kujaribu tena.' }, { status: 202 })
     }
@@ -111,6 +111,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ depositId: deposit.id, status: result.data?.status ?? 'processing', reference }, { status: 201 })
   } catch {
-    return NextResponse.json({ error: 'Ombi linaweza kuwa limefika SplashPay. Angalia hali ya malipo kabla ya kujaribu tena.' }, { status: 202 })
+    return NextResponse.json({ error: 'Ombi linaweza kuwa limepokelewa. Angalia hali ya malipo kabla ya kujaribu tena.' }, { status: 202 })
   }
 }
