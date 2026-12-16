@@ -23,6 +23,44 @@ export function matchesMarketCategory(categoryKey: string, market: OddsMarket): 
   return true
 }
 
+export type ListMarketTab = 'result' | 'goals' | 'double' | 'btts'
+
+export const LIST_MARKET_TABS: { key: ListMarketTab; label: string; columns: string[] }[] = [
+  { key: 'result', label: '1X2', columns: ['1', 'X', '2'] },
+  { key: 'goals', label: 'Over/Under', columns: ['Over 2.5', 'Under 2.5'] },
+  { key: 'double', label: 'DC', columns: ['1X', '12', 'X2'] },
+  { key: 'btts', label: 'GG/NG', columns: ['GG', 'NG'] },
+]
+
+const PERIOD_OR_TEAM_MARKET = /half|1st|2nd|team|corner|card|period|quarter|set|result|range|exact/i
+
+// Maps a market outcome to its column in the compact list view, or null when it is not a list market.
+export function listColumnFor(tab: Exclude<ListMarketTab, 'result'>, market: OddsMarket, home: string, away: string): string | null {
+  if (!matchesMarketCategory(tab, market) || PERIOD_OR_TEAM_MARKET.test(market.market_name.replace(/both teams/i, ''))) return null
+  const outcome = market.outcome.trim().toLowerCase()
+  if (tab === 'goals') {
+    const line = outcome.match(/^(over|under)\s*2\.5$/)
+    return line ? (line[1] === 'over' ? 'Over 2.5' : 'Under 2.5') : null
+  }
+  if (tab === 'btts') return outcome === 'yes' ? 'GG' : outcome === 'no' ? 'NG' : null
+  const sides = outcome.split(/\s+or\s+|\s*\/\s*/).map((side) => {
+    if (side === 'home' || side === home.toLowerCase() || side === '1') return '1'
+    if (side === 'draw' || side === 'x') return 'X'
+    if (side === 'away' || side === away.toLowerCase() || side === '2') return '2'
+    return null
+  })
+  if (sides.length !== 2 || sides.some((side) => side === null)) return null
+  const label = [...sides].sort((left, right) => ['1', 'X', '2'].indexOf(left!) - ['1', 'X', '2'].indexOf(right!)).join('')
+  return ['1X', '12', 'X2'].includes(label) ? label : null
+}
+
+export function isListMarket(market: OddsMarket, home: string, away: string) {
+  return matchesMarketCategory('result', market)
+    || listColumnFor('goals', market, home, away) !== null
+    || listColumnFor('double', market, home, away) !== null
+    || listColumnFor('btts', market, home, away) !== null
+}
+
 export function groupMarketsByName(markets: OddsMarket[]): [string, OddsMarket[]][] {
   const groups = new Map<string, OddsMarket[]>()
   for (const market of markets) {

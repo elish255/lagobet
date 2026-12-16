@@ -3,25 +3,26 @@
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useCallback, useState, type MouseEvent } from 'react'
-import { ClipboardList, House, Radio, UserRound, Volleyball, type LucideIcon } from 'lucide-react'
+import { ClipboardList, Gamepad2, House, LayoutGrid, UserRound, type LucideIcon } from 'lucide-react'
+import { OPEN_MENU_EVENT } from '@/lib/menu-events'
 import MyBetsSheet from '@/components/my-bets-sheet'
 
-type NavKey = 'home' | 'sports' | 'live' | 'bets' | 'account'
+type NavKey = 'home' | 'menu' | 'games' | 'bets' | 'account'
 type NavItem = { key: NavKey; label: string; href: string; icon: LucideIcon; scrollTargetId?: string }
 
 const NAV_ITEMS: NavItem[] = [
   { key: 'home', label: 'Home', href: '/', icon: House },
-  { key: 'sports', label: 'Michezo', href: '/?tab=sports', icon: Volleyball, scrollTargetId: 'matches' },
-  { key: 'live', label: 'Live', href: '/?tab=live', icon: Radio, scrollTargetId: 'matches' },
-  { key: 'bets', label: 'My Bets', href: '/account#bets-history', icon: ClipboardList },
+  { key: 'menu', label: 'A-Z Menu', href: '/?menu=1', icon: LayoutGrid },
+  { key: 'games', label: 'Kasino', href: '/casino', icon: Gamepad2 },
+  { key: 'bets', label: 'Bets Zangu', href: '/account#bets-history', icon: ClipboardList },
   { key: 'account', label: 'Akaunti', href: '/account', icon: UserRound },
 ]
 
 function activeKeyFor(pathname: string, tab: string | null): NavKey | null {
   if (pathname === '/account') return 'account'
+  if (pathname === '/casino') return 'games'
   if (pathname !== '/') return null
-  if (tab === 'live' || tab === 'sports') return tab
-  return 'home'
+  return tab === 'live' || tab === 'sports' ? null : 'home'
 }
 
 // Label spans set suppressHydrationWarning: the language provider translates DOM text before this Suspense boundary hydrates.
@@ -41,8 +42,12 @@ export function BottomNav() {
   const onHome = pathname === '/'
 
   function switchHomeTab(event: MouseEvent<HTMLAnchorElement>, item: NavItem) {
-    if (!onHome || item.href.startsWith('/account')) return
+    if (!onHome || item.href.startsWith('/account') || item.key === 'games') return
     event.preventDefault()
+    if (item.key === 'menu') {
+      window.dispatchEvent(new Event(OPEN_MENU_EVENT))
+      return
+    }
     window.history.pushState(null, '', item.href)
     window.requestAnimationFrame(() => {
       if (item.scrollTargetId) {
@@ -71,18 +76,6 @@ export function BottomNav() {
           }
 
           const onClick = (event: MouseEvent<HTMLAnchorElement>) => switchHomeTab(event, item)
-
-          if (item.key === 'live') {
-            return (
-              <Link key={item.key} href={item.href} onClick={onClick} aria-current={active ? 'page' : undefined} aria-label="Mechi za live" className="flex items-start justify-center">
-                <span className={`relative -mt-4 flex size-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-full border-[3px] border-card bg-gradient-to-br text-on-media shadow-lg ${active ? 'from-fab-to to-crash' : 'from-pitch-from to-pitch-to'}`}>
-                  <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-fab-to ring-2 ring-fab-to/35" aria-hidden="true" />
-                  <Icon size={18} aria-hidden="true" />
-                  <span className="text-[9px] font-extrabold uppercase leading-none tracking-wider">Live</span>
-                </span>
-              </Link>
-            )
-          }
 
           return (
             <Link key={item.key} href={item.href} onClick={onClick} aria-current={active ? 'page' : undefined} className={itemClass}>

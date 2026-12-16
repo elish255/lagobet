@@ -3,20 +3,20 @@
 import { FormEvent, Suspense, use, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useLanguage } from '@/components/language-provider'
 import { REUSE_SLIP_EVENT, takePendingSlipReuse } from '@/lib/reuse-slip'
-import CasinoGames from '@/components/casino/casino-games'
-import HeroCarousel from '@/components/home/hero-carousel'
-import JackpotCards from '@/components/home/jackpot-cards'
+import { OPEN_MENU_EVENT } from '@/lib/menu-events'
+import HomeTop, { type QuickLink } from '@/components/home/home-top'
+import HotMatches, { type HotMatch } from '@/components/home/hot-matches'
 import SideMenu from '@/components/home/side-menu'
 import SiteFooter from '@/components/home/site-footer'
 import SiteHeader from '@/components/home/site-header'
 import TeamCrest from '@/components/home/team-crest'
 import LiveMatchView from '@/components/home/live-match-view'
 import LoadMore from '@/components/home/load-more'
-import { OddsValue, pillClass, type OddsMovement } from '@/components/home/market-odds'
+import { OddsValue, type OddsMovement } from '@/components/home/market-odds'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ArrowLeft, CalendarDays, ChevronRight, LoaderCircle, Lock, Search, ShieldCheck, Ticket, X } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronRight, Lock, Search, ShieldCheck, Ticket, Trash2, X } from 'lucide-react'
 import { isLockedLiveOutcome } from '@/lib/live-odds-lock'
-import { matchesMarketCategory, type OddsMarket } from '@/lib/markets'
+import { LIST_MARKET_TABS, listColumnFor, matchesMarketCategory, type ListMarketTab, type OddsMarket } from '@/lib/markets'
 import { applyLiveScoreOverrides } from '@/lib/live-scores'
 import { useLiveScores } from '@/components/use-live-scores'
 import useSWR from 'swr'
@@ -194,7 +194,11 @@ const MATCH_TABS: { key: SortMode | 'live'; label: string }[] = [
   { key: 'live', label: 'Live' },
 ]
 
-const oddButtonClass = (selected: boolean) => `flex h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-50 min-[400px]:w-11 min-[400px]:flex-none sm:w-14 ${selected ? 'border-primary bg-primary/15' : 'border-border bg-odd hover:border-primary/60'}`
+const sportTabClass = (active: boolean) => `-mb-px shrink-0 border-b-2 py-2 text-sm font-bold transition ${active ? 'border-primary text-brand-text' : 'border-transparent text-muted-foreground hover:text-foreground'}`
+const oddCellClass = (selected: boolean) => `flex h-12 min-w-0 flex-1 items-center justify-center rounded font-mono text-[15px] font-bold tabular-nums transition disabled:cursor-not-allowed ${selected ? 'bg-primary text-primary-foreground' : 'bg-odd text-foreground hover:bg-primary/20'}`
+type TimeFilter = 'all' | 'today' | 'soon'
+type BetMode = 'multiple' | 'single'
+const SOON_WINDOW_MS = 3 * 60 * 60 * 1000
 
 const sports: { key: SportKey; label: string }[] = [
   { key: 'football', label: 'Soka' },
@@ -267,23 +271,29 @@ function LagobetAppWithFeed({ feed, walletBalance, user }: Props) {
 
 function MatchFeedFallback() {
   return (
-    <section className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 pb-24 pt-6" aria-busy="true" aria-live="polite">
-      <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
-        <LoaderCircle className="size-5 shrink-0 animate-spin text-primary" aria-hidden="true" />
-        <p className="text-sm font-semibold text-foreground" role="status">Inapakia mechi na odds…</p>
+    <div className="min-h-screen bg-background" aria-busy="true">
+      <span className="sr-only" role="status">Mechi zinafunguka</span>
+      <div className="h-13 bg-brand-deep" />
+      <div className="flex gap-2 overflow-hidden bg-card p-2" aria-hidden="true">
+        {Array.from({ length: 6 }, (_, index) => <div key={index} className="h-17 w-[4.5rem] shrink-0 animate-pulse rounded-lg bg-odd" />)}
       </div>
-      <div className="flex flex-col gap-3" aria-hidden="true">
-        {Array.from({ length: 3 }, (_, index) => (
-          <div key={index} className="flex h-24 items-center gap-3 rounded-xl border border-border bg-card px-4">
-            <div className="flex flex-1 flex-col gap-3">
-              <div className="h-3 w-2/5 animate-pulse rounded-full bg-muted" />
-              <div className="h-4 w-3/4 animate-pulse rounded-full bg-muted" />
+      <div className="mt-2 flex flex-col bg-card" aria-hidden="true">
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={index} className="flex items-center gap-3 border-b border-border px-3 py-3">
+            <div className="flex flex-1 flex-col gap-2">
+              <div className="h-3 w-2/5 animate-pulse rounded-full bg-odd" />
+              <div className="h-3.5 w-3/4 animate-pulse rounded-full bg-odd" />
+              <div className="h-3.5 w-2/3 animate-pulse rounded-full bg-odd" />
             </div>
-            <div className="h-12 w-16 animate-pulse rounded-lg bg-muted" />
+            <div className="flex w-44 gap-1">
+              <div className="h-12 flex-1 animate-pulse rounded bg-odd" />
+              <div className="h-12 flex-1 animate-pulse rounded bg-odd" />
+              <div className="h-12 flex-1 animate-pulse rounded bg-odd" />
+            </div>
           </div>
         ))}
       </div>
-    </section>
+    </div>
   )
 }
 
@@ -306,7 +316,14 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
     setSlipOpened(false)
     if (tabParam === SLIP_TAB) window.history.replaceState(null, '', '/')
   }
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(() => searchParams.get('menu') === '1')
+  useEffect(() => {
+    if (searchParams.get('menu') === '1') window.history.replaceState(null, '', '/')
+    const onOpenMenu = () => setMenuOpen(true)
+    window.addEventListener(OPEN_MENU_EVENT, onOpenMenu)
+    return () => window.removeEventListener(OPEN_MENU_EVENT, onOpenMenu)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const closeOverlays = useEffectEvent(() => {
     setMenuOpen(false)
     closeSlip()
@@ -321,6 +338,11 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
   }, [menuOpen, slipOpen])
   const [sortMode, setSortMode] = useState<SortMode>('upcoming')
   const [sportFilter, setSportFilter] = useState<SportKey | 'all'>('all')
+  const [marketTab, setMarketTab] = useState<ListMarketTab>('result')
+  const [timeFilter, setTimeFilter] = useState<TimeFilter>('all')
+  const [betMode, setBetMode] = useState<BetMode>('multiple')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const singleRequestKeys = useRef<Record<string, string>>({})
   const [selections, setSelections] = useState<Selection[]>([])
   const unavailableSelections = selections.filter((selection) => {
     const current = events.find((event) => event.id === selection.event.id) ?? selection.event
@@ -410,8 +432,15 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
   const sportEvents = useMemo(() => sportFilter === 'all' ? scheduleEvents : scheduleEvents.filter((event) => event.sport === sportFilter), [scheduleEvents, sportFilter])
   const searchedEvents = useMemo(() => {
     const query = eventSearch.trim().toLocaleLowerCase()
-    return query ? sportEvents.filter((event) => `${event.home_team} ${event.away_team} ${event.competition}`.toLocaleLowerCase().includes(query)) : sportEvents
-  }, [eventSearch, sportEvents])
+    const today = dayKey(new Date().toISOString())
+    return sportEvents.filter((event) => {
+      if (query && !`${event.home_team} ${event.away_team} ${event.competition}`.toLocaleLowerCase().includes(query)) return false
+      if (timeFilter === 'all' || event.status === 'live') return true
+      if (timeFilter === 'today') return dayKey(event.starts_at) === today
+      const kickoff = new Date(event.starts_at).getTime()
+      return clockNow !== null && kickoff - clockNow <= SOON_WINDOW_MS
+    })
+  }, [eventSearch, sportEvents, timeFilter, clockNow])
   const shownEvents = useMemo(() => {
     const filtered = activeTab === 'live' ? searchedEvents.filter((event) => event.status === 'live') : searchedEvents
     return [...filtered].sort((left, right) => {
@@ -427,7 +456,8 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
       return left.home_team.localeCompare(right.home_team)
     })
   }, [activeTab, searchedEvents, sortMode])
-  const listResetKey = `${activeTab}|${sortMode}|${sportFilter}|${eventSearch}`
+  const listResetKey = `${activeTab}|${sortMode}|${sportFilter}|${eventSearch}|${timeFilter}`
+  const marketColumns = LIST_MARKET_TABS.find((tab) => tab.key === marketTab)?.columns ?? ['1', 'X', '2']
   const [visibleState, setVisibleState] = useState({ key: listResetKey, count: LIST_PAGE_SIZE })
   if (visibleState.key !== listResetKey) setVisibleState({ key: listResetKey, count: LIST_PAGE_SIZE })
   const visibleCount = visibleState.key === listResetKey ? visibleState.count : LIST_PAGE_SIZE
@@ -449,25 +479,45 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
           .map((market) => ({ market, label: outcomeShortLabel(event, market.outcome) }))
           .sort((left, right) => outcomeRank(left.label) - outcomeRank(right.label))
       : []
+    let cells: (OddsMarket | null)[]
+    if (marketTab === 'result') {
+      cells = featuredOutcomes.length === 2
+        ? [featuredOutcomes[0].market, null, featuredOutcomes[1].market]
+        : featuredOutcomes.map(({ market }) => market)
+    } else {
+      const byColumn = new Map<string, OddsMarket>()
+      for (const market of availableMarkets) {
+        const column = listColumnFor(marketTab, market, event.home_team, event.away_team)
+        if (column && !byColumn.has(column)) byColumn.set(column, market)
+      }
+      cells = marketColumns.map((column) => byColumn.get(column) ?? null)
+    }
     return {
       event,
       kickoffTime: kickoffDate.toLocaleTimeString('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit' }),
-      marketCount: new Set(availableMarkets.map((market) => `${market.market_id}:${market.market_name}`)).size,
+      marketCount: event.market_count ?? new Set(availableMarkets.map((market) => `${market.market_id}:${market.market_name}`)).size,
       hasBettingOdds: availableMarkets.length > 0,
       featuredOutcomes,
+      cells,
     }
   })
-  }, [shownEvents, visibleCount])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownEvents, visibleCount, marketTab])
   const activeFeedStatus = sportFilter === 'all' ? null : feedStatuses[sportFilter]
   const allFeedsUnavailable = sports.filter((sport) => sport.key !== 'formula1').every(({ key }) => ['unavailable', 'missing_key'].includes(feedStatuses[key]))
   const totalOdds = selections.reduce((total, item) => total * item.odds, 1)
   const WIN_BONUS_RATE = 0.07
-const WITHHOLDING_TAX_RATE = 0.15
-const grossReturn = Number(stake || 0) * totalOdds
-const netWinnings = grossReturn - Number(stake || 0)
-const winBonus = selections.length >= 2 ? netWinnings * WIN_BONUS_RATE : 0
-const withholdingTax = (netWinnings + winBonus) * WITHHOLDING_TAX_RATE
-const payoutAfterTax = grossReturn + winBonus - withholdingTax
+  const WITHHOLDING_TAX_RATE = 0.15
+  const isSingleMode = betMode === 'single' && selections.length > 1
+  const stakeValue = Number(stake || 0)
+  const totalStake = isSingleMode ? stakeValue * selections.length : stakeValue
+  const grossReturn = isSingleMode ? selections.reduce((sum, item) => sum + stakeValue * item.odds, 0) : stakeValue * totalOdds
+  const netWinnings = grossReturn - totalStake
+  const winBonus = !isSingleMode && selections.length >= 2 ? netWinnings * WIN_BONUS_RATE : 0
+  const withholdingTax = isSingleMode
+    ? selections.reduce((sum, item) => sum + Math.max(0, stakeValue * item.odds - stakeValue), 0) * WITHHOLDING_TAX_RATE
+    : (netWinnings + winBonus) * WITHHOLDING_TAX_RATE
+  const payoutAfterTax = grossReturn + winBonus - withholdingTax
   const liveCount = sportEvents.filter((event) => event.status === 'live').length
   const dateGroups = useMemo(() => {
     const groups: {
@@ -532,6 +582,7 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
   function goHome() {
     setSportFilter('all')
     setEventSearch('')
+    setTimeFilter('all')
     setSortMode('upcoming')
     setActiveTab('all')
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -540,6 +591,7 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
   function showSport(sport: SportKey) {
     setSportFilter(sport)
     setEventSearch('')
+    setTimeFilter('all')
     navigateToTab('sports')
   }
 
@@ -568,8 +620,9 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
       setStakeError(`Dau lazima liwe kati ya ${money(betLimits.min_tzs)} na ${money(betLimits.max_tzs)}.`)
       return
     }
-    if (walletBalance !== null && amount > walletBalance) {
-      showInsufficientBalance({ needed: amount, balance: walletBalance })
+    const needed = isSingleMode ? amount * selections.length : amount
+    if (walletBalance !== null && needed > walletBalance) {
+      showInsufficientBalance({ needed, balance: walletBalance })
       return
     }
 
@@ -579,6 +632,10 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
     }
     setStakeError('')
     setRejectedLegs({})
+    if (isSingleMode) {
+      await placeSingles(amount)
+      return
+    }
     setBusy(true)
     requestKey.current ??= crypto.randomUUID()
     try {
@@ -619,6 +676,59 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
       setStakeError('Mtandao haupatikani. Jaribu tena; ombi litatumia kitambulisho kilekile.')
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function placeSingles(amount: number) {
+    setBusy(true)
+    const remaining: Selection[] = []
+    const rejected: Record<string, RejectedLegReason> = {}
+    let placed = 0
+    let lastError = ''
+    for (const [index, selection] of selections.entries()) {
+      // Keyed by leg and stake so a retry of the same single reuses its idempotency key.
+      const legKey = `${selectionKey(selection)}|${amount}`
+      singleRequestKeys.current[legKey] ??= crypto.randomUUID()
+      try {
+        const response = await fetch('/api/bets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            stake: amount,
+            selections: [{ event_id: selection.event.id, market_id: selection.market_id, outcome: selection.outcome }],
+            idempotencyKey: singleRequestKeys.current[legKey],
+          }),
+        })
+        const result = await response.json()
+        if (response.ok) {
+          placed += 1
+          delete singleRequestKeys.current[legKey]
+          continue
+        }
+        remaining.push(selection)
+        Object.assign(rejected, parseRejectedLegs(result.unavailable))
+        lastError = result.error ?? 'Imeshindikana kuweka dau.'
+        if (isInsufficientBalanceMessage(result.error)) {
+          remaining.push(...selections.slice(index + 1))
+          showInsufficientBalance({ needed: amount, balance: walletBalance })
+          break
+        }
+      } catch {
+        remaining.push(selection)
+        lastError = 'Mtandao haupatikani. Jaribu tena; dau hilo litatumia kitambulisho kilekile.'
+      }
+    }
+    setBusy(false)
+    setSelections(remaining)
+    setRejectedLegs(rejected)
+    if (placed > 0) {
+      notify(`Dau ${placed} za single zimewekwa.`)
+      router.refresh()
+    }
+    if (remaining.length > 0) {
+      if (lastError && !isInsufficientBalanceMessage(lastError)) setStakeError(lastError)
+    } else {
+      closeSlip()
     }
   }
 
@@ -859,9 +969,61 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
     onLeague: showLeague,
   }
 
+  function selectTimeFilter(filter: TimeFilter) {
+    setSportFilter(filter === 'all' ? 'all' : 'football')
+    setEventSearch('')
+    setTimeFilter(filter)
+    navigateToTab('sports')
+  }
+
+  function openLoadCode() {
+    openSlip()
+    window.setTimeout(() => document.getElementById('booking-code')?.focus(), 250)
+  }
+
+  const quickLinks: QuickLink[] = [
+    { key: 'today', label: 'Soka ya Leo', onSelect: () => selectTimeFilter('today') },
+    { key: 'soon', label: 'Soka ndani ya saa 3', onSelect: () => selectTimeFilter('soon') },
+    ...menuLeagues.slice(0, 4).map((league) => ({ key: `league:${league.name}`, label: league.name, onSelect: () => { setTimeFilter('all'); showLeague(league.name) } })),
+  ]
+
+  const hotMatches: HotMatch[] = scheduleEvents
+    .filter((event) => event.status === 'open' && event.sport === 'football')
+    .sort((left, right) => marketTotal(right) - marketTotal(left))
+    .slice(0, 10)
+    .flatMap((event) => {
+      const disabled = new Set(event.disabled_market_ids ?? [])
+      const result = (event.odds_markets ?? []).filter((market) => !disabled.has(market.market_id) && matchesMarketCategory('result', market))
+      const firstMarket = result[0]
+      if (!firstMarket) return []
+      const outcomes = result
+        .filter((market) => market.market_id === firstMarket.market_id && market.market_name === firstMarket.market_name)
+        .map((market) => ({ market, label: outcomeShortLabel(event, market.outcome) }))
+        .filter(({ label }) => outcomeRank(label) < 3)
+        .sort((left, right) => outcomeRank(left.label) - outcomeRank(right.label))
+      if (outcomes.length < 2) return []
+      return [{
+        id: event.id,
+        competition: event.competition,
+        home: event.home_team,
+        away: event.away_team,
+        timeLabel: new Date(event.starts_at).toLocaleTimeString('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit' }),
+        dayLabel: dayKey(event.starts_at) === dayKey(new Date().toISOString()) ? 'Leo' : new Date(event.starts_at).toLocaleDateString('en-GB', { timeZone: TIME_ZONE, day: '2-digit', month: '2-digit' }),
+        outcomes: outcomes.map(({ market, label }) => ({
+          key: `${market.market_id}:${market.outcome}`,
+          label,
+          odds: market.odds,
+          selected: isSelected(event, market),
+          locked: isLockedLiveOutcome(event, market),
+          onToggle: () => toggleSelection(event, market),
+        })),
+        onOpen: () => openLiveMatch(event.id),
+      }]
+    })
+
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <SiteHeader signedIn={signedIn} balanceLabel={balanceLabel} onMenu={() => setMenuOpen(true)} onHome={goHome} />
+      <SiteHeader signedIn={signedIn} balanceLabel={balanceLabel} onMenu={() => setMenuOpen(true)} onHome={goHome} onSearch={() => { setSearchOpen(true); scrollToMatches(); window.setTimeout(() => document.getElementById('event-search')?.focus(), 350) }} />
 
       <div className="flex">
         <aside className="no-scrollbar sticky top-13 hidden h-[calc(100vh-3.25rem)] w-[220px] shrink-0 overflow-y-auto border-r border-border bg-card xl:block" aria-label="Urambazaji wa pembeni">
@@ -895,150 +1057,125 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
           <div hidden={Boolean(openMatch)}>
           {activeTab === 'all' && (
             <>
-              <HeroCarousel onMatches={scrollToMatches} onLive={() => navigateToTab('live')} />
-              <JackpotCards />
-              <CasinoGames variant="scroll" />
+              <HomeTop liveCount={liveCount} quickLinks={quickLinks} onAllSports={() => setMenuOpen(true)} onLive={() => navigateToTab('live')} onLoadCode={openLoadCode} />
+              <HotMatches matches={hotMatches} />
             </>
           )}
 
-          <section id="matches" className="scroll-mt-13" aria-labelledby="matches-heading">
+          <section id="matches" className="mt-2 scroll-mt-13" aria-labelledby="matches-heading">
             <h2 id="matches-heading" className="sr-only">{matchesHeading}</h2>
-            <div className="sticky top-13 z-10 border-b border-border bg-card">
-              <div className="flex" role="group" aria-label="Chuja mechi">
+            <div className="sticky top-13 z-10 bg-card shadow-sm">
+              <div className="flex items-center gap-1 border-b border-border px-2" role="group" aria-label="Chuja mechi">
                 {MATCH_TABS.map((tab) => {
                   const active = tab.key === 'live' ? activeTab === 'live' : activeTab !== 'live' && sortMode === tab.key
                   return (
-                    <button key={tab.key} type="button" aria-pressed={active} onClick={() => selectMatchTab(tab.key)} className={`-mb-px flex flex-1 items-center justify-center gap-1.5 border-b-2 px-1 py-3 text-[11px] font-bold uppercase tracking-wider transition ${active ? 'border-primary text-brand-text' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+                    <button key={tab.key} type="button" aria-pressed={active} onClick={() => selectMatchTab(tab.key)} className={`-mb-px flex items-center gap-1.5 border-b-[3px] px-2.5 py-2.5 text-base font-black tracking-tight transition ${active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+                      {tab.key === 'live' && <span className="size-2 rounded-full bg-crash motion-safe:animate-pulse" aria-hidden="true" />}
                       {tab.label}
-                      {tab.key === 'live' && liveCount > 0 && <span className="rounded-md bg-crash/15 px-1.5 py-0.5 text-[10px] font-bold leading-none text-crash">{liveCount}</span>}
+                      {tab.key === 'live' && liveCount > 0 && <span className="text-xs font-bold text-crash">{liveCount}</span>}
                     </button>
                   )
                 })}
+                <button type="button" onClick={() => setSearchOpen((open) => !open)} aria-expanded={searchOpen} aria-controls="event-search-bar" aria-label="Tafuta timu au ligi" className="ml-auto grid size-9 place-items-center rounded-full text-muted-foreground transition hover:text-foreground">
+                  <Search size={18} aria-hidden="true" />
+                </button>
               </div>
-              <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-2.5 py-2" role="group" aria-label="Chagua mchezo">
-                <button type="button" onClick={() => setSportFilter('all')} aria-pressed={sportFilter === 'all'} className={pillClass(sportFilter === 'all')}>Zote</button>
-                {sportPills.map((sport) => (
-                  <button key={sport.key} type="button" onClick={() => setSportFilter(sport.key)} aria-pressed={sportFilter === sport.key} className={pillClass(sportFilter === sport.key)}>
-                    {sport.label} <span className="ml-0.5 font-mono tabular-nums opacity-70">{sport.count}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2 px-2 pt-2">
-              <label className="flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-3 text-muted-foreground focus-within:border-primary">
-                <Search size={15} aria-hidden="true" className="shrink-0" />
-                <span className="sr-only">Tafuta timu au ligi</span>
-                <input type="search" value={eventSearch} onChange={(input) => setEventSearch(input.target.value)} placeholder="Tafuta timu au ligi" className="h-full min-w-0 flex-1 bg-transparent text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground" />
-              </label>
-              {activeTab !== 'live' && liveCount > 0 && (
-                <div className="flex items-center justify-between gap-3 px-1 pt-1">
-                  <p className="flex items-center gap-1.5 text-xs font-bold">
-                    <span className="size-2 rounded-full bg-crash motion-safe:animate-pulse" aria-hidden="true" />
-                    Live sasa
-                    <span className="rounded-full bg-crash/15 px-2 py-0.5 text-[11px] font-bold text-crash">{`${liveCount} mechi`}</span>
-                  </p>
-                  <button type="button" onClick={() => navigateToTab('live')} className="text-xs font-bold text-brand-text">Zote →</button>
+              {searchOpen && (
+                <div id="event-search-bar" className="border-b border-border px-2 py-2">
+                  <label className="flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-muted-foreground focus-within:border-primary">
+                    <Search size={15} aria-hidden="true" className="shrink-0" />
+                    <span className="sr-only">Tafuta timu au ligi</span>
+                    <input id="event-search" type="search" value={eventSearch} onChange={(input) => setEventSearch(input.target.value)} placeholder="Tafuta timu au ligi" className="h-full min-w-0 flex-1 bg-transparent text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground" />
+                    {eventSearch && <button type="button" onClick={() => setEventSearch('')} aria-label="Futa utafutaji" className="text-muted-foreground hover:text-foreground"><X size={15} aria-hidden="true" /></button>}
+                  </label>
                 </div>
               )}
+              <div className="no-scrollbar flex gap-4 overflow-x-auto border-b border-border px-3" role="group" aria-label="Chagua mchezo">
+                <button type="button" onClick={() => setSportFilter('all')} aria-pressed={sportFilter === 'all'} className={sportTabClass(sportFilter === 'all')}>Zote</button>
+                {sportPills.map((sport) => (
+                  <button key={sport.key} type="button" onClick={() => setSportFilter(sport.key)} aria-pressed={sportFilter === sport.key} className={sportTabClass(sportFilter === sport.key)}>{sport.label}</button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2 px-2 py-1.5">
+                <div className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto" role="group" aria-label="Chagua soko">
+                  {LIST_MARKET_TABS.map((tab) => (
+                    <button key={tab.key} type="button" aria-pressed={marketTab === tab.key} onClick={() => setMarketTab(tab.key)} className={`h-8 shrink-0 rounded-md px-3 text-xs font-bold transition ${marketTab === tab.key ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'}`}>{tab.label}</button>
+                  ))}
+                </div>
+                {timeFilter !== 'all' && (
+                  <button type="button" onClick={() => setTimeFilter('all')} className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-primary/15 px-2.5 text-[11px] font-bold text-brand-text">
+                    {timeFilter === 'today' ? 'Leo' : 'Saa 3'}
+                    <X size={12} aria-hidden="true" />
+                    <span className="sr-only">Ondoa kichujio cha muda</span>
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center bg-surface px-3 py-1 text-[11px] font-bold text-muted-foreground" aria-hidden="true">
+                <span className="flex-1" />
+                <span className="flex w-1/2 max-w-64 gap-1 text-center">
+                  {marketColumns.map((column) => <span key={column} className="flex-1 truncate">{column}</span>)}
+                </span>
+              </div>
             </div>
 
-            <div className="flex flex-col gap-2 px-2 pb-3 pt-2">
+            <div className="flex flex-col pb-3">
               {dateGroups.length === 0 ? (
-                <div className="rounded-2xl border border-border bg-card px-5 py-10 text-center">
+                <div className="bg-card px-5 py-10 text-center">
                   <CalendarDays size={28} className="mx-auto text-muted-foreground" aria-hidden="true" />
                   <h3 className="mt-4 text-base font-bold">{activeTab === 'live' ? 'Hakuna mechi za live kwa sasa' : activeFeedStatus === 'limited' ? 'Ratiba ya Formula 1 haipatikani kwenye mpango huu' : activeFeedStatus === 'missing_key' ? 'Unganisha The Odds API' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Feed haipatikani kwa sasa' : 'Hakuna mechi kwenye ratiba kwa sasa'}</h3>
-                  <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{sportFilter === 'formula1' && activeFeedStatus === 'limited' ? 'Formula 1 haipatikani kwenye orodha ya michezo inayotolewa na The Odds API kwa sasa.' : activeFeedStatus === 'missing_key' ? 'ODDS_API_KEY haipo. Weka API key ya The Odds API ili kupakia ratiba na odds.' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Imeshindikana kupata ratiba kutoka kwa mtoa data. Hakiki ODDS_API_KEY, sports zinazopatikana kwenye mpango wako, na region ya EU, kisha ujaribu tena.' : activeTab === 'live' ? 'Hakuna mechi inayoendelea kwenye mchezo huu kwa sasa.' : 'Hakuna mechi zijazo zilizorudishwa na API katika kipindi hiki. Hatutengenezi ratiba za kubuni.'}</p>
+                  <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{sportFilter === 'formula1' && activeFeedStatus === 'limited' ? 'Formula 1 haipatikani kwenye orodha ya michezo inayotolewa na The Odds API kwa sasa.' : activeFeedStatus === 'missing_key' ? 'ODDS_API_KEY haipo. Weka API key ya The Odds API ili kupakia ratiba na odds.' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Imeshindikana kupata ratiba kutoka kwa mtoa data. Jaribu tena baadaye.' : activeTab === 'live' ? 'Hakuna mechi inayoendelea kwenye mchezo huu kwa sasa.' : 'Hakuna mechi zinazolingana na vichujio ulivyochagua.'}</p>
                 </div>
               ) : dateGroups.map((dayGroup) => (
-                <section key={dayGroup.key} className="flex flex-col gap-2" aria-labelledby={`match-day-${dayGroup.key}`}>
-                  <header className="flex items-center gap-2 border-b border-border px-1 pb-2">
-                    <CalendarDays size={15} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-                    <h3 id={`match-day-${dayGroup.key}`} className="text-sm font-bold capitalize">{dayGroup.label}</h3>
-                  </header>
-                  {dayGroup.leagues.map((group) => (
-                    <article key={group.key} className="overflow-hidden rounded-2xl border border-border bg-card">
-                      <header className="flex items-center justify-between gap-3 border-b border-border px-3 py-2.5">
-                        <h4 className="flex min-w-0 items-center gap-2 text-xs font-bold">
-                          {group.live && <span className="shrink-0 rounded bg-crash px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-on-media">Live</span>}
-                          <span className="truncate">{group.name}</span>
-                        </h4>
-                        <span className="shrink-0 text-[11px] font-medium text-muted-foreground">{`${group.views.length} mechi`}</span>
-                      </header>
-                      <ul>
-                    {group.views.map(({ event, kickoffTime, marketCount, hasBettingOdds, featuredOutcomes }) => {
+                <section key={dayGroup.key} aria-labelledby={`match-day-${dayGroup.key}`}>
+                  <h3 id={`match-day-${dayGroup.key}`} className="bg-background px-3 py-1.5 text-xs font-bold capitalize text-muted-foreground">{dayGroup.label}</h3>
+                  <ul className="bg-card">
+                    {dayGroup.leagues.flatMap((group) => group.views).map(({ event, kickoffTime, marketCount, hasBettingOdds, cells }) => {
                       const isLive = event.status === 'live'
                       const hasScore = event.home_score != null && event.away_score != null
                       const fixture = `${event.home_team} dhidi ya ${event.away_team}`
-                      const fixtureSummary = (
-                        <>
-                          <span className="flex w-12 shrink-0 flex-col items-center text-center leading-tight">
-                            {isLive ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-crash/15 px-1.5 py-1 font-mono text-xs font-bold tabular-nums text-crash">
-                                <span className="size-1.5 rounded-full bg-crash motion-safe:animate-pulse" aria-hidden="true" />
-                                {liveMinuteLabel(event, liveClock)}
-                              </span>
-                            ) : (
-                              <>
-                                <span className="font-mono text-base font-bold tabular-nums">{kickoffTime}</span>
-                              </>
-                            )}
-                          </span>
-                          <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                            <span className="flex items-center gap-2">
-                              <TeamCrest name={event.home_team} />
-                              <span className="min-w-0 flex-1 truncate text-[13px] font-bold" title={event.home_team}>{event.home_team}</span>
-                              {hasScore && <span className="font-mono text-sm font-bold tabular-nums text-brand-text">{event.home_score}</span>}
-                            </span>
-                            <span className="flex items-center gap-2">
-                              <TeamCrest name={event.away_team} />
-                              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-muted-foreground" title={event.away_team}>{event.away_team}</span>
-                              {hasScore && <span className="font-mono text-sm font-bold tabular-nums text-brand-text">{event.away_score}</span>}
-                            </span>
-                          </span>
-                        </>
-                      )
                       return (
-                        <li key={event.id} className="border-t border-border first:border-t-0">
-                          <div className="flex flex-col gap-2 px-3 py-2.5 min-[400px]:flex-row min-[400px]:items-center">
-                            {hasBettingOdds || isLive ? (
-                              <button type="button" onClick={() => openLiveMatch(event.id)} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left">
-                                {fixtureSummary}
-                                <span className="sr-only">{isLive ? 'Fungua mechi ya live' : 'Fungua masoko yote ya mechi'}</span>
-                              </button>
+                        <li key={event.id} className="border-b border-border px-3 py-2">
+                          <div className="flex items-center gap-2 text-[11px]">
+                            {isLive ? (
+                              <span className="font-mono font-bold tabular-nums text-up">{liveMinuteLabel(event, liveClock)}</span>
                             ) : (
-                              <div className="flex min-w-0 flex-1 items-center gap-2.5">{fixtureSummary}</div>
+                              <span className="font-mono font-bold tabular-nums text-foreground">{kickoffTime}</span>
                             )}
-                            <div className="flex shrink-0 items-stretch gap-1">
-                              {featuredOutcomes.length > 0 ? featuredOutcomes.map(({ market, label }) => {
+                            <span className="min-w-0 truncate text-muted-foreground">{event.competition}</span>
+                          </div>
+                          <div className="mt-1 flex items-center gap-2">
+                            <button type="button" onClick={() => openLiveMatch(event.id)} disabled={!hasBettingOdds && !isLive} className="flex min-w-0 flex-1 flex-col gap-1 text-left">
+                              <span className="flex items-center gap-1.5">
+                                <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={event.home_team}>{event.home_team}</span>
+                                {hasScore && <span className="font-mono text-sm font-bold tabular-nums">{event.home_score}</span>}
+                              </span>
+                              <span className="flex items-center gap-1.5">
+                                <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={event.away_team}>{event.away_team}</span>
+                                {hasScore && <span className="font-mono text-sm font-bold tabular-nums">{event.away_score}</span>}
+                              </span>
+                              {hasBettingOdds && <span className="flex items-center text-[11px] font-semibold text-muted-foreground">{`+${marketCount}`}<ChevronRight size={12} aria-hidden="true" /></span>}
+                              <span className="sr-only">{`Fungua masoko yote ya ${fixture}`}</span>
+                            </button>
+                            <div className="flex w-1/2 max-w-64 shrink-0 gap-1">
+                              {cells.map((market, index) => {
+                                if (!market) return <span key={`empty-${index}`} className="grid h-12 flex-1 place-items-center rounded bg-odd/60 text-sm text-muted-foreground"><span aria-hidden="true">–</span><span className="sr-only">Haipatikani</span></span>
                                 const selected = isSelected(event, market)
                                 const locked = isLockedLiveOutcome(event, market)
                                 return (
-                                  <button key={`${market.market_id}:${market.outcome}`} type="button" disabled={locked} aria-pressed={selected} aria-label={`${market.outcome}, ${fixture}, odds ${market.odds.toFixed(2)}`} onClick={() => toggleSelection(event, market)} className={oddButtonClass(selected)}>
-                                    <span className="max-w-full truncate px-0.5 text-[10px] font-bold leading-none text-muted-foreground">{label}</span>
-                                    <span className={`font-mono text-[15px] font-bold leading-none ${selected ? 'text-brand-text' : 'text-foreground'}`}>
-                                      {locked ? <Lock size={13} aria-hidden="true" /> : <OddsValue odds={market.odds} movement={oddsMovements[oddsKey(event.id, market)]} selected={selected} />}
-                                    </span>
+                                  <button key={`${market.market_id}:${market.outcome}`} type="button" disabled={locked} aria-pressed={selected} aria-label={`${marketColumns[index] ?? market.outcome}, ${fixture}, odds ${market.odds.toFixed(2)}`} onClick={() => toggleSelection(event, market)} className={oddCellClass(selected)}>
+                                    {locked ? <Lock size={13} aria-hidden="true" /> : <OddsValue odds={market.odds} movement={oddsMovements[oddsKey(event.id, market)]} selected={selected} />}
                                   </button>
                                 )
-                              }) : <p className="flex min-h-11 flex-1 items-center rounded-lg bg-odd px-3 text-xs text-muted-foreground">{hasBettingOdds ? 'Fungua masoko kuona odds' : 'Ratiba tu · odds za mchezo huu bado hazijaunganishwa.'}</p>}
-                              {hasBettingOdds && (
-                                <button type="button" aria-label={`Masoko yote ${marketCount} ya ${fixture}`} onClick={() => openLiveMatch(event.id)} className="flex h-11 w-10 shrink-0 flex-col items-center justify-center rounded-lg text-muted-foreground transition hover:text-foreground">
-                                  <span className="font-mono text-[11px] font-bold tabular-nums">+{marketCount}</span>
-                                  <ChevronRight size={14} aria-hidden="true" />
-                                </button>
-                              )}
+                              })}
                             </div>
                           </div>
                         </li>
                       )
                     })}
-                      </ul>
-                    </article>
-                  ))}
+                  </ul>
                 </section>
               ))}
-              {hiddenEventCount > 0 && <LoadMore remaining={hiddenEventCount} onLoadMore={showMoreEvents} />}
+              {hiddenEventCount > 0 && <div className="px-2 pt-2"><LoadMore remaining={hiddenEventCount} onLoadMore={showMoreEvents} /></div>}
             </div>
           </section>
 
@@ -1046,22 +1183,42 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
           </div>
         </main>
 
-        <aside id="bet-slip" aria-label="Betslip" className={`${slipOpen ? 'fixed inset-0 z-50 flex motion-safe:animate-[lagobet-sheet-up_0.2s_ease-out]' : 'hidden'} flex-col bg-background xl:sticky xl:inset-auto xl:top-13 xl:z-auto xl:flex xl:h-[calc(100vh-3.25rem)] xl:w-[300px] xl:shrink-0 xl:animate-none xl:border-l xl:border-border`}>
-          <div className="flex shrink-0 items-center gap-2.5 border-b border-border bg-surface px-3 py-3">
-            <button type="button" onClick={closeSlip} aria-label="Funga betslip" className="grid size-8 shrink-0 place-items-center rounded-lg text-foreground transition hover:bg-odd xl:hidden">
-              <ArrowLeft size={18} aria-hidden="true" />
+        <aside id="bet-slip" aria-label="Betslip" className={`${slipOpen ? 'fixed inset-0 z-50 flex' : 'hidden'} flex-col justify-end xl:sticky xl:inset-auto xl:top-13 xl:z-auto xl:flex xl:h-[calc(100vh-3.25rem)] xl:w-[320px] xl:shrink-0 xl:justify-start xl:border-l xl:border-border`}>
+          <button type="button" tabIndex={-1} aria-hidden="true" onClick={closeSlip} className="absolute inset-0 bg-scrim/60 xl:hidden" />
+          <div role={slipOpen ? 'dialog' : undefined} aria-modal={slipOpen ? true : undefined} aria-label="Betslip" className="relative flex max-h-[92dvh] min-h-0 flex-col overflow-hidden rounded-t-2xl bg-background shadow-2xl motion-safe:animate-[lagobet-sheet-up_0.22s_ease-out] xl:h-full xl:max-h-none xl:rounded-none xl:shadow-none xl:animate-none">
+          <div className="flex shrink-0 items-center gap-2.5 bg-brand-deep px-3 py-2.5 text-on-media">
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary font-mono text-sm font-black text-primary-foreground">{selections.length}</span>
+            <h2 className="text-base font-extrabold tracking-tight">Betslip</h2>
+            <button type="button" onClick={closeSlip} aria-label="Funga betslip" className="mx-auto grid size-8 place-items-center rounded-full text-on-media transition hover:bg-on-media/10 xl:hidden">
+              <ChevronDown size={22} aria-hidden="true" />
             </button>
-            <h2 className="min-w-0 flex-1 text-base font-extrabold tracking-tight">Betslip <span className="text-xs font-semibold text-muted-foreground">{`${selections.length} legs`}</span></h2>
-            {user && <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">Salio <span className="font-mono text-xs tabular-nums text-foreground">{balanceLabel}</span></span>}
+            {user ? (
+              <span className="ml-auto shrink-0 text-[11px] font-semibold text-on-media/75 xl:ml-auto">Salio <span className="font-mono text-xs tabular-nums text-on-media">{balanceLabel}</span></span>
+            ) : (
+              <span className="ml-auto flex shrink-0 items-center gap-3 text-xs font-bold">
+                <a href="/auth?mode=signup" className="hover:underline">Jisajili</a>
+                <span className="h-3 w-px bg-on-media/40" aria-hidden="true" />
+                <a href="/auth?mode=login" className="hover:underline">Ingia</a>
+              </span>
+            )}
+          </div>
+
+          <div className="flex shrink-0 gap-1 bg-brand-deep px-2 pt-1" role="tablist" aria-label="Aina ya dau">
+            {(['single', 'multiple'] as const).map((mode) => {
+              const active = mode === 'single' ? isSingleMode || selections.length === 1 : !isSingleMode && selections.length !== 1
+              return (
+                <button key={mode} type="button" role="tab" aria-selected={active} onClick={() => { requestKey.current = null; setBetMode(mode) }} className={`h-10 flex-1 rounded-t-lg text-sm font-bold transition ${active ? 'bg-background text-foreground' : 'bg-on-media/10 text-on-media/80 hover:bg-on-media/15'}`}>
+                  {mode === 'single' ? 'Single' : 'Multiple'}
+                </button>
+              )
+            })}
           </div>
 
           <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            <form onSubmit={submitBookingCode} className="border-b border-border bg-surface px-3 pb-3.5 pt-3">
-              <label htmlFor="booking-code" className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Load booking code</label>
-              <div className="mt-2 flex gap-2">
-                <input id="booking-code" type="text" autoComplete="off" autoCapitalize="characters" maxLength={12} value={bookingCodeInput} onChange={(event) => setBookingCodeInput(event.target.value.toUpperCase())} placeholder="Mf. ABC12345" className="h-11 min-w-0 flex-1 rounded-xl border border-border bg-card px-3 font-mono text-base font-bold uppercase tracking-widest text-foreground placeholder:font-semibold placeholder:normal-case placeholder:text-muted-foreground" />
-                <button type="submit" disabled={bookingBusy} className="h-11 shrink-0 rounded-xl border border-border bg-odd px-4 text-sm font-bold text-foreground transition hover:border-primary disabled:opacity-60">{bookingBusy ? '…' : 'Load'}</button>
-              </div>
+            <form onSubmit={submitBookingCode} className="flex items-center gap-2 border-b border-border bg-card px-3 py-2.5">
+              <label htmlFor="booking-code" className="shrink-0 text-xs font-bold text-muted-foreground">Load Code</label>
+              <input id="booking-code" type="text" autoComplete="off" autoCapitalize="characters" maxLength={12} value={bookingCodeInput} onChange={(event) => setBookingCodeInput(event.target.value.toUpperCase())} placeholder="Weka booking code" className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 font-mono text-sm font-bold uppercase tracking-widest text-foreground placeholder:font-sans placeholder:font-medium placeholder:normal-case placeholder:tracking-normal placeholder:text-muted-foreground" />
+              <button type="submit" disabled={bookingBusy} className="h-10 shrink-0 rounded-lg bg-foreground px-4 text-sm font-bold text-background transition hover:opacity-90 disabled:opacity-60">{bookingBusy ? '…' : 'Load'}</button>
             </form>
 
             {((publishedSlip && publishedSlip.length > 0) || isAdmin) && (
@@ -1092,98 +1249,119 @@ const payoutAfterTax = grossReturn + winBonus - withholdingTax
 
             {selections.length === 0 ? (
               <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-                <span className="grid size-13 place-items-center rounded-2xl border border-border bg-card font-mono text-xl font-bold text-muted-foreground">0</span>
+                <Ticket size={36} aria-hidden="true" className="text-muted-foreground" />
                 <p className="mt-2 text-sm font-extrabold">Betslip yako iko tupu</p>
                 <p className="max-w-60 text-xs leading-relaxed text-muted-foreground">Gusa odds yoyote kuongeza chaguo, au weka booking code hapo juu.</p>
-                <button type="button" onClick={() => { closeSlip(); scrollToMatches() }} className="mt-3 h-11 rounded-xl bg-primary px-8 text-sm font-extrabold text-primary-foreground transition hover:brightness-105">Angalia mechi</button>
+                <button type="button" onClick={() => { closeSlip(); scrollToMatches() }} className="mt-3 h-11 rounded-lg bg-primary px-8 text-sm font-extrabold text-primary-foreground transition hover:brightness-105">Angalia mechi</button>
               </div>
             ) : (
               <>
-                <div className="flex justify-end border-b border-border px-3 py-2.5">
-                  <button type="button" onClick={() => { requestKey.current = null; setSelections([]) }} className="text-xs font-bold text-crash">Futa betslip</button>
-                </div>
-                <ul ref={slipListRef}>
+                {unavailableSelections.length > 0 && <p role="alert" className="bg-crash px-3 py-1.5 text-center text-xs font-bold text-on-media">Baadhi ya mechi hazipatikani tena. Ziondoe ili uweke dau.</p>}
+                <ul ref={slipListRef} className="bg-card">
                   {selections.map((selection) => {
                     const { event, market_name, outcome, odds } = selection
                     const rejectedReason = rejectedLegs[selectionKey(selection)]
                     const unavailable = flaggedSelections.includes(selection)
                     return (
-                      <li key={event.id} data-rejected={unavailable} className={`flex items-start gap-2.5 border-b px-3 py-3 ${unavailable ? 'border-crash bg-crash/15 ring-2 ring-inset ring-crash' : 'border-border'}`}>
-                        <button type="button" aria-label={`Ondoa dau la ${event.home_team} dhidi ya ${event.away_team}`} onClick={() => { requestKey.current = null; setSelections((items) => items.filter((item) => item.event.id !== event.id)) }} className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md border border-border bg-card text-muted-foreground transition hover:text-crash">
-                          <X size={13} aria-hidden="true" />
+                      <li key={event.id} data-rejected={unavailable} className={`flex items-start gap-2.5 border-b px-3 py-2.5 ${unavailable ? 'border-crash bg-crash/10' : 'border-border'}`}>
+                        <button type="button" aria-label={`Ondoa dau la ${event.home_team} dhidi ya ${event.away_team}`} onClick={() => { requestKey.current = null; setSelections((items) => items.filter((item) => item.event.id !== event.id)) }} className="mt-0.5 grid size-6 shrink-0 place-items-center text-foreground transition hover:text-crash">
+                          <X size={18} aria-hidden="true" />
                         </button>
                         <div className="min-w-0 flex-1">
-                          {event.status === 'live' && <p className="mb-1 flex flex-wrap items-center gap-2 font-mono text-xs font-bold tabular-nums text-crash">
-                            <span className="rounded bg-crash px-1.5 py-0.5 font-sans text-[10px] font-black uppercase tracking-wider text-on-media">Live</span>
-                            {liveMinuteLabel(event, liveClock)}
-                            {event.home_score != null && event.away_score != null && <span>{event.home_score} - {event.away_score}</span>}
-                          </p>}
-                          <p className="truncate text-sm font-bold">{`${event.home_team} vs ${event.away_team}`}</p>
-                          <p className="mt-0.5 truncate text-xs text-muted-foreground">{`${market_name} · ${outcome}`}</p>
+                          <div className="flex items-baseline justify-between gap-2">
+                            <p className="min-w-0 truncate text-sm font-bold">{outcome}</p>
+                            <span className="shrink-0 font-mono text-base font-bold tabular-nums">{odds.toFixed(2)}</span>
+                          </div>
+                          <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-foreground">
+                            {event.status === 'live' && <span className="shrink-0 rounded-sm bg-up px-1 text-[10px] font-black uppercase leading-4 text-on-media">Live</span>}
+                            <span className="truncate">{`${event.home_team} vs ${event.away_team}`}</span>
+                            {event.status === 'live' && event.home_score != null && event.away_score != null && <span className="shrink-0 font-mono font-bold tabular-nums text-up">{`${event.home_score}-${event.away_score}`}</span>}
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">{market_name}</p>
+                          {isSingleMode && <p className="mt-1 text-[11px] font-semibold text-muted-foreground">{`Dau ${money(stakeValue)} · Utapata ${money(stakeValue * odds)}`}</p>}
                           {unavailable && <p className="mt-1 text-xs font-bold text-crash">{rejectedReason ? rejectedLegLabels[rejectedReason] : 'Haipatikani tena — ondoa chaguo hili'}</p>}
                         </div>
-                        <span className="shrink-0 font-mono text-base font-bold tabular-nums text-brand-text">{odds.toFixed(2)}</span>
                       </li>
                     )
                   })}
                 </ul>
 
-                <div className="flex flex-col gap-3 px-3 pb-5 pt-3.5">
-                  {currentSharedCode ? <div className="flex flex-col gap-2 rounded-xl border border-dashed border-primary bg-card p-3">
-                    <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Booking code yako</p>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-2xl font-bold tracking-widest text-brand-text">{currentSharedCode}</span>
-                      <button type="button" onClick={() => copySharedCode(currentSharedCode)} className="min-h-10 rounded-lg border border-border px-3 text-xs font-bold transition hover:border-primary">Nakili</button>
-                    </div>
-                    <a href={`https://wa.me/?text=${encodeURIComponent(`Mkeka wangu wa Lagobet: ${currentSharedCode}. Ingiza code hii kwenye bet slip kupata mechi zilezile.`)}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center justify-center rounded-lg bg-secondary px-3 text-xs font-extrabold text-secondary-foreground transition hover:brightness-110">Share on WhatsApp</a>
-                  </div> : <button type="button" onClick={createBookingCode} disabled={bookingBusy} className="min-h-11 w-full rounded-xl border border-border bg-card px-4 text-xs font-extrabold uppercase tracking-wide text-foreground transition hover:border-primary disabled:opacity-60">{bookingBusy ? 'Inatengenezwa…' : 'Share / Book bet'}</button>}
+                {!isSingleMode && selections.length >= 1 && (
+                  <div className="mx-3 mt-3 overflow-hidden rounded-full bg-primary/15">
+                    <p className="relative px-3 py-1 text-center text-[11px] font-bold text-brand-text">
+                      <span className="absolute inset-y-0 left-0 rounded-full bg-primary/40" style={{ width: `${Math.min(100, selections.length * 20)}%` }} aria-hidden="true" />
+                      <span className="relative">{selections.length >= 2 ? `Win bonus ${percentLabel(WIN_BONUS_RATE)} imewashwa` : 'Ongeza mechi 1 zaidi kupata win bonus'}</span>
+                    </p>
+                  </div>
+                )}
 
-                  <div>
-                    <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 focus-within:border-primary">
-                      <label htmlFor="stake" className="font-mono text-sm font-bold text-muted-foreground">TZS<span className="sr-only"> — kiasi cha dau</span></label>
-                      <input id="stake" inputMode="numeric" type="number" min={betLimits.min_tzs} max={betLimits.max_tzs} step="1" placeholder="0" aria-describedby="stake-limits stake-error" aria-invalid={Boolean(stakeError)} value={stake} onChange={(event) => { requestKey.current = null; setStakeError(''); setStake(event.target.value) }} className="h-12 min-w-0 flex-1 bg-transparent font-mono text-2xl font-bold tracking-wide text-foreground outline-none placeholder:text-muted-foreground" />
-                      <span id="stake-limits" className="shrink-0 text-[11px] font-semibold text-muted-foreground">{`min ${betLimits.min_tzs.toLocaleString('en-US')} · max ${betLimits.max_tzs.toLocaleString('en-US')}`}</span>
+                <div className="flex flex-col gap-3 px-3 pb-4 pt-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="stake" className="text-sm font-semibold">{isSingleMode ? 'Dau kwa kila mechi' : 'Jumla ya dau'}</label>
+                    <div className="flex w-40 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 focus-within:border-primary">
+                      <span className="text-xs font-bold text-muted-foreground">TZS</span>
+                      <input id="stake" inputMode="numeric" type="number" min={betLimits.min_tzs} max={betLimits.max_tzs} step="1" placeholder="0" aria-describedby="stake-limits stake-error" aria-invalid={Boolean(stakeError)} value={stake} onChange={(event) => { requestKey.current = null; setStakeError(''); setStake(event.target.value) }} className="h-10 min-w-0 flex-1 bg-transparent text-right font-mono text-lg font-bold text-foreground outline-none placeholder:text-muted-foreground" />
                     </div>
-                    <div className="mt-2 grid grid-cols-4 gap-1.5" role="group" aria-label="Kiasi cha haraka">
-                      {stakePresetsFor(betLimits.min_tzs, betLimits.max_tzs).map((value) => <button key={value} type="button" aria-pressed={Number(stake) === value} aria-label={money(value)} onClick={() => { requestKey.current = null; setStakeError(''); setStake(String(value)) }} className={`h-9 rounded-[10px] border font-mono text-sm font-bold tracking-wide transition ${Number(stake) === value ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:border-primary/60'}`}>{presetLabel(value)}</button>)}
-                    </div>
-                    {stakeError && <p id="stake-error" role="alert" className="mt-2 rounded-xl border border-crash/40 bg-crash/10 p-2.5 text-xs font-semibold leading-relaxed text-crash">{stakeError}</p>}
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Kiasi cha haraka">
+                    {stakePresetsFor(betLimits.min_tzs, betLimits.max_tzs).map((value) => <button key={value} type="button" aria-pressed={Number(stake) === value} aria-label={money(value)} onClick={() => { requestKey.current = null; setStakeError(''); setStake(String(value)) }} className={`h-8 rounded-md border font-mono text-sm font-bold transition ${Number(stake) === value ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:border-primary/60'}`}>{presetLabel(value)}</button>)}
+                  </div>
+                  <p id="stake-limits" className="-mt-1 text-[11px] text-muted-foreground">{`Kiwango: min ${betLimits.min_tzs.toLocaleString('en-US')} · max ${betLimits.max_tzs.toLocaleString('en-US')}`}</p>
+                  {stakeError && <p id="stake-error" role="alert" className="rounded-lg border border-crash/40 bg-crash/10 p-2.5 text-xs font-semibold leading-relaxed text-crash">{stakeError}</p>}
+
+                  <dl className="flex flex-col gap-1.5 text-sm">
+                    {isSingleMode
+                      ? <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Jumla ya dau</dt><dd className="font-mono font-bold tabular-nums">{money(totalStake)}</dd></div>
+                      : <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Odds jumla</dt><dd className="font-mono font-bold tabular-nums">{totalOdds.toFixed(2)}</dd></div>}
+                    {winBonus > 0 && <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{`Win bonus ${percentLabel(WIN_BONUS_RATE)}`}</dt><dd className="font-mono font-bold tabular-nums text-up">{`+${money(winBonus)}`}</dd></div>}
+                    <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{`Kodi ${percentLabel(WITHHOLDING_TAX_RATE)}`}</dt><dd className="font-mono font-bold tabular-nums">{`-${money(withholdingTax)}`}</dd></div>
+                  </dl>
+                  <div className="flex items-baseline justify-between gap-3 rounded-md bg-primary/15 px-3 py-2.5">
+                    <span className="text-sm font-extrabold">Utapata</span>
+                    <span className="font-mono text-lg font-bold tabular-nums">{money(payoutAfterTax)}</span>
                   </div>
 
-                  <dl className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 text-xs">
-                    <div className="flex items-baseline justify-between gap-3"><dt className="font-semibold text-muted-foreground">Odds jumla</dt><dd className="font-mono text-sm font-bold tabular-nums">{totalOdds.toFixed(2)}</dd></div>
-                    <div className="flex items-baseline justify-between gap-3"><dt className="font-semibold text-muted-foreground">Ushindi</dt><dd className="font-mono text-sm font-bold tabular-nums">{money(netWinnings)}</dd></div>
-                    {winBonus > 0 && <div className="flex items-baseline justify-between gap-3"><dt className="font-semibold text-muted-foreground">{`Win bonus ${percentLabel(WIN_BONUS_RATE)}`}</dt><dd className="font-mono text-sm font-bold tabular-nums text-up">{`+${money(winBonus)}`}</dd></div>}
-                    <div className="flex items-baseline justify-between gap-3"><dt className="font-semibold text-muted-foreground">{`Kodi ${percentLabel(WITHHOLDING_TAX_RATE)}`}</dt><dd className="font-mono text-sm font-bold tabular-nums">{`-${money(withholdingTax)}`}</dd></div>
-                    <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-border pt-2.5"><dt className="text-sm font-extrabold text-foreground">Utapata</dt><dd className="font-mono text-xl font-bold leading-none tabular-nums text-brand-text">{money(payoutAfterTax)}</dd></div>
-                  </dl>
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => { requestKey.current = null; setRejectedLegs({}); setSelections([]) }} aria-label="Futa betslip yote" className="grid size-10 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground transition hover:text-crash">
+                      <Trash2 size={17} aria-hidden="true" />
+                    </button>
+                    {currentSharedCode ? (
+                      <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-dashed border-primary px-2.5 py-1.5">
+                        <span className="min-w-0 flex-1 truncate font-mono text-base font-bold tracking-widest text-brand-text">{currentSharedCode}</span>
+                        <button type="button" onClick={() => copySharedCode(currentSharedCode)} className="h-8 rounded-md border border-border px-2.5 text-xs font-bold">Nakili</button>
+                        <a href={`https://wa.me/?text=${encodeURIComponent(`Mkeka wangu wa Lagobet: ${currentSharedCode}. Ingiza code hii kwenye bet slip kupata mechi zilezile.`)}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center rounded-md bg-secondary px-2.5 text-xs font-bold text-secondary-foreground">WhatsApp</a>
+                      </div>
+                    ) : (
+                      <button type="button" onClick={createBookingCode} disabled={bookingBusy} className="h-10 min-w-0 flex-1 rounded-lg border border-border text-xs font-bold uppercase tracking-wide transition hover:border-primary disabled:opacity-60">{bookingBusy ? 'Inatengenezwa…' : 'Book bet / Share'}</button>
+                    )}
+                  </div>
 
-                  {unavailableSelections.length > 0 && <p role="alert" className="rounded-xl border border-crash/40 bg-crash/10 p-2.5 text-xs font-semibold leading-relaxed text-crash">Baadhi ya mechi hazipatikani tena. Ziondoe ili uweke dau.</p>}
-
-                  {flaggedSelections.length > 0 && <button type="button" onClick={() => { requestKey.current = null; setStakeError(''); setRejectedLegs({}); setSelections((items) => items.filter((item) => !flaggedSelections.includes(item))) }} className="min-h-11 w-full rounded-xl border border-crash bg-crash/10 px-4 text-xs font-extrabold uppercase tracking-wide text-crash transition hover:bg-crash/20">Ondoa mechi zenye alama nyekundu</button>}
-
-                  <button type="button" onClick={placeBet} disabled={busy || unavailableSelections.length > 0} className={`h-13 w-full rounded-xl text-sm font-extrabold uppercase tracking-wide transition disabled:cursor-not-allowed ${!user || canPlace ? 'bg-primary text-primary-foreground hover:brightness-105' : 'bg-odd text-muted-foreground'}`}>
-                    {busy ? 'Inatumwa…' : user ? 'Weka dau' : 'Ingia ili kubeti'}
-                  </button>
-                  <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><ShieldCheck size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-brand-text" /> Huduma hii ni ya watu wenye miaka 18 na zaidi. Cheza kwa uwajibikaji.</p>
+                  {flaggedSelections.length > 0 && <button type="button" onClick={() => { requestKey.current = null; setStakeError(''); setRejectedLegs({}); setSelections((items) => items.filter((item) => !flaggedSelections.includes(item))) }} className="min-h-10 w-full rounded-lg border border-crash bg-crash/10 px-4 text-xs font-extrabold uppercase tracking-wide text-crash transition hover:bg-crash/20">Ondoa mechi zenye alama nyekundu</button>}
+                  <p className="flex items-start gap-2 text-[11px] leading-relaxed text-muted-foreground"><ShieldCheck size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-brand-text" /> Huduma hii ni ya watu wenye miaka 18 na zaidi. Cheza kwa uwajibikaji.</p>
                 </div>
               </>
             )}
+          </div>
+
+          {selections.length > 0 && (
+            <div className="shrink-0 border-t border-border bg-card p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+              <button type="button" onClick={placeBet} disabled={busy || unavailableSelections.length > 0} className={`flex h-13 w-full flex-col items-center justify-center rounded-lg transition disabled:cursor-not-allowed ${!user || canPlace ? 'bg-primary text-primary-foreground hover:brightness-105' : 'bg-odd text-muted-foreground'}`}>
+                <span className="text-base font-extrabold">{busy ? 'Inatumwa…' : user ? (isSingleMode ? `Weka dau ${selections.length}` : 'Weka dau') : 'Ingia ili kubeti'}</span>
+                {user && !busy && <span className="font-mono text-xs font-bold tabular-nums opacity-80">{money(totalStake)}</span>}
+              </button>
+            </div>
+          )}
           </div>
         </aside>
       </div>
 
       {!slipOpen && !menuOpen && (
-        <>
-          <p className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 bg-gradient-to-r from-pitch-from to-pitch-to px-4 py-2 text-center text-xs font-semibold text-on-media/90 xl:hidden">
-            Mechi 2+ kwenye mkeka zinapata <strong className="font-extrabold text-on-media">{`Win Bonus ya ${percentLabel(WIN_BONUS_RATE)}.`}</strong>
-          </p>
-          <button type="button" onClick={openSlip} aria-label={`Fungua betslip, machaguo ${selections.length}`} className="fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] right-4 z-[45] flex size-16 flex-col items-center justify-center gap-0.5 rounded-full border-[3px] border-on-media/20 bg-gradient-to-br from-fab-from to-fab-to text-on-media shadow-xl xl:hidden">
-            <Ticket size={22} aria-hidden="true" />
-            <span className="text-[9px] font-black uppercase leading-none tracking-wider">Betslip</span>
-            {selections.length > 0 && <span className="absolute -right-1 -top-1 grid h-6 min-w-6 place-items-center rounded-full border-2 border-card bg-primary px-1 text-[11px] font-black leading-none text-primary-foreground">{selections.length}</span>}
-          </button>
-        </>
+        <button type="button" onClick={openSlip} aria-label={`Fungua betslip, machaguo ${selections.length}${selections.length > 0 ? `, odds ${totalOdds.toFixed(2)}` : ''}`} className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-[45] flex size-15 flex-col items-center justify-center rounded-full bg-up text-on-media shadow-xl ring-4 ring-up/25 transition active:scale-95 xl:hidden">
+          {selections.length > 0
+            ? <span className="max-w-13 truncate font-mono text-sm font-bold tabular-nums">{totalOdds >= 1000 ? `${Math.round(totalOdds / 100) / 10}K` : totalOdds.toFixed(2)}</span>
+            : <Ticket size={24} aria-hidden="true" />}
+          <span className="absolute -right-0.5 -top-0.5 grid h-6 min-w-6 place-items-center rounded-full border-2 border-up bg-card px-1 text-[11px] font-black leading-none text-foreground">{selections.length}</span>
+        </button>
       )}
 
       <Toast message={notice} />

@@ -9,7 +9,7 @@ import { getFootballDataEvents } from '@/lib/server/football-data'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { liveScoreOverrideFields } from '@/lib/live-scores'
-import { matchesMarketCategory } from '@/lib/markets'
+import { isListMarket } from '@/lib/markets'
 
 const CORRECT_SCORE_MARKET_IDS = new Set([10, 31])
 const CORRECT_SCORE_NAME = /correct score|exact score|final score/i
@@ -213,10 +213,30 @@ async function buildSharedFeed() {
   }
 }
 
-type SharedFeed = Awaited<ReturnType<typeof buildSharedFeed>>
+type FullFeed = Awaited<ReturnType<typeof buildSharedFeed>>
+type FullEvent = FullFeed['events'][number]
+type ListEvent = FullEvent & { market_count: number }
+type SharedFeed = { events: ListEvent[]; feedStatuses: FullFeed['feedStatuses'] }
 
 const FEED_FRESH_MS = 60_000
 const FEED_REFRESH_LOCK_MS = 3 * 60_000
+const MEMORY_FRESH_MS = 20_000
+
+// The full feed is several MB of JSON; the list only needs the markets shown in its columns.
+function toListEvent(event: FullEvent): ListEvent {
+  const allMarkets = event.odds_markets ?? []
+  return {
+    ...event,
+    odds_markets: allMarkets.filter((market) => isListMarket(market, event.home_team, event.away_team)),
+    market_count: new Set(allMarkets.map((market) => market.market_id)).size,
+  }
+}
+
+function toListFeed(feed: FullFeed): SharedFeed {
+  return { events: feed.events.map(toListEvent), feedStatuses: feed.feedStatuses }
+}
+
+let memoryFeed: { at: number; feed: SharedFeed } | null = null
 
 async function refreshFeedCache(): Promise<SharedFeed | null> {
   const admin = createAdminClient()
@@ -232,38 +252,55 @@ async function refreshFeedCache(): Promise<SharedFeed | null> {
 
   try {
     const feed = await buildSharedFeed()
+    const listFeed = toListFeed(feed)
     await admin
       .from('lagobet_feed_cache')
       .update(feed.events.length > 0
-        ? { events: feed.events, feed_statuses: feed.feedStatuses, updated_at: new Date().toISOString(), refreshing_at: null }
+        ? { events: feed.events, list_events: listFeed.events, feed_statuses: feed.feedStatuses, updated_at: new Date().toISOString(), refreshing_at: null }
         : { refreshing_at: null })
       .eq('id', 1)
-    return feed
+    if (listFeed.events.length > 0) memoryFeed = { at: Date.now(), feed: listFeed }
+    return listFeed
   } catch {
     await admin.from('lagobet_feed_cache').update({ refreshing_at: null }).eq('id', 1)
     return null
   }
 }
 
-async function loadSharedFeed(): Promise<SharedFeed> {
+function withoutStartedFixtures(feed: SharedFeed): SharedFeed {
+  const now = Date.now()
+  return { ...feed, events: feed.events.filter((event) => event.status === 'live' || new Date(event.starts_at).getTime() > now) }
+}
+
+async function readCachedListFeed(): Promise<SharedFeed | null> {
   const admin = createAdminClient()
   const { data: cached } = await admin
     .from('lagobet_feed_cache')
-    .select('events, feed_statuses, updated_at')
+    .select('list_events, feed_statuses, updated_at')
     .eq('id', 1)
     .maybeSingle()
-  const cachedEvents = (Array.isArray(cached?.events) ? cached.events : []) as SharedFeed['events']
-  if (cached && cachedEvents.length > 0) {
-    if (Date.now() - new Date(cached.updated_at).getTime() > FEED_FRESH_MS) {
-      after(() => refreshFeedCache())
-    }
-    const now = Date.now()
-    return {
-      events: cachedEvents.filter((event) => event.status === 'live' || new Date(event.starts_at).getTime() > now),
-      feedStatuses: (cached.feed_statuses ?? {}) as SharedFeed['feedStatuses'],
-    }
+  if (!cached) return null
+  let events = (Array.isArray(cached.list_events) ? cached.list_events : []) as ListEvent[]
+  if (events.length === 0) {
+    const { data: full } = await admin.from('lagobet_feed_cache').select('events').eq('id', 1).maybeSingle()
+    events = ((Array.isArray(full?.events) ? full.events : []) as FullEvent[]).map(toListEvent)
+    if (events.length > 0) after(() => admin.from('lagobet_feed_cache').update({ list_events: events }).eq('id', 1))
   }
-  return (await refreshFeedCache()) ?? (await buildSharedFeed())
+  if (events.length === 0) return null
+  if (Date.now() - new Date(cached.updated_at).getTime() > FEED_FRESH_MS) after(() => refreshFeedCache())
+  const feed = { events, feedStatuses: (cached.feed_statuses ?? {}) as SharedFeed['feedStatuses'] }
+  memoryFeed = { at: Date.now(), feed }
+  return feed
+}
+
+async function loadSharedFeed(): Promise<SharedFeed> {
+  if (memoryFeed) {
+    if (Date.now() - memoryFeed.at > MEMORY_FRESH_MS) after(() => readCachedListFeed())
+    return withoutStartedFixtures(memoryFeed.feed)
+  }
+  const cached = await readCachedListFeed()
+  if (cached) return withoutStartedFixtures(cached)
+  return (await refreshFeedCache()) ?? toListFeed(await buildSharedFeed())
 }
 
 export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
@@ -291,16 +328,15 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
   const settingsByEvent = new Map((marketSettings ?? []).map((row) => [row.id, row]))
   const events = feedEvents.map((event) => {
     const settings = settingsByEvent.get(event.id)
-    const allMarkets = event.odds_markets ?? []
-    // The full market list is ~95% of the page payload; the list only needs 1X2 and the
-    // match page fetches the rest from /api/events/markets.
+    const listMarkets = event.odds_markets ?? []
+    // The match page fetches every other market from /api/events/markets.
     return {
       ...event,
       ...(event.status === 'live' ? liveScoreOverrideFields(settings) : {}),
-      odds_markets: allMarkets.filter((market) => matchesMarketCategory('result', market)),
-      market_count: new Set(allMarkets.map((market) => market.market_id)).size,
+      odds_markets: listMarkets,
+      market_count: event.market_count ?? new Set(listMarkets.map((market) => market.market_id)).size,
       disabled_market_ids: marketSettingsError
-        ? allMarkets.map((market) => market.market_id)
+        ? listMarkets.map((market) => market.market_id)
         : settings?.disabled_market_ids ?? [],
     }
   })
