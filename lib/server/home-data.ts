@@ -225,7 +225,7 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
       .maybeSingle(),
   ])
   const settingsByEvent = new Map((marketSettings ?? []).map((row) => [row.id, row]))
-  const events = feedEvents.map((event) => {
+  const events = feedEvents.filter((event) => (event.odds_markets ?? []).length > 0).map((event) => {
     const settings = settingsByEvent.get(event.id)
     return {
       ...event,

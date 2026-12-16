@@ -39,10 +39,11 @@ const API_ROOT = 'https://api.football-data.org/v4'
 const PROVIDER_PREFIX = 'footballdata:'
 const CACHE_SECONDS = 1_200
 const RESULT_CACHE_SECONDS = 600
-const STANDINGS_CACHE_SECONDS = 86_400
+const STANDINGS_CACHE_SECONDS = 12 * 3_600
 const FIXTURE_WINDOW_DAYS = 7
-// The free plan allows 10 requests per minute: one fixtures call plus at most nine league tables.
-const MAX_PRICED_COMPETITIONS = 9
+const TABLE_PROVIDER = 'football-data'
+// The free plan allows 10 requests per minute; leave room for the fixtures and results calls.
+const MAX_TABLE_REFRESHES_PER_RUN = 6
 const MAX_RESULT_IDS = 60
 const LIVE_STATUS = /^(in_play|paused|live)$/i
 const UPCOMING_STATUS = /^(scheduled|timed)$/i
@@ -77,25 +78,85 @@ async function fetchFootballData<T>(path: string, revalidate = CACHE_SECONDS): P
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0
 const validScore = (score: unknown): score is number => isCount(score) && score <= 999
 
-async function fetchCompetitionTable(competitionId: number): Promise<LeagueTableRow[] | null> {
-  const response = await fetchFootballData<FootballDataStandingsResponse>(`/competitions/${competitionId}/standings`, STANDINGS_CACHE_SECONDS)
-  if (!Array.isArray(response?.standings)) return null
-  return response.standings
-    .filter((standing) => (standing?.type ?? 'TOTAL') === 'TOTAL')
-    .flatMap((standing) => standing.table ?? [])
-    .flatMap((row) => {
-      const teamId = row?.team?.id
-      if (!Number.isSafeInteger(teamId) || !isCount(row.playedGames) || !isCount(row.goalsFor) || !isCount(row.goalsAgainst)) return []
-      return [{ teamId: Number(teamId), played: row.playedGames, goalsFor: row.goalsFor, goalsAgainst: row.goalsAgainst }]
+type StandingsFetchResult = { rows: LeagueTableRow[] | null; rateLimited: boolean }
+
+async function fetchCompetitionTable(competitionId: number): Promise<StandingsFetchResult> {
+  const key = footballDataKey()
+  if (!key) return { rows: null, rateLimited: false }
+
+  try {
+    // Tables are persisted in Supabase, so skip the fetch cache: it could otherwise keep a rate-limited failure.
+    const response = await fetch(`${API_ROOT}/competitions/${competitionId}/standings`, {
+      headers: { 'X-Auth-Token': key },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8_000),
     })
+    if (response.status === 429) return { rows: null, rateLimited: true }
+    if (!response.ok) return { rows: null, rateLimited: false }
+    const data = (await response.json()) as FootballDataStandingsResponse
+    if (!Array.isArray(data?.standings)) return { rows: null, rateLimited: false }
+    const rows = data.standings
+      .filter((standing) => (standing?.type ?? 'TOTAL') === 'TOTAL')
+      .flatMap((standing) => standing.table ?? [])
+      .flatMap((row) => {
+        const teamId = row?.team?.id
+        if (!Number.isSafeInteger(teamId) || !isCount(row.playedGames) || !isCount(row.goalsFor) || !isCount(row.goalsAgainst)) return []
+        return [{ teamId: Number(teamId), played: row.playedGames, goalsFor: row.goalsFor, goalsAgainst: row.goalsAgainst }]
+      })
+    const remaining = Number(response.headers.get('x-requests-available-minute'))
+    return { rows: rows.length > 0 ? rows : null, rateLimited: Number.isFinite(remaining) && remaining <= 0 }
+  } catch {
+    return { rows: null, rateLimited: false }
+  }
+}
+
+function isLeagueTableRows(value: unknown): value is LeagueTableRow[] {
+  return Array.isArray(value) && value.every((row) =>
+    row && typeof row === 'object'
+    && Number.isSafeInteger(row.teamId) && isCount(row.played) && isCount(row.goalsFor) && isCount(row.goalsAgainst),
+  )
 }
 
 async function fetchCompetitionTables(matches: FootballDataMatch[]) {
   const competitionIds = [...new Set(matches.flatMap((match) =>
     UPCOMING_STATUS.test(String(match?.status ?? '')) && Number.isSafeInteger(match.competition?.id) ? [Number(match.competition?.id)] : [],
-  ))].slice(0, MAX_PRICED_COMPETITIONS)
-  const tables = await Promise.all(competitionIds.map(async (id) => [id, await fetchCompetitionTable(id)] as const))
-  return new Map(tables)
+  ))]
+  const tables = new Map<number, LeagueTableRow[] | null>()
+  if (competitionIds.length === 0) return tables
+
+  const admin = createAdminClient()
+  const { data: storedRows } = await admin
+    .from('lagobet_league_tables')
+    .select('competition_id, rows, updated_at')
+    .eq('provider', TABLE_PROVIDER)
+    .in('competition_id', competitionIds)
+  const staleBefore = Date.now() - STANDINGS_CACHE_SECONDS * 1000
+  const freshIds = new Set<number>()
+  for (const stored of storedRows ?? []) {
+    const id = Number(stored.competition_id)
+    if (!isLeagueTableRows(stored.rows)) continue
+    tables.set(id, stored.rows)
+    if (new Date(stored.updated_at).getTime() > staleBefore) freshIds.add(id)
+  }
+
+  // Missing tables first, then the oldest stale ones; fetched one at a time so a burst cannot trip the per-minute limit.
+  const toRefresh = competitionIds
+    .filter((id) => !freshIds.has(id))
+    .sort((left, right) => Number(tables.has(left)) - Number(tables.has(right)))
+    .slice(0, MAX_TABLE_REFRESHES_PER_RUN)
+  const refreshed: { provider: string; competition_id: number; rows: LeagueTableRow[]; updated_at: string }[] = []
+  for (const id of toRefresh) {
+    const { rows, rateLimited } = await fetchCompetitionTable(id)
+    if (rows) {
+      tables.set(id, rows)
+      refreshed.push({ provider: TABLE_PROVIDER, competition_id: id, rows, updated_at: new Date().toISOString() })
+    }
+    if (rateLimited) break
+  }
+  if (refreshed.length > 0) {
+    await admin.from('lagobet_league_tables').upsert(refreshed, { onConflict: 'provider,competition_id' })
+  }
+  return tables
 }
 
 function modelMarkets(match: FootballDataMatch, tables: Map<number, LeagueTableRow[] | null>) {
