@@ -108,7 +108,7 @@ function attachSupplementalMarkets<T extends MatchWithMarkets & { status: 'open'
   })
 }
 
-export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
+async function buildSharedFeed() {
   const [apiFootballFeed, oddsFeed, sportmonksLiveMatches, sportmonksFeed, statsApiFixtures, sportApiFeed, footballDataFeed] = await Promise.all([
     getApiFootballEvents(),
     getOddsApiEvents(),
@@ -171,7 +171,6 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
   const statsApiCorrectScoreEvents = await getPreMatchCorrectScoreEvents(footballEvents)
   const footballSupplementalEvents = [...supplementalFootballEvents, ...statsApiCorrectScoreEvents]
   let feedEvents = [...oddsFeed.events.filter((event) => event.sport !== 'football'), ...footballEvents]
-  const storedEventIds = feedEvents.map((event) => event.id).filter((id) => UUID_PATTERN.test(id))
   const admin = createAdminClient()
 
   if (footballEvents.length > 0 && footballSupplementalEvents.length > 0) {
@@ -207,6 +206,70 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
     }
   }
 
+  return {
+    events: feedEvents.filter((event) => (event.odds_markets ?? []).length > 0),
+    feedStatuses: { ...oddsFeed.statuses, football: footballFeed.status },
+  }
+}
+
+type SharedFeed = Awaited<ReturnType<typeof buildSharedFeed>>
+
+const FEED_FRESH_MS = 60_000
+const FEED_REFRESH_LOCK_MS = 3 * 60_000
+
+async function refreshFeedCache(): Promise<SharedFeed | null> {
+  const admin = createAdminClient()
+  const startedAt = new Date()
+  const lockCutoff = new Date(startedAt.getTime() - FEED_REFRESH_LOCK_MS).toISOString()
+  const { data: claimed } = await admin
+    .from('lagobet_feed_cache')
+    .update({ refreshing_at: startedAt.toISOString() })
+    .eq('id', 1)
+    .or(`refreshing_at.is.null,refreshing_at.lt."${lockCutoff}"`)
+    .select('id')
+  if (!claimed?.length) return null
+
+  try {
+    const feed = await buildSharedFeed()
+    await admin
+      .from('lagobet_feed_cache')
+      .update(feed.events.length > 0
+        ? { events: feed.events, feed_statuses: feed.feedStatuses, updated_at: new Date().toISOString(), refreshing_at: null }
+        : { refreshing_at: null })
+      .eq('id', 1)
+    return feed
+  } catch {
+    await admin.from('lagobet_feed_cache').update({ refreshing_at: null }).eq('id', 1)
+    return null
+  }
+}
+
+async function loadSharedFeed(): Promise<SharedFeed> {
+  const admin = createAdminClient()
+  const { data: cached } = await admin
+    .from('lagobet_feed_cache')
+    .select('events, feed_statuses, updated_at')
+    .eq('id', 1)
+    .maybeSingle()
+  const cachedEvents = (Array.isArray(cached?.events) ? cached.events : []) as SharedFeed['events']
+  if (cached && cachedEvents.length > 0) {
+    if (Date.now() - new Date(cached.updated_at).getTime() > FEED_FRESH_MS) {
+      after(() => refreshFeedCache())
+    }
+    const now = Date.now()
+    return {
+      events: cachedEvents.filter((event) => event.status === 'live' || new Date(event.starts_at).getTime() > now),
+      feedStatuses: (cached.feed_statuses ?? {}) as SharedFeed['feedStatuses'],
+    }
+  }
+  return (await refreshFeedCache()) ?? (await buildSharedFeed())
+}
+
+export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
+  const { events: feedEvents, feedStatuses } = await loadSharedFeed()
+  const storedEventIds = feedEvents.map((event) => event.id).filter((id) => UUID_PATTERN.test(id))
+  const admin = createAdminClient()
+
   const [
     { data: marketSettings, error: marketSettingsError },
     { data: adminMembership },
@@ -225,7 +288,7 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
       .maybeSingle(),
   ])
   const settingsByEvent = new Map((marketSettings ?? []).map((row) => [row.id, row]))
-  const events = feedEvents.filter((event) => (event.odds_markets ?? []).length > 0).map((event) => {
+  const events = feedEvents.map((event) => {
     const settings = settingsByEvent.get(event.id)
     return {
       ...event,
@@ -238,7 +301,7 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
 
   return {
     events,
-    feedStatuses: { ...oddsFeed.statuses, football: footballFeed.status },
+    feedStatuses,
     isAdmin: Boolean(adminMembership),
     publishedSlip: (publishedSlipRow?.selections ?? null) as { event_id: string; market_id: number; outcome: string }[] | null,
     publishedSlipResult: (publishedSlipRow?.result ?? 'pending') as 'pending' | 'won' | 'lost',
