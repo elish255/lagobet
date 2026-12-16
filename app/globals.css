@@ -35,6 +35,9 @@
   --color-brand-text: var(--brand-text);
   --color-brand-deep: var(--brand-deep);
   --color-brand-gold: var(--brand-gold);
+  --color-ticket-summary: var(--ticket-summary);
+  --color-ticket-paper: var(--ticket-paper);
+  --color-ticket-ink: var(--ticket-ink);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
   --color-header: var(--header);
@@ -83,6 +86,9 @@
   --destructive: #d7a352;
   --crash: #e0343a;
   --up: #12a65b;
+  --ticket-summary: #1b1d22;
+  --ticket-paper: #ffffff;
+  --ticket-ink: #30343a;
   --khaki: #c98a12;
   --aviator-glow: #1e7fe0;
   --scrim: #05080c;
