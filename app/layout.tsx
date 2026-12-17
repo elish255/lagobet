@@ -59,6 +59,7 @@ export const viewport: Viewport = {
     { media: '(prefers-color-scheme: dark)', color: '#b3111d' },
   ],
   userScalable: true,
+  viewportFit: 'cover',
 }
 
 export default function RootLayout({
@@ -72,7 +73,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="font-sans antialiased pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
+      <body className="font-sans antialiased pb-[calc(5rem+env(safe-area-inset-bottom))]">
         <LanguageProvider>
           {children}
           <InsufficientBalanceAlert />

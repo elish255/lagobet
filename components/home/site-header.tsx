@@ -33,14 +33,14 @@ export function LanguageToggle({ className = '' }: { className?: string }) {
 export default function SiteHeader({ signedIn, balanceLabel, onMenu, onHome, onSearch }: Props) {
   return (
     <header id="top" className="sticky top-0 z-40 bg-header text-on-media shadow-md">
-      <div className="flex h-13 items-center gap-1.5 px-2">
+      <div className="flex h-13 items-center gap-1 px-2">
         <button type="button" onClick={onMenu} aria-label="Fungua menyu" className="grid size-9 shrink-0 place-items-center rounded-lg transition hover:bg-on-media/10 xl:hidden">
           <Menu size={22} aria-hidden="true" />
         </button>
         <Link href="/" onClick={onHome} aria-label="Lagobet nyumbani" className="flex shrink-0 items-center rounded-lg">
-          <BrandMark size={28} inverted />
+          <BrandMark size={26} className="text-base sm:text-lg" inverted />
         </Link>
-        <div className="ml-auto flex min-w-0 items-center gap-1.5">
+        <div className="ml-auto flex min-w-0 items-center gap-1">
           {onSearch && (
             <button type="button" onClick={onSearch} aria-label="Tafuta mechi" className="grid size-9 shrink-0 place-items-center rounded-lg transition hover:bg-on-media/10">
               <Search size={20} aria-hidden="true" />
