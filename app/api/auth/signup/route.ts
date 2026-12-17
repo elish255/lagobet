@@ -3,8 +3,26 @@ import { getRequestIp, allowAuthAttempt } from '@/lib/server/auth-security'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
 import { normalizeTanzaniaPhone } from '@/lib/phone'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient as createSessionClient } from '@/lib/supabase/server'
 
-const jsonError = (error: string, status: number) => NextResponse.json({ error }, { status })
+const jsonError = (error: string, status: number, code?: string) =>
+  NextResponse.json({ error, ...(code ? { code } : {}) }, { status })
+
+async function establishSession(phone: string, password: string, created: boolean) {
+  try {
+    const sessionClient = await createSessionClient()
+    const { error } = await sessionClient.auth.signInWithPassword({ phone, password })
+    if (!error) return NextResponse.json({ created, signedIn: true }, { status: created ? 201 : 200 })
+    if (created) return NextResponse.json({ created: true, signedIn: false }, { status: 201 })
+    if (error.status === 400 || error.status === 401) {
+      return jsonError('Namba au nenosiri si sahihi. Ikiwa uliwahi kusajiliwa, tumia OTP kuweka nenosiri jipya.', 401, 'INVALID_CREDENTIALS')
+    }
+    return jsonError('Huduma ya kuingia haipatikani kwa sasa. Jaribu tena baadaye.', 503, 'AUTH_UNAVAILABLE')
+  } catch {
+    if (created) return NextResponse.json({ created: true, signedIn: false }, { status: 201 })
+    return jsonError('Huduma ya kuingia haipatikani kwa sasa. Jaribu tena baadaye.', 503, 'AUTH_UNAVAILABLE')
+  }
+}
 
 export async function POST(request: NextRequest) {
   if (!isSameOriginJsonRequest(request)) return jsonError('Ombi batili.', 403)
@@ -59,7 +77,7 @@ export async function POST(request: NextRequest) {
   })
   if (createError || !created.user) {
     const phoneAlreadyRegistered = createError?.code === 'phone_exists' || /already (been )?registered/i.test(createError?.message ?? '')
-    if (phoneAlreadyRegistered) return jsonError('Namba hii tayari imesajiliwa. Ingia kwenye akaunti yako.', 409)
+    if (phoneAlreadyRegistered) return establishSession(phone.e164, password, false)
     if (createError?.code === 'weak_password') return jsonError('Nenosiri ni dhaifu. Tumia herufi 6 au zaidi.', 400)
     return jsonError('Imeshindikana kufungua akaunti. Jaribu tena baadaye.', 409)
   }
@@ -74,5 +92,5 @@ export async function POST(request: NextRequest) {
     return jsonError('Msimbo wa rufaa haupo au umefungwa. Hakuna akaunti iliyoundwa.', 400)
   }
 
-  return NextResponse.json({ created: true }, { status: 201 })
+  return establishSession(phone.e164, password, true)
 }

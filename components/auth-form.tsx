@@ -3,10 +3,32 @@
 import Link from 'next/link'
 import { FormEvent, useRef, useState } from 'react'
 import { normalizeTanzaniaPhone } from '@/lib/phone'
-import { createClient } from '@/lib/supabase/client'
 
 type AuthMode = 'login' | 'signup'
 type FormView = AuthMode | 'forgot' | 'verify'
+
+type PasswordLoginResult =
+  | { ok: true }
+  | { ok: false; message: string; code?: string }
+
+async function signInWithPhone(phone: string, password: string): Promise<PasswordLoginResult> {
+  try {
+    const response = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone, password }),
+    })
+    const result = (await response.json().catch(() => ({}))) as { error?: unknown; code?: unknown }
+    if (response.ok) return { ok: true }
+    return {
+      ok: false,
+      message: typeof result.error === 'string' ? result.error : 'Huduma ya kuingia haipatikani kwa sasa.',
+      code: typeof result.code === 'string' ? result.code : undefined,
+    }
+  } catch {
+    return { ok: false, message: 'Huduma ya kuingia haipatikani kwa sasa. Jaribu tena baadaye.', code: 'AUTH_UNAVAILABLE' }
+  }
+}
 
 export default function AuthForm({
   initialMode,
@@ -30,6 +52,7 @@ export default function AuthForm({
   const [adultConfirmed, setAdultConfirmed] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [recoveryHint, setRecoveryHint] = useState(false)
   const navigating = useRef(false)
 
   // A full load guarantees the server sees the fresh session cookie, even when nextPath is the current page (/elly).
@@ -41,6 +64,7 @@ export default function AuthForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setMessage('')
+    setRecoveryHint(false)
     const normalizedPhone = normalizeTanzaniaPhone(phone)
     const normalizedFullName = fullName.trim().replace(/\s+/g, ' ')
     if (view === 'signup' && (normalizedFullName.length > 100 || !/^[\p{L}\p{M}][\p{L}\p{M}'’.-]*(?:\s+[\p{L}\p{M}][\p{L}\p{M}'’.-]*)+$/u.test(normalizedFullName))) {
@@ -80,13 +104,27 @@ export default function AuthForm({
           }),
         })
         const result = await response.json()
-        if (!response.ok) throw new Error(result.error ?? 'Imeshindikana kufungua akaunti.')
+        if (!response.ok) {
+          if (result.code === 'INVALID_CREDENTIALS') {
+            setView('login')
+            setMessage('Namba au nenosiri si sahihi. Ikiwa uliwahi kusajiliwa, omba OTP kuweka nenosiri jipya.')
+            setRecoveryHint(true)
+            return
+          }
+          throw new Error(result.error ?? 'Imeshindikana kufungua akaunti.')
+        }
 
-        const supabase = createClient()
-        const { error } = await supabase.auth.signInWithPassword({ phone: normalizedPhone.e164, password })
-        if (error) {
+        if (result.signedIn === true) {
+          enterAccount()
+          return
+        }
+        const loginResult = await signInWithPhone(normalizedPhone.local, password)
+        if (!loginResult.ok) {
           setView('login')
-          setMessage('Akaunti imeundwa. Ingia kwa namba yako na nenosiri uliloweka.')
+          setMessage(loginResult.code === 'INVALID_CREDENTIALS'
+            ? 'Namba au nenosiri si sahihi. Ikiwa uliwahi kusajiliwa, omba OTP kuweka nenosiri jipya.'
+            : 'Akaunti imeundwa, lakini kuingia hakukukamilika. Jaribu tena baadaye.')
+          setRecoveryHint(loginResult.code === 'INVALID_CREDENTIALS')
           return
         }
         enterAccount()
@@ -94,9 +132,12 @@ export default function AuthForm({
       }
 
       if (view === 'login') {
-        const supabase = createClient()
-        const { error } = await supabase.auth.signInWithPassword({ phone: normalizedPhone.e164, password })
-        if (error) throw new Error('Namba au nenosiri si sahihi.')
+        const loginResult = await signInWithPhone(normalizedPhone.local, password)
+        if (!loginResult.ok) {
+          setMessage(loginResult.message)
+          setRecoveryHint(loginResult.code === 'INVALID_CREDENTIALS')
+          return
+        }
         enterAccount()
         return
       }
@@ -122,9 +163,8 @@ export default function AuthForm({
       const result = await response.json()
       if (!response.ok) throw new Error(result.error ?? 'OTP si sahihi au muda wake umeisha.')
 
-      const supabase = createClient()
-      const { error } = await supabase.auth.signInWithPassword({ phone: normalizedPhone.e164, password })
-      if (error) {
+      const loginResult = await signInWithPhone(normalizedPhone.local, password)
+      if (!loginResult.ok) {
         setView('login')
         setMessage('Nenosiri limesasishwa. Ingia kwa kutumia nenosiri jipya.')
         return
@@ -194,18 +234,21 @@ export default function AuthForm({
             <span>Nathibitisha kuwa nina umri wa miaka 18 au zaidi.</span>
           </label>}
 
-          {message && <p role="status" aria-live="polite" className="rounded-lg border border-border bg-background px-3 py-2 text-sm leading-relaxed">{message}</p>}
+          {message && <div role="status" aria-live="polite" className="rounded-lg border border-border bg-background px-3 py-2 text-sm leading-relaxed">
+            <p>{message}</p>
+            {recoveryHint && isLogin && <button type="button" onClick={() => { setView('forgot'); setMessage(''); setRecoveryHint(false) }} className="mt-2 font-bold text-primary underline underline-offset-4">Omba OTP ya kuweka nenosiri jipya</button>}
+          </div>}
           <button type="submit" disabled={busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground transition hover:brightness-110 disabled:opacity-60">
             {busy ? 'Tafadhali subiri…' : isLogin ? 'Ingia' : isSignup ? 'Jisajili' : view === 'forgot' ? 'Tuma OTP kwa SMS' : 'Weka nenosiri jipya'}
           </button>
         </form>
 
         <div className="mt-6 flex flex-col gap-3 border-t border-border pt-5 text-center text-sm text-muted-foreground">
-          {isLogin && <button type="button" onClick={() => { setView('forgot'); setMessage('') }} className="font-bold underline underline-offset-4">Umesahau nenosiri?</button>}
+          {isLogin && <button type="button" onClick={() => { setView('forgot'); setMessage(''); setRecoveryHint(false) }} className="font-bold underline underline-offset-4">Umesahau nenosiri?</button>}
           {view === 'verify' && <button type="button" onClick={() => { setView('forgot'); setOtp(''); setMessage('') }} className="font-bold underline underline-offset-4">Omba OTP nyingine</button>}
           {allowSignup && (isLogin || isSignup) && <p>
             {isLogin ? 'Huna akaunti?' : 'Tayari una akaunti?'}{' '}
-            <button type="button" onClick={() => { setView(isLogin ? 'signup' : 'login'); setMessage('') }} className="font-bold text-primary underline underline-offset-4">
+            <button type="button" onClick={() => { setView(isLogin ? 'signup' : 'login'); setMessage(''); setRecoveryHint(false) }} className="font-bold text-primary underline underline-offset-4">
               {isLogin ? 'Jisajili' : 'Ingia'}
             </button>
           </p>}
