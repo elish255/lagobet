@@ -67,6 +67,15 @@ async function fetchBetHistory(url: string): Promise<{ bets: HistoryBet[] }> {
   return body
 }
 
+type CashoutQuotes = { quotes: Record<string, { available: boolean; amountTzs: number | null } | null> }
+
+async function fetchCashoutQuotes(url: string): Promise<CashoutQuotes> {
+  const response = await fetch(url, { cache: 'no-store' })
+  const body = await response.json()
+  if (!response.ok) throw new Error(body.error ?? 'Cashout quotes hazipatikani kwa sasa.')
+  return body
+}
+
 function isOpenBet(bet: HistoryBet) {
   return bet.status === 'placed' && !bet.cashed_out_at
 }
@@ -161,16 +170,18 @@ function StatCell({ label, value, className = '' }: { label: string; value: stri
   )
 }
 
-function BetCard({ bet, onOpen }: { bet: HistoryBet; onOpen: () => void }) {
+function BetCard({ bet, onOpen, quoteAmount }: { bet: HistoryBet; onOpen: () => void; quoteAmount?: number }) {
   const state = betState(bet)
   const resultStat =
-    state === 'lost'
-      ? { label: 'Umepoteza', value: formatMoney(bet.stake_tzs), className: 'text-crash' }
-      : {
-          label: state === 'cashout' ? 'Umelipwa' : state === 'won' ? 'Umeshinda' : 'Malipo',
-          value: formatMoney(payoutAmount(bet)),
-          className: state === 'won' ? 'text-up' : state === 'cashout' ? 'text-primary' : '',
-        }
+    quoteAmount !== undefined
+      ? { label: 'Cashout quote', value: formatMoney(quoteAmount), className: 'text-up' }
+      : state === 'lost'
+        ? { label: 'Umepoteza', value: formatMoney(bet.stake_tzs), className: 'text-crash' }
+        : {
+            label: state === 'cashout' ? 'Umelipwa' : state === 'won' ? 'Umeshinda' : 'Malipo',
+            value: formatMoney(payoutAmount(bet)),
+            className: state === 'won' ? 'text-up' : state === 'cashout' ? 'text-primary' : '',
+          }
   return (
     <button
       type="button"
@@ -402,6 +413,15 @@ export default function MyBetsSheet({ open, onClose, initialBetId = null }: { op
   const pathname = usePathname()
   const router = useRouter()
   const { data, error, isLoading } = useSWR(open ? '/api/bets/history' : null, fetchBetHistory)
+  const cashoutBetIds = (data?.bets ?? []).filter(isOpenBet).map((bet) => bet.id)
+  const cashoutQuoteUrl = open && tab === 'open' && openFilter === 'cashout' && cashoutBetIds.length > 0
+    ? `/api/bets/cashout?betIds=${cashoutBetIds.join(',')}`
+    : null
+  const { data: cashoutQuotes, error: cashoutQuoteError, isLoading: cashoutQuotesLoading } = useSWR<CashoutQuotes>(
+    cashoutQuoteUrl,
+    fetchCashoutQuotes,
+    { refreshInterval: 10_000, revalidateOnFocus: true },
+  )
   const { data: liveScores } = useLiveScores(open && tab === 'open' && openFilter === 'live')
 
   function reuseSlip(selections: ReuseSelection[]) {
@@ -435,9 +455,12 @@ export default function MyBetsSheet({ open, onClose, initialBetId = null }: { op
   const liveEventIds = new Set((liveScores?.events ?? []).map((event) => event.id))
   const displayedBets = tab !== 'open' || openFilter === 'all'
     ? visibleBets
-    : visibleBets.filter((bet) => openFilter === 'cashout'
-      ? isOpenBet(bet)
-      : bet.selections.some((selection) => liveEventIds.has(selection.eventId)))
+    : openFilter === 'cashout'
+      ? visibleBets.filter((bet) => !cashoutQuoteError && cashoutQuotes?.quotes[bet.id]?.available === true
+        && typeof cashoutQuotes.quotes[bet.id]?.amountTzs === 'number'
+        && Number.isFinite(cashoutQuotes.quotes[bet.id]?.amountTzs)
+        && (cashoutQuotes.quotes[bet.id]?.amountTzs ?? 0) > 0)
+      : visibleBets.filter((bet) => bet.selections.some((selection) => liveEventIds.has(selection.eventId)))
   const selectedBet = selectedBetId ? bets.find((bet) => bet.id === selectedBetId) ?? null : null
   const emptyMessage = tab === 'settled' && hideLost ? 'Hakuna dau zilizoshinda bado.' : betTabs.find((item) => item.value === tab)?.emptyMessage
 
@@ -508,7 +531,7 @@ export default function MyBetsSheet({ open, onClose, initialBetId = null }: { op
                 type="button"
                 aria-pressed={openFilter === item.value}
                 onClick={() => setOpenFilter(item.value)}
-                className={`min-h-11 shrink-0 rounded-md px-4 text-sm font-bold transition ${openFilter === item.value ? 'bg-ticket-summary text-on-media' : 'border border-ticket-ink/10 bg-surface text-ticket-ink hover:bg-ticket-ink/5'}`}
+                className={`min-h-11 shrink-0 rounded-full px-5 text-sm font-bold transition ${openFilter === item.value ? 'bg-up text-on-media shadow-sm' : 'border border-ticket-ink/10 bg-ticket-paper text-ticket-ink hover:bg-surface'}`}
               >
                 {item.label}
               </button>
@@ -529,18 +552,28 @@ export default function MyBetsSheet({ open, onClose, initialBetId = null }: { op
             />
           )}
           {!isLoading && !error && !selectedBet && tab === 'settled' && <HideLostToggle checked={hideLost} onChange={setHideLost} />}
-          {!isLoading && !error && !selectedBet && displayedBets.length === 0 && (
+          {!isLoading && !error && !selectedBet && openFilter === 'cashout' && cashoutQuotesLoading && (
+            <p className="py-10 text-center text-sm text-muted-foreground" aria-live="polite">Tunakagua quote halisi za cashout…</p>
+          )}
+          {!isLoading && !error && !selectedBet && openFilter === 'cashout' && cashoutQuoteError && (
+            <p role="alert" className="py-10 text-center text-sm text-crash">Imeshindikana kuthibitisha quote za cashout. Jaribu tena.</p>
+          )}
+          {!isLoading && !error && !selectedBet && displayedBets.length === 0 && !cashoutQuotesLoading && !cashoutQuoteError && (
             <p className="py-10 text-center text-sm text-muted-foreground">
-              {displayedBets.length === 0 && visibleBets.length > 0
-                ? openFilter === 'live' ? 'Hakuna dau za mechi za live kwa sasa.' : 'Hakuna dau za cashout kwa sasa.'
-                : emptyMessage}
+              {visibleBets.length === 0
+                ? emptyMessage
+                : openFilter === 'live' ? 'Hakuna dau za mechi za live kwa sasa.' : 'Hakuna quote halisi za cashout kwa sasa.'}
             </p>
           )}
           {!isLoading && !error && !selectedBet && displayedBets.length > 0 && (
             <ul className="flex flex-col gap-3">
               {displayedBets.map((bet) => (
                 <li key={bet.id}>
-                  <BetCard bet={bet} onOpen={() => setSelectedBetId(bet.id)} />
+                  <BetCard
+                    bet={bet}
+                    quoteAmount={openFilter === 'cashout' ? cashoutQuotes?.quotes[bet.id]?.amountTzs ?? undefined : undefined}
+                    onOpen={() => setSelectedBetId(bet.id)}
+                  />
                 </li>
               ))}
             </ul>

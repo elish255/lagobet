@@ -19,22 +19,49 @@ function reasonMessage(reason: unknown) {
 }
 
 export async function GET(request: NextRequest) {
+  const betIdsParam = request.nextUrl.searchParams.get('betIds')
+  const betIds = betIdsParam === null ? [] : [...new Set(betIdsParam.split(','))]
   const betId = request.nextUrl.searchParams.get('betId') ?? ''
-  if (!uuidPattern.test(betId)) return NextResponse.json({ error: 'Dau si sahihi.' }, { status: 400 })
+
+  if (betIdsParam !== null) {
+    if (betIds.length === 0 || betIds.length > 200 || betIds.some((id) => !uuidPattern.test(id))) {
+      return NextResponse.json({ error: 'Dau si sahihi.' }, { status: 400 })
+    }
+  } else if (!uuidPattern.test(betId)) {
+    return NextResponse.json({ error: 'Dau si sahihi.' }, { status: 400 })
+  }
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Ingia kwanza.' }, { status: 401 })
 
-  const { data, error } = await supabase.rpc('lagobet_bet_cashout_quote', { p_bet_id: betId })
-  if (error) return NextResponse.json({ error: 'Imeshindikana kupata thamani ya cash out.' }, { status: 500 })
+  async function getQuote(id: string) {
+    const { data, error } = await supabase.rpc('lagobet_bet_cashout_quote', { p_bet_id: id })
+    if (error) return null
+    const quote = data as { available: boolean; reason: string | null; amount_tzs?: number | string }
+    const amountTzs = quote.available ? Number(quote.amount_tzs) : null
+    return {
+      available: quote.available === true && amountTzs !== null && Number.isFinite(amountTzs) && amountTzs > 0,
+      amountTzs: quote.available && amountTzs !== null && Number.isFinite(amountTzs) && amountTzs > 0 ? amountTzs : null,
+      message: quote.available ? null : reasonMessage(quote.reason),
+    }
+  }
 
-  const quote = data as { available: boolean; reason: string | null; amount_tzs?: number | string }
-  return NextResponse.json({
-    available: quote.available === true,
-    amountTzs: quote.available ? Number(quote.amount_tzs) : null,
-    message: quote.available ? null : reasonMessage(quote.reason),
-  })
+  if (betIdsParam !== null) {
+    const quotes: Record<string, Awaited<ReturnType<typeof getQuote>>> = {}
+    for (let start = 0; start < betIds.length; start += 8) {
+      const batch = await Promise.all(betIds.slice(start, start + 8).map(async (id) => [id, await getQuote(id)] as const))
+      if (batch.some(([, quote]) => quote === null)) {
+        return NextResponse.json({ error: 'Imeshindikana kupata thamani ya cash out.' }, { status: 500 })
+      }
+      for (const [id, quote] of batch) quotes[id] = quote
+    }
+    return NextResponse.json({ quotes }, { headers: { 'Cache-Control': 'no-store' } })
+  }
+
+  const quote = await getQuote(betId)
+  if (quote === null) return NextResponse.json({ error: 'Imeshindikana kupata thamani ya cash out.' }, { status: 500 })
+  return NextResponse.json(quote, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function POST(request: NextRequest) {
