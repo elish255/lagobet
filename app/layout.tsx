@@ -72,7 +72,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="font-sans antialiased pb-[calc(4.5rem+env(safe-area-inset-bottom))] xl:pb-0">
+      <body className="font-sans antialiased pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
         <LanguageProvider>
           {children}
           <InsufficientBalanceAlert />

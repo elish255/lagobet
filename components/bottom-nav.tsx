@@ -60,7 +60,7 @@ export function BottomNav() {
 
   return (
     <>
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid h-[calc(3.5rem+env(safe-area-inset-bottom))] grid-cols-5 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_16px_rgb(0_0_0/0.07)] xl:hidden" aria-label="Urambazaji wa chini">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid h-[calc(3.5rem+env(safe-area-inset-bottom))] grid-cols-5 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_16px_rgb(0_0_0/0.07)]" aria-label="Urambazaji wa chini">
         {NAV_ITEMS.map((item) => {
           const active = activeKey === item.key
           const Icon = item.icon

@@ -60,9 +60,6 @@ const API_ROOT = 'https://api.thestatsapi.com/api/football'
 const CACHE_SECONDS = 60
 const CORRECT_SCORE_MARKET_ID = 10
 const MATCH_TIME_TOLERANCE_MS = 30 * 60 * 1000
-const MAX_MATCH_DATES = 5
-const MAX_ODDS_FIXTURES = 24
-const MATCH_LOOKAHEAD_MS = 48 * 60 * 60 * 1000
 const ODDS_CONCURRENCY = 4
 
 function normalizeTeamName(name: string) {
@@ -224,7 +221,6 @@ export async function getPreMatchCorrectScoreEvents(targets: StatsApiMatchTarget
     const kickoff = new Date(event.starts_at).getTime()
     return event.status === 'open'
       && kickoff >= now - 30 * 60 * 1000
-      && kickoff <= now + MATCH_LOOKAHEAD_MS
       && !event.odds_markets.some((market) =>
         market.market_id === CORRECT_SCORE_MARKET_ID || /correct score|exact score|final score/i.test(market.market_name),
       )
@@ -238,7 +234,7 @@ export async function getPreMatchCorrectScoreEvents(targets: StatsApiMatchTarget
     addUtcDays(date, -1),
     date,
     addUtcDays(date, 1),
-  ]))].sort().slice(0, MAX_MATCH_DATES)
+  ]))].sort()
   const matches: StatsApiMatch[] = []
 
   for (const date of lookupDates) {
@@ -250,7 +246,15 @@ export async function getPreMatchCorrectScoreEvents(targets: StatsApiMatchTarget
       status: 'scheduled',
     })
     const response = await fetchStatsApi<StatsApiMatchesResponse>(`/matches?${query.toString()}`)
-    if (Array.isArray(response?.data)) matches.push(...response.data)
+    if (!Array.isArray(response?.data)) continue
+    matches.push(...response.data)
+
+    const totalPages = Math.max(1, Number(response.meta?.total_pages ?? 1))
+    for (let page = 2; page <= totalPages; page++) {
+      query.set('page', String(page))
+      const pageResponse = await fetchStatsApi<StatsApiMatchesResponse>(`/matches?${query.toString()}`)
+      if (Array.isArray(pageResponse?.data)) matches.push(...pageResponse.data)
+    }
   }
 
   const matchedFixtures = new Map<string, StatsApiMatch>()
@@ -273,7 +277,6 @@ export async function getPreMatchCorrectScoreEvents(targets: StatsApiMatchTarget
 
   const fixtures = [...matchedFixtures.values()]
     .sort((left, right) => new Date(left.utc_date!).getTime() - new Date(right.utc_date!).getTime())
-    .slice(0, MAX_ODDS_FIXTURES)
   const events: StatsApiCorrectScoreEvent[] = []
   for (let index = 0; index < fixtures.length; index += ODDS_CONCURRENCY) {
     const batch = fixtures.slice(index, index + ODDS_CONCURRENCY)
