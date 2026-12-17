@@ -1285,12 +1285,14 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
             )}
 
             {selections.length === 0 ? (
-              <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-                <Ticket size={36} aria-hidden="true" className="text-muted-foreground" />
-                <p className="mt-2 text-sm font-extrabold">Betslip yako iko tupu</p>
-                <p className="max-w-60 text-xs leading-relaxed text-muted-foreground">Gusa odds yoyote kuongeza chaguo, au weka booking code hapo juu.</p>
-                <button type="button" onClick={() => { closeSlip(); scrollToMatches() }} className="mt-3 h-11 rounded-lg bg-primary px-8 text-sm font-extrabold text-primary-foreground transition hover:brightness-105">Angalia mechi</button>
-              </div>
+              publishedSlip && publishedSlip.length > 0 && !isAdmin ? null : (
+                <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
+                  <Ticket size={36} aria-hidden="true" className="text-muted-foreground" />
+                  <p className="mt-2 text-sm font-extrabold">Betslip yako iko tupu</p>
+                  <p className="max-w-60 text-xs leading-relaxed text-muted-foreground">Gusa odds yoyote kuongeza chaguo, au weka booking code hapo juu.</p>
+                  <button type="button" onClick={() => { closeSlip(); scrollToMatches() }} className="mt-3 h-11 rounded-lg bg-primary px-8 text-sm font-extrabold text-primary-foreground transition hover:brightness-105">Angalia mechi</button>
+                </div>
+              )
             ) : (
               <>
                 {unavailableSelections.length > 0 && <p role="alert" className="bg-crash px-3 py-1.5 text-center text-xs font-bold text-on-media">Baadhi ya mechi hazipatikani tena. Ziondoe ili uweke dau.</p>}
