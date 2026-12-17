@@ -1,3 +1,4 @@
+import { randomInt } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminContext } from '@/lib/server/admin'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
@@ -6,6 +7,12 @@ type SlipSelection = { event_id: string; market_id: number; outcome: string }
 type OddsMarket = { market_id: number; market_name: string; outcome: string; odds: number }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const UNIQUE_VIOLATION = '23505'
+
+function generateCode() {
+  return Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('')
+}
 
 const jsonError = (error: string, status: number) => NextResponse.json({ error }, { status })
 
@@ -81,12 +88,28 @@ export async function POST(request: NextRequest) {
     .eq('is_active', true)
   if (deactivateError) return jsonError('Imeshindikana kuchapisha mkeka.', 503)
 
-  const { data: slip, error: insertError } = await admin
-    .from('lagobet_admin_slips')
-    .insert({ selections, created_by: user.id })
-    .select('id')
-    .single()
-  if (insertError) return jsonError('Imeshindikana kuchapisha mkeka.', 503)
+  let slip: { id: string; booking_code: string } | null = null
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const bookingCode = generateCode()
+    const [{ data: existingSlip, error: slipLookupError }, { data: existingBooking, error: bookingLookupError }] = await Promise.all([
+      admin.from('lagobet_admin_slips').select('id').eq('booking_code', bookingCode).maybeSingle(),
+      admin.from('lagobet_booking_codes').select('code').eq('code', bookingCode).maybeSingle(),
+    ])
+    if (slipLookupError || bookingLookupError) return jsonError('Imeshindikana kutengeneza booking code.', 503)
+    if (existingSlip || existingBooking) continue
+
+    const { data, error: insertError } = await admin
+      .from('lagobet_admin_slips')
+      .insert({ selections, created_by: user.id, booking_code: bookingCode })
+      .select('id, booking_code')
+      .single()
+    if (!insertError) {
+      slip = data
+      break
+    }
+    if (insertError.code !== UNIQUE_VIOLATION) return jsonError('Imeshindikana kuchapisha mkeka.', 503)
+  }
+  if (!slip) return jsonError('Imeshindikana kutengeneza booking code. Jaribu tena.', 503)
 
   await admin.from('lagobet_admin_audit_log').insert({
     admin_id: user.id,
@@ -95,7 +118,7 @@ export async function POST(request: NextRequest) {
     details: { selections_count: selections.length },
   })
 
-  return NextResponse.json({ id: slip.id }, { status: 201 })
+  return NextResponse.json({ id: slip.id, code: slip.booking_code }, { status: 201 })
 }
 
 export async function DELETE(request: NextRequest) {

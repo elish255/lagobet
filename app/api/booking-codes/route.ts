@@ -86,7 +86,16 @@ export async function GET(request: NextRequest) {
     .gt('expires_at', new Date().toISOString())
     .maybeSingle()
   if (error) return jsonError('Imeshindikana kupakia mkeka. Jaribu tena.', 500)
-  if (!data) return jsonError('Booking code haipo au imeisha muda wake.', 404)
+  if (data) return NextResponse.json({ selections: data.selections })
 
-  return NextResponse.json({ selections: data.selections })
+  const { data: adminSlip, error: adminSlipError } = await admin
+    .from('lagobet_admin_slips')
+    .select('selections')
+    .eq('booking_code', code)
+    .eq('is_active', true)
+    .maybeSingle()
+  if (adminSlipError) return jsonError('Imeshindikana kupakia mkeka. Jaribu tena.', 500)
+  if (!adminSlip) return jsonError('Booking code haipo au imeisha muda wake.', 404)
+
+  return NextResponse.json({ selections: adminSlip.selections })
 }

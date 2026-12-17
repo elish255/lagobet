@@ -85,6 +85,7 @@ export type HomeFeed = {
   isAdmin: boolean
   publishedSlip: SharedSelection[] | null
   publishedSlipResult: SlipResult
+  publishedSlipCode: string | null
 }
 type Props = {
   feed: Promise<HomeFeed>
@@ -297,7 +298,7 @@ function MatchFeedFallback() {
   )
 }
 
-function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBalance, isAdmin, publishedSlip, publishedSlipResult }: ContentProps) {
+function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBalance, isAdmin, publishedSlip, publishedSlipResult, publishedSlipCode }: ContentProps) {
   const { language } = useLanguage()
   const searchParams = useSearchParams()
   const { data: liveScores } = useLiveScores(initialEvents.some((event) => event.status === 'live'))
@@ -366,6 +367,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
   const [bookingCodeInput, setBookingCodeInput] = useState('')
   const [sharedCode, setSharedCode] = useState<{ code: string; signature: string } | null>(null)
   const [bookingBusy, setBookingBusy] = useState(false)
+  const [adminSlipCode, setAdminSlipCode] = useState<string | null>(null)
   const [settlePhone, setSettlePhone] = useState('')
   const [placedTicket, setPlacedTicket] = useState<{ ticket: PlacedTicket; shared: SharedSelection[]; code: string | null } | null>(null)
   const noticeTimer = useRef<number | null>(null)
@@ -839,12 +841,29 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
         notify(result.error ?? 'Imeshindikana kuchapisha mkeka.')
         return
       }
-      notify('Mkeka umechapishwa kwa watumiaji.')
+      setAdminSlipCode(result.code ?? null)
+      notify(`Mkeka umechapishwa. Booking code: ${result.code}`)
       router.refresh()
     } catch {
       notify('Mtandao haupatikani. Jaribu tena.')
     } finally {
       setBookingBusy(false)
+    }
+  }
+
+  async function shareAdminSlipCode() {
+    const code = adminSlipCode ?? publishedSlipCode
+    if (!code) return
+    const url = `${window.location.origin}/?code=${encodeURIComponent(code)}`
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Mkeka wa admin', text: `Booking code: ${code}`, url })
+      } else {
+        await navigator.clipboard.writeText(`Booking code: ${code} ${url}`)
+        notify('Booking code na link vimenakiliwa.')
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name !== 'AbortError') notify('Imeshindikana kushare booking code.')
     }
   }
 
@@ -1231,9 +1250,16 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
                 </div>}
                 {isAdmin && <div className="grid gap-2">
                   <button type="button" onClick={publishSlip} disabled={bookingBusy || selections.length === 0} className="min-h-11 w-full rounded-xl bg-primary px-4 text-sm font-extrabold text-primary-foreground transition hover:brightness-105 disabled:opacity-60">Chapisha mkeka kwa watumiaji</button>
-                  {publishedSlip && <div className="grid grid-cols-3 gap-2">
-                    {(['pending', 'won', 'lost'] as const).map((result) => <button key={result} type="button" aria-pressed={publishedSlipResult === result} onClick={() => setPublishedSlipResult(result)} disabled={bookingBusy} className={`min-h-11 rounded-xl border px-2 text-sm font-bold transition disabled:opacity-60 ${publishedSlipResult === result ? 'border-primary bg-primary/15 text-brand-text' : 'border-border bg-card text-foreground'}`}>{result === 'pending' ? 'Pending' : result === 'won' ? 'Won' : 'Lost'}</button>)}
-                  </div>}
+                  {publishedSlip && <>
+                    <div className="rounded-xl border border-border bg-card p-3">
+                      <p className="text-xs font-bold text-muted-foreground">Booking code ya kushare</p>
+                      <p className="mt-1 font-mono text-xl font-black tracking-[0.2em] text-foreground">{adminSlipCode ?? publishedSlipCode ?? '—'}</p>
+                      <button type="button" onClick={shareAdminSlipCode} disabled={bookingBusy || !(adminSlipCode ?? publishedSlipCode)} className="mt-3 min-h-11 w-full rounded-xl bg-primary px-4 text-sm font-extrabold text-primary-foreground transition hover:brightness-105 disabled:opacity-60">Share booking code</button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(['pending', 'won', 'lost'] as const).map((result) => <button key={result} type="button" aria-pressed={publishedSlipResult === result} onClick={() => setPublishedSlipResult(result)} disabled={bookingBusy} className={`min-h-11 rounded-xl border px-2 text-sm font-bold transition disabled:opacity-60 ${publishedSlipResult === result ? 'border-primary bg-primary/15 text-brand-text' : 'border-border bg-card text-foreground'}`}>{result === 'pending' ? 'Pending' : result === 'won' ? 'Won' : 'Lost'}</button>)}
+                    </div>
+                  </>}
                   {publishedSlip && <div className="grid gap-2 rounded-xl border border-border bg-card p-3">
                     <label htmlFor="settle-phone" className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Suluhisha dau za mtumiaji</label>
                     <input id="settle-phone" type="tel" inputMode="tel" autoComplete="off" value={settlePhone} onChange={(event) => setSettlePhone(event.target.value)} placeholder="Mf. 0712345678" className="min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground placeholder:text-muted-foreground" />

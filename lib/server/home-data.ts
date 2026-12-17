@@ -319,7 +319,7 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
       : Promise.resolve({ data: null }),
     admin
       .from('lagobet_admin_slips')
-      .select('selections, result')
+      .select('selections, result, booking_code')
       .eq('is_active', true)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -347,6 +347,7 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
     isAdmin: Boolean(adminMembership),
     publishedSlip: (publishedSlipRow?.selections ?? null) as { event_id: string; market_id: number; outcome: string }[] | null,
     publishedSlipResult: (publishedSlipRow?.result ?? 'pending') as 'pending' | 'won' | 'lost',
+    publishedSlipCode: (publishedSlipRow?.booking_code ?? null) as string | null,
   }
 }
 
