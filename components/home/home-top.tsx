@@ -42,7 +42,7 @@ export default function HomeTop({ liveCount, quickLinks, onAllSports, onLive, on
       <nav aria-label="Njia za mkato" className="flex px-1">
         <button type="button" onClick={onAllSports} className={shortcutClass}>
           <LayoutGrid size={22} aria-hidden="true" />
-          <span className={shortcutLabel}>Michezo</span>
+          <span className={shortcutLabel}>Michezo yote</span>
         </button>
         <button type="button" onClick={onLive} className={`${shortcutClass} relative`}>
           <Radio size={22} aria-hidden="true" />

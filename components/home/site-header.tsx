@@ -38,7 +38,7 @@ export default function SiteHeader({ signedIn, balanceLabel, onMenu, onHome, onS
           <Menu size={22} aria-hidden="true" />
         </button>
         <Link href="/" onClick={onHome} aria-label="Lagobet nyumbani" className="flex shrink-0 items-center rounded-lg">
-          <BrandMark size={26} className="text-base sm:text-lg" inverted />
+          <BrandMark size={26} className="text-lg sm:text-xl" inverted showIcon={false} />
         </Link>
         <div className="ml-auto flex min-w-0 items-center gap-1">
           {onSearch && (

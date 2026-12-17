@@ -1078,6 +1078,12 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
             />
           )}
           <div hidden={Boolean(openMatch)}>
+          {activeTab === 'all' && (
+            <>
+              <HomeTop liveCount={liveCount} quickLinks={quickLinks} onAllSports={() => setMenuOpen(true)} onLive={() => navigateToTab('live')} onLoadCode={openLoadCode} />
+              <HotMatches matches={hotMatches} />
+            </>
+          )}
           <section id="matches" className="scroll-mt-13" aria-labelledby="matches-heading">
             <h2 id="matches-heading" className="sr-only">{matchesHeading}</h2>
             <div className="sticky top-13 z-10 bg-card shadow-sm">
@@ -1194,13 +1200,6 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
               {hiddenEventCount > 0 && <div className="px-2 pt-2"><LoadMore remaining={hiddenEventCount} onLoadMore={showMoreEvents} /></div>}
             </div>
           </section>
-
-          {activeTab === 'all' && (
-            <>
-              <HomeTop liveCount={liveCount} quickLinks={quickLinks} onAllSports={() => setMenuOpen(true)} onLive={() => navigateToTab('live')} onLoadCode={openLoadCode} />
-              <HotMatches matches={hotMatches} />
-            </>
-          )}
 
           <SiteFooter signedIn={signedIn} onMatches={() => navigateToTab('sports')} onLive={() => navigateToTab('live')} />
           </div>
