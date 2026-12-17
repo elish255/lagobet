@@ -20,7 +20,7 @@ async function fetchQuote(url: string): Promise<CashoutQuote> {
 }
 
 const buttonClassName =
-  'min-h-10 self-start rounded-lg bg-primary px-3 text-sm font-black text-primary-foreground disabled:opacity-60'
+  'min-h-10 self-start rounded-lg bg-up px-3 text-sm font-black text-on-media disabled:opacity-60'
 
 export default function BetCashout({ betId }: { betId: string }) {
   const router = useRouter()
@@ -63,7 +63,7 @@ export default function BetCashout({ betId }: { betId: string }) {
   if (!requested) {
     return (
       <div className="mt-2 flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-ticket-ink/10 bg-ticket-paper px-4 py-3">
           <span className="flex items-center gap-2 text-sm font-medium text-card-foreground">
             <CreditCard className="size-4" aria-hidden="true" />
             Cashout
@@ -71,7 +71,7 @@ export default function BetCashout({ betId }: { betId: string }) {
           <button
             type="button"
             onClick={() => setRequested(true)}
-            className="min-h-9 rounded-md bg-primary px-4 text-sm font-black uppercase tracking-wide text-primary-foreground"
+            className="min-h-9 rounded-md bg-up px-4 text-sm font-black uppercase tracking-wide text-on-media"
           >
             Request
           </button>
