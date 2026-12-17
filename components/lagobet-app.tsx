@@ -1245,12 +1245,20 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
 
             {((publishedSlip && publishedSlip.length > 0) || isAdmin) && (
               <div className="flex flex-col gap-3 border-b border-border px-3 py-3">
-                {publishedSlip && publishedSlip.length > 0 && <div className="rounded-xl border border-primary/50 bg-card p-3">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Mkeka wa admin</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Mechi {publishedSlip.length} zimechapishwa na admin.</p>
-                  <p className="mt-2 text-sm font-extrabold text-foreground">{slipResultLabels[publishedSlipResult]}</p>
-                  <button type="button" onClick={() => applySharedSelections(publishedSlip)} disabled={bookingBusy} className="mt-3 min-h-11 w-full rounded-xl border border-primary px-4 text-sm font-extrabold text-brand-text transition hover:bg-primary/10 disabled:opacity-60">Pakia mkeka wa admin</button>
-                </div>}
+                {publishedSlip && publishedSlip.length > 0 && (
+                  <div className="rounded-xl border border-primary/50 bg-card p-3">
+                    {isAdmin ? (
+                      <>
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Mkeka wa admin</p>
+                        <p className="mt-1 text-sm text-muted-foreground">Mechi {publishedSlip.length} zimechapishwa na admin.</p>
+                        <p className="mt-2 text-sm font-extrabold text-foreground">{slipResultLabels[publishedSlipResult]}</p>
+                        <button type="button" onClick={() => applySharedSelections(publishedSlip)} disabled={bookingBusy} className="mt-3 min-h-11 w-full rounded-xl border border-primary px-4 text-sm font-extrabold text-brand-text transition hover:bg-primary/10 disabled:opacity-60">Pakia mkeka wa admin</button>
+                      </>
+                    ) : (
+                      <p className="text-sm font-bold text-foreground">Mkeka upo kwenye betslip.</p>
+                    )}
+                  </div>
+                )}
                 {isAdmin && <div className="grid gap-2">
                   <button type="button" onClick={publishSlip} disabled={bookingBusy || selections.length === 0} className="min-h-11 w-full rounded-xl bg-primary px-4 text-sm font-extrabold text-primary-foreground transition hover:brightness-105 disabled:opacity-60">Chapisha mkeka kwa watumiaji</button>
                   {publishedSlip && <>
