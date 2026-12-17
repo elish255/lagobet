@@ -1045,7 +1045,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
     })
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-dvh bg-background text-foreground">
       <SiteHeader signedIn={signedIn} balanceLabel={balanceLabel} onMenu={() => setMenuOpen(true)} onHome={goHome} onSearch={() => { setSearchOpen(true); scrollToMatches(); window.setTimeout(() => document.getElementById('event-search')?.focus(), 350) }} />
 
       <div className="flex">
@@ -1205,9 +1205,9 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
           </div>
         </main>
 
-        <aside id="bet-slip" aria-label="Betslip" className={`${slipOpen ? 'fixed inset-0 z-50 flex' : 'hidden'} flex-col justify-end xl:sticky xl:inset-auto xl:top-13 xl:z-auto xl:flex xl:h-[calc(100vh-3.25rem)] xl:w-[320px] xl:shrink-0 xl:justify-start xl:border-l xl:border-border`}>
+        <aside id="bet-slip" aria-label="Betslip" className={`${slipOpen ? 'fixed inset-0 z-[60] flex' : 'hidden'} flex-col justify-end xl:sticky xl:inset-auto xl:top-13 xl:z-auto xl:flex xl:h-[calc(100vh-3.25rem)] xl:w-[320px] xl:shrink-0 xl:justify-start xl:border-l xl:border-border`}>
           <button type="button" tabIndex={-1} aria-hidden="true" onClick={closeSlip} className="absolute inset-0 bg-scrim/60 xl:hidden" />
-          <div role={slipOpen ? 'dialog' : undefined} aria-modal={slipOpen ? true : undefined} aria-label="Betslip" className="relative flex max-h-[92dvh] min-h-0 flex-col overflow-hidden rounded-t-2xl bg-background shadow-2xl motion-safe:animate-[lagobet-sheet-up_0.22s_ease-out] xl:h-full xl:max-h-none xl:rounded-none xl:shadow-none xl:animate-none">
+          <div role={slipOpen ? 'dialog' : undefined} aria-modal={slipOpen ? true : undefined} aria-label="Betslip" className="relative flex h-[min(84dvh,48rem)] max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] min-h-0 flex-col overflow-hidden rounded-t-2xl bg-background shadow-2xl motion-safe:animate-[lagobet-sheet-up_0.22s_ease-out] xl:h-full xl:max-h-none xl:rounded-none xl:shadow-none xl:animate-none">
           <div className="flex shrink-0 items-center gap-2.5 bg-header px-3 py-2.5 text-on-media">
             <span className="grid size-7 shrink-0 place-items-center rounded-full bg-on-media font-mono text-sm font-black text-header">{selections.length}</span>
             <h2 className="text-base font-extrabold tracking-tight">Betslip</h2>
