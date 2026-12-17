@@ -87,8 +87,8 @@ function betState(bet: HistoryBet): BetState {
 }
 
 function selectionResult(bet: HistoryBet, selection: HistorySelection): SelectionResult {
-  if (selection.result && selection.result !== 'pending') return selection.result
   if (bet.status === 'won' && !bet.cashed_out_at) return 'won'
+  if (selection.result && selection.result !== 'pending') return selection.result
   return 'pending'
 }
 
