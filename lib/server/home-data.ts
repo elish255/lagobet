@@ -35,6 +35,8 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 type EventSettingsRow = {
   id: string
+  is_hot: boolean
+  is_boosted: boolean
   disabled_market_ids: number[] | null
   score_override_home: number | null
   score_override_away: number | null
@@ -313,7 +315,7 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
     { data: adminMembership },
     { data: publishedSlipRow },
   ] = await Promise.all([
-    selectEventsInChunks<EventSettingsRow>(admin, 'id, disabled_market_ids, score_override_home, score_override_away, minute_override', storedEventIds),
+    selectEventsInChunks<EventSettingsRow>(admin, 'id, is_hot, is_boosted, disabled_market_ids, score_override_home, score_override_away, minute_override', storedEventIds),
     userId
       ? admin.from('lagobet_admins').select('user_id').eq('user_id', userId).maybeSingle()
       : Promise.resolve({ data: null }),
@@ -332,6 +334,8 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
     // The match page fetches every other market from /api/events/markets.
     return {
       ...event,
+      is_hot: settings?.is_hot ?? false,
+      is_boosted: settings?.is_boosted ?? false,
       ...(event.status === 'live' ? liveScoreOverrideFields(settings) : {}),
       odds_markets: listMarkets,
       market_count: event.market_count ?? new Set(listMarkets.map((market) => market.market_id)).size,

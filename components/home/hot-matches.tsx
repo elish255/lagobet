@@ -12,6 +12,8 @@ export type HotMatch = {
   away: string
   timeLabel: string
   dayLabel: string
+  isHot: boolean
+  isBoosted: boolean
   outcomes: HotOutcome[]
   onOpen: () => void
 }
@@ -38,7 +40,13 @@ export default function HotMatches({ matches }: { matches: HotMatch[] }) {
         {shown.map((match) => (
           <li key={match.id} className="flex w-[85%] max-w-80 shrink-0 snap-start flex-col gap-2 rounded-lg border border-border bg-surface p-2.5">
             <button type="button" onClick={match.onOpen} className="flex flex-col gap-2 text-left">
-              <span className="truncate text-[11px] font-semibold text-brand-text underline-offset-2 hover:underline">{match.competition}</span>
+              <span className="flex items-center justify-between gap-2">
+                <span className="truncate text-[11px] font-semibold text-brand-text underline-offset-2 hover:underline">{match.competition}</span>
+                <span className="flex shrink-0 items-center gap-1">
+                  {match.isHot && <span className="rounded-sm bg-primary px-1.5 py-0.5 text-[10px] font-black uppercase text-primary-foreground">HIT</span>}
+                  {match.isBoosted && <span className="rounded-sm bg-accent px-1.5 py-0.5 text-[10px] font-black uppercase text-accent-foreground">BOOSTED</span>}
+                </span>
+              </span>
               <span className="flex items-center gap-2">
                 <span className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
                   <TeamCrest name={match.home} />

@@ -33,6 +33,8 @@ type EventRow = {
   away_team: string
   starts_at: string
   status: 'open' | 'live'
+  is_hot?: boolean
+  is_boosted?: boolean
   minute?: number | null
   home_score?: number | null
   away_score?: number | null
@@ -1028,6 +1030,8 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
         away: event.away_team,
         timeLabel: new Date(event.starts_at).toLocaleTimeString('en-GB', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit' }),
         dayLabel: dayKey(event.starts_at) === dayKey(new Date().toISOString()) ? 'Leo' : new Date(event.starts_at).toLocaleDateString('en-GB', { timeZone: TIME_ZONE, day: '2-digit', month: '2-digit' }),
+        isHot: event.is_hot === true,
+        isBoosted: event.is_boosted === true,
         outcomes: outcomes.map(({ market, label }) => ({
           key: `${market.market_id}:${market.outcome}`,
           label,
