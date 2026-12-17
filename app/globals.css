@@ -48,6 +48,9 @@
   --color-card: var(--card);
   --color-surface: var(--surface);
   --color-odd: var(--odd);
+  --color-odds-cell: var(--odds-cell);
+  --color-odds-ink: var(--odds-ink);
+  --color-odds-selected: var(--odds-selected);
   --color-up: var(--up);
   --color-scrim: var(--scrim);
   --color-on-media: var(--on-media);
@@ -71,6 +74,9 @@
   --card: #ffffff;
   --surface: #f5f7fa;
   --odd: #f0f3f7;
+  --odds-cell: #d7eadc;
+  --odds-ink: #176638;
+  --odds-selected: #0f983e;
   --primary: #e41827;
   --primary-foreground: #ffffff;
   --header: #e41827;
@@ -107,6 +113,9 @@
   --card: #141a22;
   --surface: #1b222c;
   --odd: #1e2631;
+  --odds-cell: #173322;
+  --odds-ink: #96e0ad;
+  --odds-selected: #146b35;
   --primary: #e41827;
   --primary-foreground: #ffffff;
   --header: #b3111d;

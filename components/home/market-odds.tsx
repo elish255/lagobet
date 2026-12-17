@@ -5,7 +5,7 @@ export type OddsMovement = 'up' | 'down'
 
 export const pillClass = (active: boolean) => `shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${active ? 'border-primary bg-primary/15 text-brand-text' : 'border-border bg-surface text-muted-foreground hover:text-foreground'}`
 
-const marketButtonClass = (selected: boolean) => `flex min-h-12 items-center justify-between gap-3 rounded-[10px] border px-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-primary bg-primary/15' : 'border-border bg-card hover:border-primary/60'}`
+const marketButtonClass = (selected: boolean) => `flex min-h-12 items-center justify-between gap-3 border px-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-odds-selected bg-odds-selected' : 'border-border bg-odds-cell hover:brightness-95'}`
 
 export function OddsValue({ odds, movement, selected }: { odds: number; movement?: OddsMovement; selected: boolean }) {
   const Icon = movement === 'up' ? ArrowUp : ArrowDown
@@ -29,8 +29,8 @@ type MarketOutcomeButtonProps = {
 export function MarketOutcomeButton({ market, selected, locked, movement, onToggle }: MarketOutcomeButtonProps) {
   return (
     <button type="button" disabled={locked} aria-label={`${market.market_name}: ${market.outcome}, odds ${market.odds.toFixed(2)}`} aria-pressed={selected} onClick={onToggle} className={marketButtonClass(selected)}>
-      <span className={`min-w-0 truncate text-xs font-semibold ${selected ? 'text-brand-text' : 'text-muted-foreground'}`}>{market.outcome}</span>
-      <span className={`shrink-0 font-mono text-lg font-bold leading-none ${selected ? 'text-brand-text' : 'text-foreground'}`}>
+      <span className={`min-w-0 truncate text-xs font-semibold ${selected ? 'text-on-media' : 'text-odds-ink'}`}>{market.outcome}</span>
+      <span className={`shrink-0 font-mono text-lg font-bold leading-none ${selected ? 'text-on-media' : 'text-odds-ink'}`}>
         {locked ? <Lock size={14} aria-hidden="true" /> : <OddsValue odds={market.odds} movement={movement} selected={selected} />}
       </span>
     </button>

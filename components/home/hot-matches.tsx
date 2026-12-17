@@ -57,7 +57,7 @@ export default function HotMatches({ matches }: { matches: HotMatch[] }) {
             </button>
             <div className="flex gap-1.5">
               {match.outcomes.map((outcome) => (
-                <button key={outcome.key} type="button" disabled={outcome.locked} aria-pressed={outcome.selected} aria-label={`${outcome.label}, ${match.home} dhidi ya ${match.away}, odds ${outcome.odds.toFixed(2)}`} onClick={outcome.onToggle} className={`flex h-9 flex-1 items-center justify-between rounded px-2.5 font-mono text-sm font-bold transition disabled:opacity-50 ${outcome.selected ? 'bg-primary text-primary-foreground' : 'bg-primary/15 text-foreground hover:bg-primary/25'}`}>
+                <button key={outcome.key} type="button" disabled={outcome.locked} aria-pressed={outcome.selected} aria-label={`${outcome.label}, ${match.home} dhidi ya ${match.away}, odds ${outcome.odds.toFixed(2)}`} onClick={outcome.onToggle} className={`flex h-9 flex-1 items-center justify-between px-2.5 font-mono text-sm font-bold transition disabled:opacity-50 ${outcome.selected ? 'bg-odds-selected text-on-media' : 'bg-odds-cell text-odds-ink hover:brightness-95'}`}>
                   <span className="font-sans text-xs font-semibold">{outcome.label}</span>
                   {outcome.locked ? <Lock size={13} aria-hidden="true" /> : <span className="tabular-nums">{outcome.odds.toFixed(2)}</span>}
                 </button>

@@ -79,7 +79,7 @@ function OutcomeButton({ market, label, selected, locked, movement, onToggle }: 
       aria-pressed={selected}
       aria-label={`${market.market_name}: ${label}, odds ${market.odds.toFixed(2)}`}
       onClick={onToggle}
-      className={`flex min-h-13 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border px-1.5 py-1.5 transition disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-odd hover:border-primary/60'}`}
+      className={`flex min-h-13 min-w-0 flex-col items-center justify-center gap-1 border px-1.5 py-1.5 transition disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-odds-selected bg-odds-selected text-on-media' : 'border-border bg-odds-cell text-odds-ink hover:brightness-95'}`}
     >
       <span className={`w-full truncate text-center text-[11px] font-semibold leading-none ${selected ? 'text-primary-foreground' : 'text-muted-foreground'}`}>{label}</span>
       <span className="font-mono text-sm font-bold leading-none">

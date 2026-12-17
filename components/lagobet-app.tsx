@@ -195,8 +195,8 @@ const MATCH_TABS: { key: SortMode | 'live'; label: string }[] = [
   { key: 'live', label: 'Live' },
 ]
 
-const sportTabClass = (active: boolean) => `-mb-px shrink-0 border-b-2 py-2 text-sm font-bold transition ${active ? 'border-primary text-brand-text' : 'border-transparent text-muted-foreground hover:text-foreground'}`
-const oddCellClass = (selected: boolean) => `flex h-12 min-w-0 flex-1 items-center justify-center rounded font-mono text-[15px] font-bold tabular-nums transition disabled:cursor-not-allowed ${selected ? 'bg-primary text-primary-foreground' : 'bg-odd text-foreground hover:bg-primary/20'}`
+const sportTabClass = (active: boolean) => `-mb-px shrink-0 border-b-2 py-2 text-sm font-bold transition ${active ? 'border-up text-up' : 'border-transparent text-muted-foreground hover:text-foreground'}`
+const oddCellClass = (selected: boolean) => `flex h-10 min-w-0 flex-1 items-center justify-center font-mono text-[15px] font-bold tabular-nums transition disabled:cursor-not-allowed ${selected ? 'bg-odds-selected text-on-media' : 'bg-odds-cell text-odds-ink hover:brightness-95'}`
 type TimeFilter = 'all' | 'today' | 'soon'
 type BetMode = 'multiple' | 'single'
 const SOON_WINDOW_MS = 3 * 60 * 60 * 1000
@@ -1074,21 +1074,14 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
             />
           )}
           <div hidden={Boolean(openMatch)}>
-          {activeTab === 'all' && (
-            <>
-              <HomeTop liveCount={liveCount} quickLinks={quickLinks} onAllSports={() => setMenuOpen(true)} onLive={() => navigateToTab('live')} onLoadCode={openLoadCode} />
-              <HotMatches matches={hotMatches} />
-            </>
-          )}
-
-          <section id="matches" className="mt-2 scroll-mt-13" aria-labelledby="matches-heading">
+          <section id="matches" className="scroll-mt-13" aria-labelledby="matches-heading">
             <h2 id="matches-heading" className="sr-only">{matchesHeading}</h2>
             <div className="sticky top-13 z-10 bg-card shadow-sm">
-              <div className="flex items-center gap-1 border-b border-border px-2" role="group" aria-label="Chuja mechi">
+              <div className="flex items-center gap-1 border-b border-border bg-ticket-summary px-2 text-on-media" role="group" aria-label="Chuja mechi">
                 {MATCH_TABS.map((tab) => {
                   const active = tab.key === 'live' ? activeTab === 'live' : activeTab !== 'live' && sortMode === tab.key
                   return (
-                    <button key={tab.key} type="button" aria-pressed={active} onClick={() => selectMatchTab(tab.key)} className={`-mb-px flex items-center gap-1.5 border-b-[3px] px-2.5 py-2.5 text-base font-black tracking-tight transition ${active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+                    <button key={tab.key} type="button" aria-pressed={active} onClick={() => selectMatchTab(tab.key)} className={`-mb-px flex items-center gap-1.5 border-b-[3px] px-2.5 py-2.5 text-base font-black tracking-tight transition ${active ? 'border-up text-on-media' : 'border-transparent text-on-media/70 hover:text-on-media'}`}>
                       {tab.key === 'live' && <span className="size-2 rounded-full bg-crash motion-safe:animate-pulse" aria-hidden="true" />}
                       {tab.label}
                       {tab.key === 'live' && liveCount > 0 && <span className="text-xs font-bold text-crash">{liveCount}</span>}
@@ -1109,7 +1102,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
                   </label>
                 </div>
               )}
-              <div className="no-scrollbar flex gap-4 overflow-x-auto border-b border-border px-3" role="group" aria-label="Chagua mchezo">
+              <div className="no-scrollbar flex gap-4 overflow-x-auto border-b border-border bg-card px-3" role="group" aria-label="Chagua mchezo">
                 <button type="button" onClick={() => setSportFilter('all')} aria-pressed={sportFilter === 'all'} className={sportTabClass(sportFilter === 'all')}>Zote</button>
                 {sportPills.map((sport) => (
                   <button key={sport.key} type="button" onClick={() => setSportFilter(sport.key)} aria-pressed={sportFilter === sport.key} className={sportTabClass(sportFilter === sport.key)}>{sport.label}</button>
@@ -1118,7 +1111,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
               <div className="flex items-center gap-2 px-2 py-1.5">
                 <div className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto" role="group" aria-label="Chagua soko">
                   {LIST_MARKET_TABS.map((tab) => (
-                    <button key={tab.key} type="button" aria-pressed={marketTab === tab.key} onClick={() => setMarketTab(tab.key)} className={`h-8 shrink-0 rounded-md px-3 text-xs font-bold transition ${marketTab === tab.key ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'}`}>{tab.label}</button>
+                    <button key={tab.key} type="button" aria-pressed={marketTab === tab.key} onClick={() => setMarketTab(tab.key)} className={`h-9 shrink-0 border-b-2 px-3 text-xs font-bold transition ${marketTab === tab.key ? 'border-up text-up' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>{tab.label}</button>
                   ))}
                 </div>
                 {timeFilter !== 'all' && (
@@ -1175,7 +1168,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
                               {hasBettingOdds && <span className="flex items-center text-[11px] font-semibold text-muted-foreground">{`+${marketCount}`}<ChevronRight size={12} aria-hidden="true" /></span>}
                               <span className="sr-only">{`Fungua masoko yote ya ${fixture}`}</span>
                             </button>
-                            <div className="flex w-1/2 max-w-64 shrink-0 gap-1">
+                            <div className="flex w-[54%] shrink-0 gap-1">
                               {cells.map((market, index) => {
                                 if (!market) return <span key={`empty-${index}`} className="grid h-12 flex-1 place-items-center rounded bg-odd/60 text-sm text-muted-foreground"><span aria-hidden="true">–</span><span className="sr-only">Haipatikani</span></span>
                                 const selected = isSelected(event, market)
@@ -1197,6 +1190,13 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
               {hiddenEventCount > 0 && <div className="px-2 pt-2"><LoadMore remaining={hiddenEventCount} onLoadMore={showMoreEvents} /></div>}
             </div>
           </section>
+
+          {activeTab === 'all' && (
+            <>
+              <HomeTop liveCount={liveCount} quickLinks={quickLinks} onAllSports={() => setMenuOpen(true)} onLive={() => navigateToTab('live')} onLoadCode={openLoadCode} />
+              <HotMatches matches={hotMatches} />
+            </>
+          )}
 
           <SiteFooter signedIn={signedIn} onMatches={() => navigateToTab('sports')} onLive={() => navigateToTab('live')} />
           </div>
