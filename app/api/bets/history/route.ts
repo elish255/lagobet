@@ -26,7 +26,9 @@ export async function GET() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Ingia kwanza.' }, { status: 401 })
 
-  await syncFinishedFixtureScores().catch(() => undefined)
+  await syncFinishedFixtureScores().catch((error) => {
+    console.error('[bets/history] Fixture score sync failed:', error)
+  })
 
   const { data, error } = await supabase
     .from('lagobet_bets')

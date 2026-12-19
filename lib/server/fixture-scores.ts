@@ -190,7 +190,8 @@ async function gradePendingSelections(admin: AdminClient) {
     .eq('result', 'pending')
     .not('score', 'is', null)
     .limit(1000)
-  if (error || !data?.length) return
+  if (error) throw new Error(`Could not load pending selections: ${error.message}`)
+  if (!data?.length) return
 
   const idsByResult: Record<GradedResult, string[]> = { won: [], lost: [], void: [] }
   for (const selection of data) {
@@ -200,11 +201,12 @@ async function gradePendingSelections(admin: AdminClient) {
 
   for (const result of ['won', 'lost', 'void'] as const) {
     if (idsByResult[result].length === 0) continue
-    await admin
+    const { error: updateError } = await admin
       .from('lagobet_bet_selections')
       .update({ result, result_updated_at: new Date().toISOString() })
       .in('id', idsByResult[result])
       .eq('result', 'pending')
+    if (updateError) throw new Error(`Could not save ${result} selection results: ${updateError.message}`)
   }
 }
 
@@ -216,7 +218,8 @@ async function settleCompletedBets(admin: AdminClient) {
     .is('cashed_out_at', null)
     .order('created_at', { ascending: false })
     .limit(500)
-  if (error || !data?.length) return
+  if (error) throw new Error(`Could not load placed bets for settlement: ${error.message}`)
+  if (!data?.length) return
 
   const readyBets = data.flatMap((bet) => {
     const selections = (bet.lagobet_bet_selections ?? []) as Array<{ result: string | null }>
@@ -225,9 +228,11 @@ async function settleCompletedBets(admin: AdminClient) {
   })
 
   for (let index = 0; index < readyBets.length; index += 25) {
-    await Promise.all(readyBets.slice(index, index + 25).map(({ id, result }) =>
+    const settlements = await Promise.all(readyBets.slice(index, index + 25).map(({ id, result }) =>
       admin.rpc('lagobet_admin_settle_bet', { p_bet_id: id, p_result: result }),
     ))
+    const failedSettlement = settlements.find(({ error }) => error)
+    if (failedSettlement?.error) throw new Error(`Could not settle a completed bet: ${failedSettlement.error.message}`)
   }
 }
 
@@ -248,31 +253,42 @@ function apiFootballLocalDate(value: string) {
   return `${part('year')}-${part('month')}-${part('day')}`
 }
 
+async function saveFixtureScore(admin: AdminClient, eventId: string, score: string, halftimeScore?: string | null) {
+  const update = {
+    score,
+    result_updated_at: new Date().toISOString(),
+    ...(halftimeScore !== undefined ? { halftime_score: halftimeScore } : {}),
+  }
+  const { error } = await admin
+    .from('lagobet_bet_selections')
+    .update(update)
+    .eq('event_id', eventId)
+    .is('score', null)
+  if (error) throw new Error(`Could not save final score for event ${eventId}: ${error.message}`)
+}
+
 async function saveLegacyFixtureScore(admin: AdminClient, eventId: string, fixture: ApiFootballComEvent) {
   const status = String(fixture.match_status ?? '').trim()
   if (!LEGACY_FINISHED_STATUS.test(status)) return
   const score = formatScore(parseExternalScore(fixture.match_hometeam_score), parseExternalScore(fixture.match_awayteam_score))
   if (!score) return
   const halftimeScore = formatScore(parseExternalScore(fixture.match_hometeam_halftime_score), parseExternalScore(fixture.match_awayteam_halftime_score))
-  await admin
-    .from('lagobet_bet_selections')
-    .update({ score, halftime_score: halftimeScore, result_updated_at: new Date().toISOString() })
-    .eq('event_id', eventId)
-    .is('score', null)
+  await saveFixtureScore(admin, eventId, score, halftimeScore)
 }
 
 async function fetchFinishedScores(admin: AdminClient) {
-  if (!getApiSportsKey() && !getApiFootballComKey() && !process.env.ODDS_API_KEY && !process.env.SPORTAPI_API_KEY) return
+  if (!getApiSportsKey() && !getApiFootballComKey() && !process.env.ODDS_API_KEY && !process.env.SPORTAPI_API_KEY && !hasFootballDataKey()) return
   const now = Date.now()
   if (now - lastRunAt < MIN_INTERVAL_MS) return
-  lastRunAt = now
 
   const { data: pending, error: pendingError } = await admin
     .from('lagobet_bet_selections')
     .select('event_id')
     .is('score', null)
     .limit(1000)
-  if (pendingError || !pending?.length) return
+  if (pendingError) throw new Error(`Could not load selections awaiting scores: ${pendingError.message}`)
+  if (!pending?.length) return
+  lastRunAt = now
 
   const eventIds = [...new Set(pending.map((row) => row.event_id as string))]
   const beforeKickoffCutoff = new Date(now - MATCH_DURATION_MS).toISOString()
@@ -313,42 +329,20 @@ async function fetchFinishedScores(admin: AdminClient) {
       const score = formatScore(fixture.score?.fulltime?.home ?? fixture.goals?.home, fixture.score?.fulltime?.away ?? fixture.goals?.away)
       if (!eventId || !score) continue
       const halftimeScore = formatScore(fixture.score?.halftime?.home, fixture.score?.halftime?.away)
-      await admin
-        .from('lagobet_bet_selections')
-        .update({ score, halftime_score: halftimeScore, result_updated_at: new Date().toISOString() })
-        .eq('event_id', eventId)
-        .is('score', null)
+      await saveFixtureScore(admin, eventId, score, halftimeScore)
     }
   }
 
   const oddsApiEvents = oddsApiEventsResult.data ?? []
   const oddsApiFinalScores = await fetchOddsApiFinalScores(oddsApiEvents)
-  await Promise.all(oddsApiFinalScores.map(({ eventId, score }) =>
-    admin
-      .from('lagobet_bet_selections')
-      .update({ score, result_updated_at: new Date().toISOString() })
-      .eq('event_id', eventId)
-      .is('score', null),
-  ))
+  await Promise.all(oddsApiFinalScores.map(({ eventId, score }) => saveFixtureScore(admin, eventId, score)))
 
   const sportApiEvents = sportApiEventsResult.data ?? []
   const sportApiFinalScores = await fetchSportApiFinalScores(sportApiEvents)
-  await Promise.all(sportApiFinalScores.map(({ eventId, score }) =>
-    admin
-      .from('lagobet_bet_selections')
-      .update({ score, result_updated_at: new Date().toISOString() })
-      .eq('event_id', eventId)
-      .is('score', null),
-  ))
+  await Promise.all(sportApiFinalScores.map(({ eventId, score }) => saveFixtureScore(admin, eventId, score)))
 
   const footballDataFinalScores = await fetchFootballDataFinalScores(footballDataEventsResult.data ?? [])
-  await Promise.all(footballDataFinalScores.map(({ eventId, score, halftimeScore }) =>
-    admin
-      .from('lagobet_bet_selections')
-      .update({ score, halftime_score: halftimeScore, result_updated_at: new Date().toISOString() })
-      .eq('event_id', eventId)
-      .is('score', null),
-  ))
+  await Promise.all(footballDataFinalScores.map(({ eventId, score, halftimeScore }) => saveFixtureScore(admin, eventId, score, halftimeScore)))
 
   const legacyEvents = apiFootballResult.data ?? []
   const eventsByLocalDate = new Map<string, typeof legacyEvents>()
