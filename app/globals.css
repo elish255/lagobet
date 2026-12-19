@@ -233,7 +233,11 @@
   body {
     @apply bg-background text-foreground font-sans;
     min-height: 100vh;
+    min-height: 100dvh;
     overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    touch-action: manipulation;
   }
   button, input {
     font: inherit;

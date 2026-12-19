@@ -36,7 +36,7 @@ export default function HotMatches({ matches }: { matches: HotMatch[] }) {
           <button key={name} type="button" aria-pressed={league === name} onClick={() => setLeague(name)} className={chipClass(league === name)}>{name}</button>
         ))}
       </div>
-      <ul className="no-scrollbar flex snap-x snap-mandatory gap-2 overflow-x-auto px-3 pb-1">
+      <ul className="no-scrollbar relative flex snap-x snap-mandatory gap-2 overflow-x-auto px-3 pb-1">
         {shown.map((match) => (
           <li key={match.id} className="flex w-[85%] max-w-80 shrink-0 snap-start flex-col gap-2 rounded-lg border border-border bg-surface p-2.5">
             <button type="button" onClick={match.onOpen} className="flex flex-col gap-2 text-left">
