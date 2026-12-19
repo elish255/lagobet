@@ -125,6 +125,7 @@ function shortBetId(id: string) {
 
 function payoutAmount(bet: HistoryBet) {
   if (bet.cashed_out_at) return bet.cashout_tzs ?? 0
+  if (bet.status === 'lost') return 0
   return bet.possible_payout_tzs
 }
 
