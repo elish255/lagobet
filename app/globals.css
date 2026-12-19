@@ -41,6 +41,8 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
   --color-header: var(--header);
+  --color-slip-header: var(--slip-header);
+  --color-slip-inactive: var(--slip-inactive);
   --color-mines-tile: var(--mines-tile);
   --color-popover-foreground: var(--foreground);
   --color-popover: var(--card);
@@ -80,6 +82,8 @@
   --primary: #e41827;
   --primary-foreground: #ffffff;
   --header: #e41827;
+  --slip-header: #343741;
+  --slip-inactive: #4c505a;
   --mines-tile: #0c8497;
   --brand-text: #c8101e;
   --brand-deep: #2a0a0d;
@@ -119,6 +123,8 @@
   --primary: #e41827;
   --primary-foreground: #ffffff;
   --header: #b3111d;
+  --slip-header: #343741;
+  --slip-inactive: #4c505a;
   --mines-tile: #126779;
   --brand-text: #ff5a66;
   --secondary: #39a0ff;
@@ -175,7 +181,7 @@
 @keyframes lagobet-sheet-up {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(100%);
   }
   to {
     opacity: 1;

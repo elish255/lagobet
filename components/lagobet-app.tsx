@@ -1207,8 +1207,8 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
 
         <aside id="bet-slip" aria-label="Betslip" className={`${slipOpen ? 'fixed inset-0 z-[60] flex' : 'hidden'} flex-col justify-end xl:sticky xl:inset-auto xl:top-13 xl:z-auto xl:flex xl:h-[calc(100vh-3.25rem)] xl:w-[320px] xl:shrink-0 xl:justify-start xl:border-l xl:border-border`}>
           <button type="button" tabIndex={-1} aria-hidden="true" onClick={closeSlip} className="absolute inset-0 bg-scrim/60 xl:hidden" />
-          <div role={slipOpen ? 'dialog' : undefined} aria-modal={slipOpen ? true : undefined} aria-label="Betslip" className="relative flex h-[min(84dvh,48rem)] max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] min-h-0 flex-col overflow-hidden rounded-t-2xl bg-background shadow-2xl motion-safe:animate-[lagobet-sheet-up_0.22s_ease-out] xl:h-full xl:max-h-none xl:rounded-none xl:shadow-none xl:animate-none">
-          <div className="flex shrink-0 items-center gap-2.5 bg-header px-3 py-2.5 text-on-media">
+          <div role={slipOpen ? 'dialog' : undefined} aria-modal={slipOpen ? true : undefined} aria-label="Betslip" className="relative flex h-[84dvh] max-h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] min-h-0 flex-col overflow-hidden rounded-t-2xl bg-background shadow-2xl motion-safe:animate-[lagobet-sheet-up_0.36s_cubic-bezier(0.22,1,0.36,1)] xl:h-full xl:max-h-none xl:rounded-none xl:shadow-none xl:animate-none">
+          <div className="flex shrink-0 items-center gap-2.5 bg-slip-header px-3 py-2.5 text-on-media">
             <span className="grid size-7 shrink-0 place-items-center rounded-full bg-on-media font-mono text-sm font-black text-header">{selections.length}</span>
             <h2 className="text-base font-extrabold tracking-tight">Betslip</h2>
             <button type="button" onClick={closeSlip} aria-label="Funga betslip" className="mx-auto grid size-8 place-items-center rounded-full text-on-media transition hover:bg-on-media/10 xl:hidden">
@@ -1225,11 +1225,11 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
             )}
           </div>
 
-          <div className="flex shrink-0 gap-1 bg-header px-2 pt-1" role="tablist" aria-label="Aina ya dau">
+          <div className="flex shrink-0 gap-1 bg-slip-header px-2 pt-1" role="tablist" aria-label="Aina ya dau">
             {(['single', 'multiple'] as const).map((mode) => {
               const active = mode === 'single' ? isSingleMode || selections.length === 1 : !isSingleMode && selections.length !== 1
               return (
-                <button key={mode} type="button" role="tab" aria-selected={active} onClick={() => { requestKey.current = null; setBetMode(mode) }} className={`h-10 flex-1 rounded-t-lg text-sm font-bold transition ${active ? 'bg-background text-foreground' : 'bg-on-media/10 text-on-media/80 hover:bg-on-media/15'}`}>
+                <button key={mode} type="button" role="tab" aria-selected={active} onClick={() => { requestKey.current = null; setBetMode(mode) }} className={`h-10 flex-1 rounded-t-lg text-sm font-bold transition ${active ? 'bg-background text-foreground' : 'bg-slip-inactive text-on-media/80 hover:bg-on-media/15'}`}>
                   {mode === 'single' ? 'Single' : 'Multiple'}
                 </button>
               )
@@ -1326,9 +1326,9 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
                 </ul>
 
                 {!isSingleMode && selections.length >= 1 && (
-                  <div className="mx-3 mt-3 overflow-hidden rounded-full bg-primary/15">
-                    <p className="relative px-3 py-1 text-center text-[11px] font-bold text-brand-text">
-                      <span className="absolute inset-y-0 left-0 rounded-full bg-primary/40" style={{ width: `${Math.min(100, selections.length * 20)}%` }} aria-hidden="true" />
+                  <div className="mx-3 mt-3 overflow-hidden rounded-full bg-up/15">
+                    <p className="relative px-3 py-1 text-center text-[11px] font-bold text-up">
+                      <span className="absolute inset-y-0 left-0 rounded-full bg-up/40" style={{ width: `${Math.min(100, selections.length * 20)}%` }} aria-hidden="true" />
                       <span className="relative">{selections.length >= 2 ? `Win bonus ${percentLabel(WIN_BONUS_RATE)} imewashwa` : 'Ongeza mechi 1 zaidi kupata win bonus'}</span>
                     </p>
                   </div>
@@ -1355,9 +1355,9 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
                     {winBonus > 0 && <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{`Win bonus ${percentLabel(WIN_BONUS_RATE)}`}</dt><dd className="font-mono font-bold tabular-nums text-up">{`+${money(winBonus)}`}</dd></div>}
                     <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{`Kodi ${percentLabel(WITHHOLDING_TAX_RATE)}`}</dt><dd className="font-mono font-bold tabular-nums">{`-${money(withholdingTax)}`}</dd></div>
                   </dl>
-                  <div className="flex items-baseline justify-between gap-3 rounded-md bg-primary/15 px-3 py-2.5">
+                  <div className="flex items-baseline justify-between gap-3 rounded-md bg-up/15 px-3 py-2.5">
                     <span className="text-sm font-extrabold">Utapata</span>
-                    <span className="font-mono text-lg font-bold tabular-nums">{money(payoutAfterTax)}</span>
+                    <span className="font-mono text-lg font-bold tabular-nums text-up">{money(payoutAfterTax)}</span>
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -1384,7 +1384,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
 
           {selections.length > 0 && (
             <div className="shrink-0 border-t border-border bg-card p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
-              <button type="button" onClick={placeBet} disabled={busy || unavailableSelections.length > 0} className={`flex h-13 w-full flex-col items-center justify-center rounded-lg transition disabled:cursor-not-allowed ${!user || canPlace ? 'bg-primary text-primary-foreground hover:brightness-105' : 'bg-odd text-muted-foreground'}`}>
+              <button type="button" onClick={placeBet} disabled={busy || unavailableSelections.length > 0} className={`flex h-13 w-full flex-col items-center justify-center rounded-lg transition disabled:cursor-not-allowed ${!user || canPlace ? 'bg-up text-on-media hover:brightness-105' : 'bg-odd text-muted-foreground'}`}>
                 <span className="text-base font-extrabold">{busy ? 'Inatumwa…' : user ? (isSingleMode ? `Weka dau ${selections.length}` : 'Weka dau') : 'Ingia ili kubeti'}</span>
                 {user && !busy && <span className="font-mono text-xs font-bold tabular-nums opacity-80">{money(totalStake)}</span>}
               </button>
@@ -1395,7 +1395,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
       </div>
 
       {!slipOpen && !menuOpen && (
-        <button type="button" onClick={openSlip} aria-label={`Fungua betslip, machaguo ${selections.length}${selections.length > 0 ? `, odds ${totalOdds.toFixed(2)}` : ''}`} className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-[45] flex size-15 flex-col items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xl ring-4 ring-primary/25 transition active:scale-95 xl:hidden">
+        <button type="button" onClick={openSlip} aria-label={`Fungua betslip, machaguo ${selections.length}${selections.length > 0 ? `, odds ${totalOdds.toFixed(2)}` : ''}`} className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-[45] flex size-15 flex-col items-center justify-center rounded-full bg-slip-header text-on-media shadow-xl ring-4 ring-slip-header/25 transition active:scale-95 xl:hidden">
           {selections.length > 0
             ? <span className="max-w-13 truncate font-mono text-sm font-bold tabular-nums">{totalOdds >= 1000 ? `${Math.round(totalOdds / 100) / 10}K` : totalOdds.toFixed(2)}</span>
             : <Ticket size={24} aria-hidden="true" />}
