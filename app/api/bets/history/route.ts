@@ -41,13 +41,18 @@ export async function GET() {
   const bets = data ?? []
   const selectionsByBet = bets.map((bet) => (bet.lagobet_bet_selections ?? []) as unknown as SelectionRow[])
   const eventIds = [...new Set(selectionsByBet.flat().map((selection) => selection.event_id))]
+  const admin = createAdminClient()
 
-  const { data: events } = eventIds.length > 0
-    ? await createAdminClient().from('lagobet_events').select('id, competition, home_team, away_team, starts_at').in('id', eventIds)
-    : { data: [] as EventRow[] }
-  const eventsById = new Map(((events ?? []) as EventRow[]).map((event) => [event.id, event]))
+  const [eventsResult, walletResult] = await Promise.all([
+    eventIds.length > 0
+      ? admin.from('lagobet_events').select('id, competition, home_team, away_team, starts_at').in('id', eventIds)
+      : Promise.resolve({ data: [] as EventRow[] }),
+    admin.from('lagobet_wallets').select('balance_tzs').eq('user_id', user.id).maybeSingle(),
+  ])
+  const eventsById = new Map(((eventsResult.data ?? []) as EventRow[]).map((event) => [event.id, event]))
 
   return NextResponse.json({
+    balanceTzs: walletResult.error || !walletResult.data ? null : Number(walletResult.data.balance_tzs),
     bets: bets.map(({ lagobet_bet_selections: _selections, ...bet }, index) => ({
       ...bet,
       selections: selectionsByBet[index].map((selection) => {

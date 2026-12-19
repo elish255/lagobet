@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import useSWR from 'swr'
-import { Check, ChevronLeft, ChevronRight, EyeOff, Home, Share2, Sparkles, Trophy, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, CircleHelp, EyeOff, Home, Share2, Sparkles, Trophy, WalletCards, X } from 'lucide-react'
 import BetCashout from '@/components/bet-cashout'
 import { useLiveScores } from '@/components/use-live-scores'
 import { requestSlipReuse, type ReuseSelection } from '@/lib/reuse-slip'
@@ -60,7 +60,7 @@ const resultStyles: Record<SelectionResult, { label: string; dot: string; text: 
   void: { label: 'Imefutwa', dot: 'border border-muted-foreground bg-transparent', text: 'text-muted-foreground', pill: 'border-border' },
 }
 
-async function fetchBetHistory(url: string): Promise<{ bets: HistoryBet[] }> {
+async function fetchBetHistory(url: string): Promise<{ bets: HistoryBet[]; balanceTzs: number | null }> {
   const response = await fetch(url, { cache: 'no-store' })
   const body = await response.json()
   if (!response.ok) throw new Error(body.error ?? 'Dau hazikupatikana kwa sasa.')
@@ -415,6 +415,7 @@ export default function MyBetsSheet({ open, onClose, initialBetId = null }: { op
   const [openFilter, setOpenFilter] = useState<OpenBetFilter>('all')
   const [selectedBetId, setSelectedBetId] = useState<string | null>(initialBetId)
   const [hideLost, setHideLost] = useState(false)
+  const [showCashoutHelp, setShowCashoutHelp] = useState(false)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const pathname = usePathname()
   const router = useRouter()
@@ -497,12 +498,25 @@ export default function MyBetsSheet({ open, onClose, initialBetId = null }: { op
         className="flex h-dvh w-full flex-col overflow-hidden bg-ticket-paper text-ticket-ink"
       >
         {!selectedBet && (
-          <header className="flex items-center justify-between gap-3 bg-ticket-summary px-4 py-4 text-on-media">
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-wider text-on-media/60">Lagobet</p>
-              <h2 id="my-bets-title" className="text-xl font-black">Dau zangu</h2>
+          <header className="flex items-center justify-between gap-2 bg-slip-header px-4 py-3 text-on-media">
+            <h2 id="my-bets-title" className="sr-only">Dau zangu</h2>
+            <button
+              type="button"
+              aria-expanded={showCashoutHelp}
+              aria-controls="cashout-help"
+              onClick={() => setShowCashoutHelp((visible) => !visible)}
+              className="inline-flex min-h-10 min-w-0 items-center gap-2 rounded-lg pr-1 text-left text-sm font-semibold transition hover:bg-on-media/10"
+            >
+              <CircleHelp aria-hidden="true" size={20} className="shrink-0" />
+              <span className="truncate">How to Cashout?</span>
+            </button>
+            <div role="group" className="flex shrink-0 items-center gap-2" aria-label="Salio la akaunti">
+              <WalletCards aria-hidden="true" size={20} className="text-on-media/80" />
+              <span className="text-base font-black tabular-nums text-brand-gold">
+                {typeof data?.balanceTzs === 'number' ? formatMoney(data.balanceTzs) : '—'}
+              </span>
             </div>
-            <button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Funga dirisha la dau" className="grid size-11 place-items-center rounded-lg transition hover:bg-on-media/10">
+            <button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Funga dirisha la dau" className="grid size-10 shrink-0 place-items-center rounded-lg transition hover:bg-on-media/10">
               <X aria-hidden="true" size={20} />
             </button>
           </header>
@@ -517,7 +531,7 @@ export default function MyBetsSheet({ open, onClose, initialBetId = null }: { op
                 role="tab"
                 aria-selected={tab === item.value}
                 onClick={() => setTab(item.value)}
-                className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-t-xl px-3 text-sm font-bold transition ${tab === item.value ? 'bg-ticket-paper text-ticket-ink' : 'text-on-media/70 hover:bg-on-media/10 hover:text-on-media'}`}
+                className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-t-xl px-3 text-sm font-bold transition ${tab === item.value ? 'bg-ticket-paper text-ticket-ink' : 'bg-slip-inactive text-on-media/75 hover:bg-on-media/15 hover:text-on-media'}`}
               >
                 {item.label}
                 {item.value === 'open' && openCount > 0 && (
@@ -528,11 +542,17 @@ export default function MyBetsSheet({ open, onClose, initialBetId = null }: { op
           </div>
         )}
 
+        {!selectedBet && showCashoutHelp && (
+          <p id="cashout-help" className="border-b border-on-media/10 bg-slip-header px-4 py-3 text-sm leading-relaxed text-on-media/80">
+            Cashout huonekana kwenye dau linalostahili tu wakati quote ya sasa inapatikana. Fungua tiketi ili kukagua na kuthibitisha kiasi kabla ya kuendelea.
+          </p>
+        )}
+
         {!selectedBet && tab === 'open' && (
           <div role="group" aria-label="Chuja dau zilizo wazi" className="flex gap-2 overflow-x-auto border-b border-ticket-ink/10 bg-ticket-paper px-4 py-3">
             {([
               { value: 'all', label: 'All' },
-              { value: 'cashout', label: 'Cashout' },
+              { value: 'cashout', label: 'Cashout Available' },
               { value: 'live', label: 'Live Games' },
             ] as const).map((item) => (
               <button
