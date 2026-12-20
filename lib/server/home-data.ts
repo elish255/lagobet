@@ -6,6 +6,7 @@ import { getOddsApiEvents } from '@/lib/server/the-odds-api'
 import { getPreMatchCorrectScoreEvents, getScheduledFootballEvents } from '@/lib/server/thestatsapi'
 import { getSportApiFootballEvents } from '@/lib/server/sportapi'
 import { getFootballDataEvents } from '@/lib/server/football-data'
+import { syncFinishedFixtureScores } from '@/lib/server/fixture-scores'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { liveScoreOverrideFields } from '@/lib/live-scores'
@@ -170,6 +171,9 @@ async function buildSharedFeed() {
     }
   })
   after(() => syncLiveMatchStates(sportmonksLiveMatches))
+  after(() => syncFinishedFixtureScores().catch((error) => {
+    console.error('[home-data] Fixture score sync failed:', error)
+  }))
 
   const statsApiCorrectScoreEvents = await getPreMatchCorrectScoreEvents(footballEvents)
   const footballSupplementalEvents = [...supplementalFootballEvents, ...statsApiCorrectScoreEvents]

@@ -1,5 +1,6 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { syncFinishedFixtureScores } from '@/lib/server/fixture-scores'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,6 +10,10 @@ export async function GET() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ results: [] }, { status: 401 })
+
+  after(() => syncFinishedFixtureScores().catch((error) => {
+    console.error('[bets/results] Fixture score sync failed:', error)
+  }))
 
   const { data, error } = await supabase
     .from('lagobet_bets')

@@ -24,10 +24,13 @@ const FINISHED_STATUSES = new Set(['FT', 'AET', 'PEN'])
 const LEGACY_FINISHED_STATUS = /finished|full.?time|after\s*(extra\s*time|penalt)/i
 const IDS_PER_REQUEST = 20
 const MAX_REQUESTS_PER_RUN = 3
-const MATCH_DURATION_MS = 110 * 60_000
-// API-Football's free plan allows 100 requests/day, so one instance syncs at most every 10 minutes.
-const MIN_INTERVAL_MS = 10 * 60_000
-const RESULT_CACHE_SECONDS = 900
+const MAX_LEGACY_MATCHES_PER_RUN = 20
+// 45 + 15 half-time + 45 minutes is the earliest a match can end, so providers are only asked after that.
+const MATCH_DURATION_MS = 100 * 60_000
+const MIN_INTERVAL_MS = 60_000
+// API-Football (api-sports) free plan allows 100 requests/day, so it keeps its own slower cadence.
+const API_SPORTS_MIN_INTERVAL_MS = 10 * 60_000
+const RESULT_CACHE_SECONDS = 60
 
 const MATCH_WINNER_NAME = /match winner|1x2|full ?time result/i
 const OVER_UNDER_NAME = /over\s*\/\s*under/i
@@ -50,6 +53,8 @@ const DOUBLE_CHANCE_SIDES: Record<string, Array<'home' | 'draw' | 'away'>> = {
 }
 
 let lastRunAt = 0
+let lastApiSportsRunAt = 0
+let runningSync: Promise<void> | null = null
 
 function isGoalCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 999
@@ -242,17 +247,6 @@ function parseExternalScore(value: unknown) {
   return null
 }
 
-function apiFootballLocalDate(value: string) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Africa/Dar_es_Salaam',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date(value))
-  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? ''
-  return `${part('year')}-${part('month')}-${part('day')}`
-}
-
 async function saveFixtureScore(admin: AdminClient, eventId: string, score: string, halftimeScore?: string | null) {
   const update = {
     score,
@@ -293,8 +287,9 @@ async function fetchFinishedScores(admin: AdminClient) {
   const eventIds = [...new Set(pending.map((row) => row.event_id as string))]
   const beforeKickoffCutoff = new Date(now - MATCH_DURATION_MS).toISOString()
   const oddsApiLookback = new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString()
+  const syncApiSports = now - lastApiSportsRunAt >= API_SPORTS_MIN_INTERVAL_MS
   const [apiSportsResult, apiFootballResult, oddsApiEventsResult, sportApiEventsResult, footballDataEventsResult] = await Promise.all([
-    getApiSportsKey()
+    getApiSportsKey() && syncApiSports
       ? admin.from('lagobet_events').select('id, provider_event_id, starts_at').in('id', eventIds).like('provider_event_id', 'apisports:%').lt('starts_at', beforeKickoffCutoff).order('starts_at', { ascending: true }).limit(IDS_PER_REQUEST * MAX_REQUESTS_PER_RUN)
       : Promise.resolve({ data: [] as { id: string; provider_event_id: string; starts_at: string }[], error: null }),
     getApiFootballComKey()
@@ -312,6 +307,7 @@ async function fetchFinishedScores(admin: AdminClient) {
   ])
 
   const apiSportsEvents = apiSportsResult.data ?? []
+  if (apiSportsEvents.length > 0) lastApiSportsRunAt = now
   const eventIdByFixture = new Map<string, string>()
   for (const event of apiSportsEvents) {
     const fixtureId = String(event.provider_event_id).slice('apisports:'.length)
@@ -344,34 +340,30 @@ async function fetchFinishedScores(admin: AdminClient) {
   const footballDataFinalScores = await fetchFootballDataFinalScores(footballDataEventsResult.data ?? [])
   await Promise.all(footballDataFinalScores.map(({ eventId, score, halftimeScore }) => saveFixtureScore(admin, eventId, score, halftimeScore)))
 
-  const legacyEvents = apiFootballResult.data ?? []
-  const eventsByLocalDate = new Map<string, typeof legacyEvents>()
-  for (const event of legacyEvents) {
-    const date = apiFootballLocalDate(event.starts_at)
-    eventsByLocalDate.set(date, [...(eventsByLocalDate.get(date) ?? []), event])
-  }
-  const dates = [...eventsByLocalDate.keys()].sort().reverse().slice(0, MAX_REQUESTS_PER_RUN)
-  for (const date of dates) {
+  const legacyEvents = (apiFootballResult.data ?? []).slice(0, MAX_LEGACY_MATCHES_PER_RUN)
+  await Promise.all(legacyEvents.map(async (event) => {
+    const matchId = String(event.provider_event_id).slice('apifootball:'.length)
+    if (!/^\d+$/.test(matchId)) return
     const fixtures = await fetchApiFootballCom<ApiFootballComEvent[]>({
       action: 'get_events',
-      from: date,
-      to: date,
+      match_id: matchId,
       timezone: 'Africa/Dar_es_Salaam',
     }, RESULT_CACHE_SECONDS)
-    if (!Array.isArray(fixtures)) continue
-    const eventIdByMatch = new Map((eventsByLocalDate.get(date) ?? []).map((event) => [
-      String(event.provider_event_id).slice('apifootball:'.length), event.id,
-    ]))
-    for (const fixture of fixtures) {
-      const eventId = eventIdByMatch.get(String(fixture.match_id ?? ''))
-      if (eventId) await saveLegacyFixtureScore(admin, eventId, fixture)
-    }
-  }
+    const fixture = Array.isArray(fixtures) ? fixtures.find((item) => String(item.match_id ?? '') === matchId) : null
+    if (fixture) await saveLegacyFixtureScore(admin, event.id, fixture)
+  }))
 }
 
-export async function syncFinishedFixtureScores() {
+async function runSync() {
   const admin = createAdminClient()
   await fetchFinishedScores(admin)
   await gradePendingSelections(admin)
   await settleCompletedBets(admin)
+}
+
+export function syncFinishedFixtureScores() {
+  runningSync ??= runSync().finally(() => {
+    runningSync = null
+  })
+  return runningSync
 }
