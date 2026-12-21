@@ -110,7 +110,7 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
 
   const tabs: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'create-match', label: 'Create Match', icon: CalendarPlus },
+    { id: 'create-match', label: 'Matches & Odds', icon: CalendarPlus },
     { id: 'markets', label: 'Masoko kwa mechi', icon: TicketCheck },
     { id: 'live', label: 'Scores za live', icon: Activity },
     { id: 'bets', label: 'Betslip za watumiaji', icon: Ticket },
@@ -192,7 +192,7 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
 
           <section aria-live="polite">
             {tab === 'overview' && <AdminOverviewPanel users={users} deposits={deposits} withdrawals={withdrawals} promos={promos} audit={audit} marketEvents={marketEvents} />}
-            {tab === 'create-match' && <AdminCreateMatchPanel />}
+            {tab === 'create-match' && <AdminCreateMatchPanel events={marketEvents} />}
             {tab === 'markets' && <AdminMarketsPanel events={marketEvents} />}
             {tab === 'live' && <AdminLiveScorePanel />}
             {tab === 'bets' && <AdminBetSettlementPanel />}
