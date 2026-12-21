@@ -307,6 +307,39 @@ function withoutStartedFixtures(feed: SharedFeed): SharedFeed {
   return { ...feed, events: feed.events.filter((event) => event.status === 'live' || new Date(event.starts_at).getTime() > now) }
 }
 
+async function appendAdminFixtures(feed: SharedFeed): Promise<SharedFeed> {
+  const admin = createAdminClient()
+  const { data } = await admin
+    .from('lagobet_events')
+    .select('id, sport, competition, home_team, away_team, starts_at, status, odds_home, odds_draw, odds_away, is_hot, is_boosted, minute, home_score, away_score, odds_markets, disabled_market_ids')
+    .like('provider_event_id', 'admin:%')
+    .eq('is_active', true)
+    .eq('is_demo', false)
+    .in('status', ['open', 'live'])
+    .order('starts_at', { ascending: true })
+    .limit(100)
+
+  if (!data?.length) return feed
+
+  const adminEvents: ListEvent[] = data.flatMap((event) => {
+    const kickoff = new Date(event.starts_at).getTime()
+    if (event.status !== 'live' && kickoff <= Date.now()) return []
+    const markets = Array.isArray(event.odds_markets) ? event.odds_markets : []
+    return [{
+      ...event,
+      odds_markets: markets.filter((market) => isListMarket(market, event.home_team, event.away_team)),
+      market_count: new Set(markets.map((market) => market.market_id)).size,
+      disabled_market_ids: Array.isArray(event.disabled_market_ids) ? event.disabled_market_ids : [],
+    } as ListEvent]
+  })
+  const events = [...feed.events]
+  for (const event of adminEvents) {
+    const duplicate = events.some((existing) => existing.id === event.id || isSameFootballFixture(existing, event))
+    if (!duplicate) events.push(event)
+  }
+  return { ...feed, events }
+}
+
 async function readCachedListFeed(): Promise<SharedFeed | null> {
   const admin = createAdminClient()
   const { data: cached } = await admin
@@ -329,13 +362,17 @@ async function readCachedListFeed(): Promise<SharedFeed | null> {
 }
 
 async function loadSharedFeed(): Promise<SharedFeed> {
+  let feed: SharedFeed
   if (memoryFeed) {
     if (Date.now() - memoryFeed.at > MEMORY_FRESH_MS) after(() => readCachedListFeed())
-    return withoutStartedFixtures(memoryFeed.feed)
+    feed = withoutStartedFixtures(memoryFeed.feed)
+  } else {
+    const cached = await readCachedListFeed()
+    feed = cached
+      ? withoutStartedFixtures(cached)
+      : (await refreshFeedCache()) ?? toListFeed(await buildSharedFeed())
   }
-  const cached = await readCachedListFeed()
-  if (cached) return withoutStartedFixtures(cached)
-  return (await refreshFeedCache()) ?? toListFeed(await buildSharedFeed())
+  return appendAdminFixtures(feed)
 }
 
 export async function loadFeedLiveEvents() {
