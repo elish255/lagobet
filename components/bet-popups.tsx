@@ -19,8 +19,8 @@ function Modal({ labelledBy, onClose, children }: { labelledBy: string; onClose:
   }, [onClose])
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-background/80 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-labelledby={labelledBy} onClick={(event) => event.stopPropagation()} className="relative flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-border bg-card shadow-2xl motion-safe:animate-in motion-safe:slide-in-from-bottom-8 sm:rounded-2xl">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-labelledby={labelledBy} onClick={(event) => event.stopPropagation()} className="relative flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl motion-safe:animate-in motion-safe:zoom-in-95">
         <button ref={closeRef} type="button" onClick={onClose} aria-label={t('Funga')} className="absolute right-3 top-3 z-10 grid size-9 place-items-center rounded-full bg-background/60 text-foreground transition hover:bg-background">
           <X size={18} />
         </button>
@@ -160,17 +160,18 @@ export function BetResultWatcher({ enabled }: { enabled: boolean }) {
   const won = shown.status === 'won'
   return (
     <Modal labelledBy="bet-result-title" onClose={dismiss}>
-      <div className={`flex flex-col items-center gap-3 px-6 pb-7 pt-9 text-center ${won ? 'bg-primary text-primary-foreground' : 'bg-background text-foreground'}`}>
-        <span className={`grid size-16 place-items-center rounded-full motion-safe:animate-in motion-safe:zoom-in-50 ${won ? 'bg-primary-foreground text-primary' : 'bg-crash/15 text-crash'}`}>
+      <div className={`relative flex flex-col items-center gap-3 px-6 pb-7 pt-10 text-center ${won ? 'bg-[#17191d] text-white' : 'bg-background text-foreground'}`}>
+        <span className="pointer-events-none absolute inset-x-0 top-16 h-56 bg-[radial-gradient(ellipse_at_center,rgba(245,210,88,0.23),transparent_68%)]" aria-hidden="true" />
+        <span className={`relative grid size-16 place-items-center rounded-full motion-safe:animate-in motion-safe:zoom-in-50 ${won ? 'bg-amber-300 text-amber-950 shadow-[0_0_36px_rgba(245,210,88,0.42)]' : 'bg-crash/15 text-crash'}`}>
           {won ? <Trophy size={34} /> : <Frown size={34} />}
         </span>
-        <h2 id="bet-result-title" className="text-2xl font-black uppercase tracking-wide">{won ? t('Hongera! Umeshinda') : t('Mkeka umechanika')}</h2>
+        <h2 id="bet-result-title" className="relative text-2xl font-black uppercase tracking-wide">{won ? t('Hongera! Umeshinda') : t('Mkeka umechanika')}</h2>
         {won ? (
-          <p className="text-4xl font-black tabular-nums motion-safe:animate-in motion-safe:fade-in">{money(shown.payout)}</p>
+          <p className="relative text-4xl font-black tabular-nums text-amber-300 motion-safe:animate-in motion-safe:fade-in">{money(shown.payout)}</p>
         ) : (
           <p className="max-w-64 text-sm leading-relaxed text-muted-foreground">{t('Usikate tamaa. Mechi moja au zaidi haikwenda kama ulivyotarajia.')}</p>
         )}
-        <p className={`text-xs font-bold ${won ? 'text-primary-foreground/85' : 'text-muted-foreground'}`}>{t('Tiketi')} #{shown.id.slice(0, 8).toUpperCase()}</p>
+        <p className={`relative text-xs font-bold ${won ? 'text-white/75' : 'text-muted-foreground'}`}>{t('Tiketi')} #{shown.id.slice(0, 8).toUpperCase()}</p>
       </div>
       <div className="flex flex-col gap-4 p-5">
         <dl className="grid grid-cols-3 gap-2 text-center">
@@ -181,7 +182,7 @@ export function BetResultWatcher({ enabled }: { enabled: boolean }) {
         {won && <p className="text-center text-sm text-muted-foreground">{t('Ushindi umeingizwa kwenye pochi yako.')}</p>}
         <div className="grid grid-cols-2 gap-2">
           <Link href="/account" onClick={dismiss} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-border px-4 text-sm font-bold transition hover:border-primary"><Ticket size={16} /> {t('Dau zangu')}</Link>
-          <button type="button" onClick={dismiss} className="min-h-12 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground transition hover:brightness-110">{won ? t('Beti tena') : t('Jaribu tena')}</button>
+          <button type="button" onClick={dismiss} className={`min-h-12 rounded-lg px-4 text-sm font-black text-white transition hover:brightness-110 ${won ? 'bg-[#07963d]' : 'bg-primary'}`}>{won ? t('Beti tena') : t('Jaribu tena')}</button>
         </div>
       </div>
     </Modal>
