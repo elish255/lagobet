@@ -10,10 +10,10 @@ export async function GET() {
   if (error || !admin) return fail('Huduma ya admin haipatikani.', 503)
   if (!user) return fail('Ingia kwanza.', 401)
   if (!isAdmin) return fail('Huna ruhusa.', 403)
-  const { data, error: dbError } = await admin.from('lagobet_admin_simulated_matches')
-    .select('*').order('starts_at', { ascending: true }).limit(100)
+  const { data, count, error: dbError } = await admin.from('lagobet_admin_simulated_matches')
+    .select('*', { count: 'exact' }).order('starts_at', { ascending: true }).limit(100)
   if (dbError) return fail('Mechi hazikupatikana. Hakikisha migration ime-run.', 503)
-  return NextResponse.json({ matches: data ?? [] })
+  return NextResponse.json({ matches: data ?? [], count: count ?? data?.length ?? 0 })
 }
 
 export async function POST(request: NextRequest) {

@@ -13,6 +13,7 @@ const labelClass = 'grid gap-1.5 text-xs font-bold text-muted-foreground'
 
 export default function AdminCreateMatchPanel() {
   const [matches, setMatches] = useState<Match[]>([])
+  const [matchCount, setMatchCount] = useState(0)
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [notice, setNotice] = useState('')
@@ -35,6 +36,7 @@ export default function AdminCreateMatchPanel() {
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Mechi hazikupatikana.')
       setMatches(result.matches ?? [])
+      setMatchCount(Number.isInteger(result.count) ? result.count : (result.matches ?? []).length)
     } catch (e) { setNotice(e instanceof Error ? e.message : 'Imeshindikana kupakia mechi.') }
     finally { setLoading(false) }
   }
@@ -92,7 +94,7 @@ export default function AdminCreateMatchPanel() {
       {notice && <p role="status" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm">{notice}</p>}
     </section>
     <section className="rounded-xl border border-border bg-card p-5 shadow-sm">
-      <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-black">Mechi zilizoundwa</h2><button onClick={() => void load()} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-bold"><RefreshCw className="size-4"/>Refresh</button></div>
+      <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-black">Mechi zilizoundwa ({matchCount.toLocaleString('sw-TZ')})</h2><button onClick={() => void load()} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-bold"><RefreshCw className="size-4"/>Refresh</button></div>
       {loading ? <p className="mt-4 text-sm text-muted-foreground">Inapakia…</p> : matches.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna mechi zilizoundwa.</p> : <div className="mt-4 grid gap-3">{matches.map(m => <article key={m.id} className="rounded-lg border border-border bg-background p-4"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{m.home_team} vs {m.away_team}</strong><span className="rounded-full bg-amber-500/10 px-2 py-1 text-xs font-black text-amber-800">SIMULATED</span></div><p className="mt-1 text-xs text-muted-foreground">{m.competition} · {new Date(m.starts_at).toLocaleString('sw-TZ',{timeZone:'Africa/Dar_es_Salaam'})}</p><p className="mt-2 text-sm">HT {m.first_half_home}–{m.first_half_away} · FT {m.full_time_home}–{m.full_time_away}</p></article>)}</div>}
     </section>
   </div>
