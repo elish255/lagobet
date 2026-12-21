@@ -12,6 +12,9 @@ import SiteHeader from '@/components/home/site-header'
 import TeamCrest from '@/components/home/team-crest'
 import LiveMatchView from '@/components/home/live-match-view'
 import LoadMore from '@/components/home/load-more'
+import LivePreview, { type LivePreviewMatch } from '@/components/home/live-preview'
+import MatchTags from '@/components/home/match-tags'
+import { matchShortId } from '@/lib/match-id'
 import { OddsValue, type OddsMovement } from '@/components/home/market-odds'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { CalendarDays, ChevronDown, ChevronRight, Lock, Search, ShieldCheck, Ticket, Trash2, X } from 'lucide-react'
@@ -474,7 +477,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
     const query = eventSearch.trim().toLocaleLowerCase()
     const today = dayKey(new Date().toISOString())
     return sportEvents.filter((event) => {
-      if (query && !`${event.home_team} ${event.away_team} ${event.competition}`.toLocaleLowerCase().includes(query)) return false
+      if (query && !`${event.home_team} ${event.away_team} ${event.competition} ${matchShortId(event.id)}`.toLocaleLowerCase().includes(query)) return false
       if (timeFilter === 'all' || event.status === 'live') return true
       if (timeFilter === 'today') return dayKey(event.starts_at) === today
       const kickoff = new Date(event.starts_at).getTime()
@@ -482,7 +485,11 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
     })
   }, [eventSearch, sportEvents, timeFilter, clockNow])
   const shownEvents = useMemo(() => {
-    const filtered = activeTab === 'live' ? searchedEvents.filter((event) => event.status === 'live') : searchedEvents
+    const filtered = activeTab === 'live'
+      ? searchedEvents.filter((event) => event.status === 'live')
+      : activeTab === 'all' && !eventSearch.trim()
+        ? searchedEvents.filter((event) => event.status !== 'live')
+        : searchedEvents
     return [...filtered].sort((left, right) => {
       if (left.status !== right.status) return left.status === 'live' ? -1 : 1
       if (sortMode === 'popular') {
@@ -495,7 +502,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
       if (competitionOrder !== 0) return competitionOrder
       return left.home_team.localeCompare(right.home_team)
     })
-  }, [activeTab, searchedEvents, sortMode])
+  }, [activeTab, eventSearch, searchedEvents, sortMode])
   const listResetKey = `${activeTab}|${sortMode}|${sportFilter}|${eventSearch}|${timeFilter}`
   const marketColumns = LIST_MARKET_TABS.find((tab) => tab.key === marketTab)?.columns ?? ['1', 'X', '2']
   const [visibleState, setVisibleState] = useState({ key: listResetKey, count: LIST_PAGE_SIZE })
@@ -1080,6 +1087,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
       if (outcomes.length < 2) return []
       return [{
         id: event.id,
+        shortId: matchShortId(event.id),
         competition: event.competition,
         home: event.home_team,
         away: event.away_team,
@@ -1099,9 +1107,53 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
       }]
     })
 
+  const liveFootball = scheduleEvents.filter((event) => event.status === 'live' && event.sport === 'football')
+  const livePreviewMatches: LivePreviewMatch[] = liveFootball.slice(0, 3).map((event) => {
+    const disabled = new Set(event.disabled_market_ids ?? [])
+    const result = (event.odds_markets ?? []).filter((market) => !disabled.has(market.market_id) && matchesMarketCategory('result', market))
+    const firstMarket = result[0]
+    const byLabel = new Map<string, OddsMarket>()
+    for (const market of result) {
+      if (!firstMarket || market.market_id !== firstMarket.market_id || market.market_name !== firstMarket.market_name) continue
+      const label = outcomeShortLabel(event, market.outcome)
+      if (outcomeRank(label) < 3 && !byLabel.has(label)) byLabel.set(label, market)
+    }
+    return {
+      id: event.id,
+      minuteLabel: liveMinuteLabel(event, liveClock),
+      period: event.minute == null ? '' : event.minute <= 45 ? 'H1' : 'H2',
+      competition: event.competition,
+      home: event.home_team,
+      away: event.away_team,
+      homeScore: event.home_score ?? null,
+      awayScore: event.away_score ?? null,
+      marketCount: marketTotal(event),
+      outcomes: ['1', 'X', '2'].map((label) => {
+        const market = byLabel.get(label)
+        if (!market) return null
+        return {
+          key: `${market.market_id}:${market.outcome}`,
+          label,
+          odds: market.odds,
+          movement: oddsMovements[oddsKey(event.id, market)],
+          selected: isSelected(event, market),
+          locked: isLockedLiveOutcome(event, market),
+          onToggle: () => toggleSelection(event, market),
+        }
+      }),
+      onOpen: () => openLiveMatch(event.id),
+    }
+  })
+
+  function openSearch() {
+    setSearchOpen(true)
+    scrollToMatches()
+    window.setTimeout(() => document.getElementById('event-search')?.focus(), 350)
+  }
+
   return (
     <div className="min-h-dvh bg-background text-foreground">
-      <SiteHeader signedIn={signedIn} balanceLabel={balanceLabel} onMenu={() => setMenuOpen(true)} onHome={goHome} onSearch={() => { setSearchOpen(true); scrollToMatches(); window.setTimeout(() => document.getElementById('event-search')?.focus(), 350) }} />
+      <SiteHeader signedIn={signedIn} balanceLabel={balanceLabel} onMenu={() => setMenuOpen(true)} onHome={goHome} onSearch={openSearch} />
 
       <div className="flex">
         <aside className="no-scrollbar sticky top-13 hidden h-[calc(100vh-3.25rem)] w-[220px] shrink-0 overflow-y-auto border-r border-border bg-card xl:block" aria-label="Urambazaji wa pembeni">
@@ -1136,7 +1188,8 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
           {activeTab === 'all' && (
             <>
               <HomeTop liveCount={liveCount} quickLinks={quickLinks} onAllSports={() => setMenuOpen(true)} onLive={() => navigateToTab('live')} onLoadCode={openLoadCode} />
-              <HotMatches matches={hotMatches} />
+              <HotMatches matches={hotMatches} publishedCode={publishedSlipCode} onLoadCode={openLoadCode} onSearch={openSearch} />
+              <LivePreview matches={livePreviewMatches} total={liveFootball.length} onAll={() => navigateToTab('live')} />
             </>
           )}
           <section id="matches" className="scroll-mt-13" aria-labelledby="matches-heading">
@@ -1213,11 +1266,13 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
                       return (
                         <li key={event.id} className="border-b border-border px-3 py-2">
                           <div className="flex items-center gap-2 text-[11px]">
+                            <MatchTags isHot={event.is_hot === true} isBoosted={event.is_boosted === true} />
                             {isLive ? (
                               <span className="font-mono font-bold tabular-nums text-up">{liveMinuteLabel(event, liveClock)}</span>
                             ) : (
                               <span className="font-mono font-bold tabular-nums text-foreground">{kickoffTime}</span>
                             )}
+                            <span className="shrink-0 text-muted-foreground">{`ID ${matchShortId(event.id)}`}</span>
                             <span className="min-w-0 truncate text-muted-foreground">{event.competition}</span>
                           </div>
                           <div className="mt-1 flex items-center gap-2">
