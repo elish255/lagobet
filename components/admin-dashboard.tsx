@@ -14,7 +14,8 @@ import AdminAviatorPanel from '@/components/admin-aviator-panel'
 import AdminJackpotPanel from '@/components/admin-jackpot-panel'
 import AdminBetSettlementPanel from '@/components/admin-bet-settlement-panel'
 import AdminLiveScorePanel from '@/components/admin-live-score-panel'
-import { Activity, BadgePercent, LayoutDashboard, LogOut, Plane, ReceiptText, RefreshCw, Search, SlidersHorizontal, Ticket, TicketCheck, Trophy, UsersRound, Wallet } from 'lucide-react'
+import AdminCreateMatchPanel from '@/components/admin-create-match-panel'
+import { Activity, BadgePercent, CalendarPlus, LayoutDashboard, LogOut, Plane, ReceiptText, RefreshCw, Search, SlidersHorizontal, Ticket, TicketCheck, Trophy, UsersRound, Wallet } from 'lucide-react'
 
 export type AdminUser = {
   id: string
@@ -62,7 +63,7 @@ export type AdminAviatorBet = {
   created_at: string
 }
 
-type Tab = 'overview' | 'markets' | 'live' | 'bets' | 'jackpot' | 'aviator' | 'users' | 'payments' | 'wallet' | 'promos' | 'settings'
+type Tab = 'overview' | 'create-match' | 'markets' | 'live' | 'bets' | 'jackpot' | 'aviator' | 'users' | 'payments' | 'wallet' | 'promos' | 'settings'
 
 export default function AdminDashboard({ adminPhone, users, deposits, withdrawals, promos, audit, marketEvents, aviatorRounds, aviatorBets }: {
   adminPhone: string
@@ -109,6 +110,7 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
 
   const tabs: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'create-match', label: 'Create Match', icon: CalendarPlus },
     { id: 'markets', label: 'Masoko kwa mechi', icon: TicketCheck },
     { id: 'live', label: 'Scores za live', icon: Activity },
     { id: 'bets', label: 'Betslip za watumiaji', icon: Ticket },
@@ -122,7 +124,7 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
   ]
   const tabGroups: { label: string; ids: Tab[] }[] = [
     { label: 'Dashibodi', ids: ['overview'] },
-    { label: 'Uchezaji', ids: ['markets', 'live', 'bets', 'jackpot', 'aviator', 'users'] },
+    { label: 'Uchezaji', ids: ['create-match', 'markets', 'live', 'bets', 'jackpot', 'aviator', 'users'] },
     { label: 'Fedha', ids: ['payments', 'wallet'] },
     { label: 'Ukuaji', ids: ['promos'] },
     { label: 'Mipangilio', ids: ['settings'] },
@@ -190,6 +192,7 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
 
           <section aria-live="polite">
             {tab === 'overview' && <AdminOverviewPanel users={users} deposits={deposits} withdrawals={withdrawals} promos={promos} audit={audit} marketEvents={marketEvents} />}
+            {tab === 'create-match' && <AdminCreateMatchPanel />}
             {tab === 'markets' && <AdminMarketsPanel events={marketEvents} />}
             {tab === 'live' && <AdminLiveScorePanel />}
             {tab === 'bets' && <AdminBetSettlementPanel />}
