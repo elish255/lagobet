@@ -1250,6 +1250,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
                     {isAdmin ? (
                       <>
                         <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Mkeka uliotangazwa</p>
+                        <p className="mt-2 text-sm font-extrabold text-foreground">{slipResultLabels[publishedSlipResult]}</p>
                         <button type="button" onClick={() => applySharedSelections(publishedSlip)} disabled={bookingBusy} className="mt-3 min-h-11 w-full rounded-xl border border-primary px-4 text-sm font-extrabold text-brand-text transition hover:bg-primary/10 disabled:opacity-60">Pakia chaguo</button>
                       </>
                     ) : (
