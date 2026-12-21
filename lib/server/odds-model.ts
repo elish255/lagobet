@@ -144,7 +144,7 @@ export function buildEstimatedCorrectScoreMarkets(
       const odds = price(grid[home][away], MARGIN.correctScore, MAX_CORRECT_SCORE_ODDS)
       if (odds) markets.push({
         market_id: 10,
-        market_name: 'Correct Score (Odds za Makadirio)',
+        market_name: 'Correct Score',
         outcome: `${currentHomeScore + home}:${currentAwayScore + away}`,
         odds,
       })
