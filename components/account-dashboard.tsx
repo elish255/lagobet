@@ -10,7 +10,7 @@ import { DEFAULT_DEPOSIT_LIMITS, fetchPublicSettings, type PublicSettings } from
 import type { JackpotEntrySummary } from '@/lib/jackpot'
 import WalletTransactions from '@/components/wallet-transactions'
 import MyBetsSheet from '@/components/my-bets-sheet'
-import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, Eye, EyeOff, History, LogOut, ReceiptText, Settings, ShieldCheck } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, Eye, EyeOff, History, LogOut, ReceiptText, Settings, ShieldCheck, Trash2 } from 'lucide-react'
 
 const providers = ['Tigo', 'Airtel', 'Halopesa', 'Azampesa', 'Mpesa'] as const
 const fullNamePattern = /^[\p{L}\p{M}][\p{L}\p{M}'’.-]*(?:\s+[\p{L}\p{M}][\p{L}\p{M}'’.-]*)+$/u
@@ -50,6 +50,9 @@ function isOpenBet(bet: Bet) {
 export default function AccountDashboard({ phone, fullName, displayName, username, referralCode, balance, deposits, withdrawals, bets, transactions, jackpotEntries }: Props) {
   const [betTab, setBetTab] = useState<BetTab>('open')
   const [selectedBetId, setSelectedBetId] = useState<string | null>(null)
+  const [selectedHistoryBetIds, setSelectedHistoryBetIds] = useState<string[]>([])
+  const [removingHistoryBets, setRemovingHistoryBets] = useState(false)
+  const [betHistoryMessage, setBetHistoryMessage] = useState('')
   const closeBetSheet = useCallback(() => setSelectedBetId(null), [])
   const [openJackpotId, setOpenJackpotId] = useState<string | null>(null)
   const visibleBets = betTab === 'jackpot' ? [] : bets.filter((bet) => (betTab === 'open' ? isOpenBet(bet) : !isOpenBet(bet)))
@@ -75,6 +78,31 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   const router = useRouter()
   const { data: settings } = useSWR<PublicSettings>('/api/settings', fetchPublicSettings, { refreshInterval: 15_000, revalidateOnFocus: true })
   const depositLimits = settings?.deposit ?? DEFAULT_DEPOSIT_LIMITS
+
+  async function removeSelectedHistoryBets() {
+    if (selectedHistoryBetIds.length === 0 || removingHistoryBets) return
+    setRemovingHistoryBets(true)
+    setBetHistoryMessage('')
+    try {
+      const response = await fetch('/api/bets/history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ betIds: selectedHistoryBetIds }),
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        setBetHistoryMessage(result.error ?? 'Imeshindikana kuondoa dau kwenye historia.')
+        return
+      }
+      setSelectedHistoryBetIds([])
+      setBetHistoryMessage('Dau ulizochagua zimeondolewa kwenye mwonekano wa historia. Rekodi za miamala zimehifadhiwa.')
+      router.refresh()
+    } catch {
+      setBetHistoryMessage('Imeshindikana kuondoa dau kwenye historia. Jaribu tena.')
+    } finally {
+      setRemovingHistoryBets(false)
+    }
+  }
 
   async function startDeposit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -371,13 +399,31 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
           <h2 className="text-xl font-black">Dau zangu</h2>
           <div role="tablist" aria-label="Aina ya dau" className="mt-4 grid grid-cols-3 border-b border-border">
             {betTabs.map((tab) => (
-              <button key={tab.value} type="button" role="tab" id={`bet-tab-${tab.value}`} aria-selected={betTab === tab.value} aria-controls="bets-tabpanel" onClick={() => setBetTab(tab.value)} className={`min-h-11 border-b-2 text-sm font-bold uppercase tracking-wide ${betTab === tab.value ? 'border-primary bg-primary text-primary-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>{tab.label}</button>
+              <button key={tab.value} type="button" role="tab" id={`bet-tab-${tab.value}`} aria-selected={betTab === tab.value} aria-controls="bets-tabpanel" onClick={() => { setBetTab(tab.value); setSelectedHistoryBetIds([]); setBetHistoryMessage('') }} className={`min-h-11 border-b-2 text-sm font-bold uppercase tracking-wide ${betTab === tab.value ? 'border-primary bg-primary text-primary-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>{tab.label}</button>
             ))}
           </div>
+          {betTab === 'settled' && visibleBets.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background p-3">
+              <div className="flex flex-col gap-1">
+                <span className="text-sm font-semibold">Chagua dau za kuondoa</span>
+                <span className="text-xs leading-relaxed text-muted-foreground">Dau litaondoka kwenye mwonekano huu tu; rekodi za fedha na ukaguzi zitabaki.</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => setSelectedHistoryBetIds(selectedHistoryBetIds.length === visibleBets.length ? [] : visibleBets.map((bet) => bet.id))} className="min-h-10 rounded-lg border border-border px-3 text-sm font-semibold hover:bg-card">
+                  {selectedHistoryBetIds.length === visibleBets.length ? 'Ondoa chaguo' : 'Chagua yote'}
+                </button>
+                <button type="button" onClick={removeSelectedHistoryBets} disabled={selectedHistoryBetIds.length === 0 || removingHistoryBets} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-destructive px-3 text-sm font-bold text-destructive-foreground disabled:cursor-not-allowed disabled:opacity-50">
+                  <Trash2 aria-hidden="true" size={16} />
+                  {removingHistoryBets ? 'Inafuta…' : `Futa (${selectedHistoryBetIds.length})`}
+                </button>
+              </div>
+            </div>
+          )}
+          {betHistoryMessage && <p role="status" aria-live="polite" className="mt-3 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{betHistoryMessage}</p>}
           <div id="bets-tabpanel" role="tabpanel" aria-labelledby={`bet-tab-${betTab}`}>
             {betTab === 'jackpot' ? (
               jackpotEntries.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">{betTabs.find((tab) => tab.value === betTab)?.emptyMessage}</p> : <ul className="mt-4 divide-y divide-border">{jackpotEntries.map((entry) => <li key={entry.id}><button type="button" aria-expanded={openJackpotId === entry.id} onClick={() => setOpenJackpotId(openJackpotId === entry.id ? null : entry.id)} className="flex w-full items-center justify-between gap-4 py-3 text-left hover:bg-background"><div><p className="text-sm font-bold">{entry.jackpot_title}</p><p className="mt-1 text-sm text-muted-foreground">Dau {formatMoney(entry.stake_tzs)} · Sahihi {entry.correct_count ?? 0}/{entry.picks.length} · {formatDate(entry.created_at)}</p></div><div className="text-right"><span className={`text-sm font-semibold ${entry.status === 'won' ? 'text-primary' : entry.status === 'lost' ? 'text-crash' : ''}`}>{jackpotStatusLabels[entry.status]}</span>{entry.status === 'won' && <p className="mt-1 text-sm font-semibold text-primary">+{formatMoney(entry.payout_tzs)}</p>}</div></button>{openJackpotId === entry.id && <ol className="mb-3 space-y-2 rounded-lg bg-background p-3">{entry.picks.map((pick) => { const match = entry.matches?.find((item) => item.id === pick.event_id); return <li key={pick.event_id} className="flex items-center justify-between gap-4 text-sm"><span>{match ? `${match.home_team} vs ${match.away_team}` : pick.event_id}</span><span className="font-bold">{pick.pick}</span></li> })}</ol>}</li>)}</ul>
-            ) : visibleBets.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">{betTabs.find((tab) => tab.value === betTab)?.emptyMessage}</p> : <ul className="mt-4 divide-y divide-border">{visibleBets.map((bet) => <li key={bet.id}><button type="button" onClick={() => setSelectedBetId(bet.id)} className="flex w-full items-center justify-between gap-4 py-3 text-left hover:bg-background"><div><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p>{bet.cashed_out_at && <p className="mt-1 text-sm font-semibold text-primary">Umelipwa kwa cash out: {formatMoney(bet.cashout_tzs ?? 0)}</p>}</div><span className={`text-sm font-semibold ${bet.status === 'won' ? 'text-primary' : bet.status === 'lost' ? 'text-crash' : ''}`}>{bet.cashed_out_at ? 'Cash out' : betStatusLabels[bet.status] ?? bet.status}</span></button></li>)}</ul>}
+            ) : visibleBets.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">{betTabs.find((tab) => tab.value === betTab)?.emptyMessage}</p> : <ul className="mt-4 divide-y divide-border">{visibleBets.map((bet) => <li key={bet.id} className="flex items-center gap-3 py-2">{betTab === 'settled' && <input type="checkbox" checked={selectedHistoryBetIds.includes(bet.id)} onChange={(event) => setSelectedHistoryBetIds((current) => event.target.checked ? [...current, bet.id] : current.filter((id) => id !== bet.id))} aria-label={`Chagua dau la ${formatMoney(bet.stake_tzs)} la tarehe ${formatDate(bet.created_at)}`} className="size-5 shrink-0 accent-primary" />}<button type="button" onClick={() => setSelectedBetId(bet.id)} className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-4 rounded-lg px-2 text-left hover:bg-background"><div className="min-w-0"><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p>{bet.cashed_out_at && <p className="mt-1 text-sm font-semibold text-primary">Umelipwa kwa cash out: {formatMoney(bet.cashout_tzs ?? 0)}</p>}</div><span className={`shrink-0 text-sm font-semibold ${bet.status === 'won' ? 'text-primary' : bet.status === 'lost' ? 'text-crash' : ''}`}>{bet.cashed_out_at ? 'Cash out' : betStatusLabels[bet.status] ?? bet.status}</span></button></li>)}</ul>}
           </div>
         </article>
         <WalletTransactions transactions={transactions} />

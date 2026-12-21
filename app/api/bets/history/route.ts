@@ -39,7 +39,14 @@ export async function GET() {
   if (error) return NextResponse.json({ error: 'Dau hazikupatikana kwa sasa.' }, { status: 500 })
 
   const bets = data ?? []
-  const selectionsByBet = bets.map((bet) => (bet.lagobet_bet_selections ?? []) as unknown as SelectionRow[])
+  const { data: hiddenRows, error: hiddenError } = await supabase
+    .from('lagobet_bet_history_hidden')
+    .select('bet_id')
+    .eq('user_id', user.id)
+  if (hiddenError) return NextResponse.json({ error: 'Historia ya dau haikupatikana kwa sasa.' }, { status: 500 })
+  const hiddenBetIds = new Set((hiddenRows ?? []).map((row) => row.bet_id))
+  const visibleBets = bets.filter((bet) => !hiddenBetIds.has(bet.id))
+  const selectionsByBet = visibleBets.map((bet) => (bet.lagobet_bet_selections ?? []) as unknown as SelectionRow[])
   const eventIds = [...new Set(selectionsByBet.flat().map((selection) => selection.event_id))]
   const admin = createAdminClient()
 
@@ -53,7 +60,7 @@ export async function GET() {
 
   return NextResponse.json({
     balanceTzs: walletResult.error || !walletResult.data ? null : Number(walletResult.data.balance_tzs),
-    bets: bets.map(({ lagobet_bet_selections: _selections, ...bet }, index) => ({
+    bets: visibleBets.map(({ lagobet_bet_selections: _selections, ...bet }, index) => ({
       ...bet,
       selections: selectionsByBet[index].map((selection) => {
         const event = eventsById.get(selection.event_id)
@@ -72,4 +79,52 @@ export async function GET() {
       }),
     })),
   })
+}
+
+export async function POST(request: Request) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'Ingia kwanza.' }, { status: 401 })
+
+  const body = await request.json().catch(() => null) as { betIds?: unknown } | null
+  if (!body || !Array.isArray(body.betIds) || body.betIds.length < 1 || body.betIds.length > 200) {
+    return NextResponse.json({ error: 'Chagua dau 1 hadi 200.' }, { status: 400 })
+  }
+
+  const betIds = [...new Set(body.betIds)]
+  if (betIds.some((id) => typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))) {
+    return NextResponse.json({ error: 'Orodha ya dau si sahihi.' }, { status: 400 })
+  }
+
+  const { data: ownedBets, error: betsError } = await supabase
+    .from('lagobet_bets')
+    .select('id, status, cashed_out_at')
+    .eq('user_id', user.id)
+    .in('id', betIds as string[])
+  if (betsError) return NextResponse.json({ error: 'Imeshindikana kuthibitisha dau.' }, { status: 500 })
+  if ((ownedBets ?? []).length !== betIds.length) {
+    return NextResponse.json({ error: 'Baadhi ya dau hazipatikani.' }, { status: 404 })
+  }
+  if ((ownedBets ?? []).some((bet) => bet.status === 'placed' && !bet.cashed_out_at)) {
+    return NextResponse.json({ error: 'Dau zilizo wazi haziwezi kuondolewa kwenye historia.' }, { status: 400 })
+  }
+
+  const { data: existingRows, error: existingError } = await supabase
+    .from('lagobet_bet_history_hidden')
+    .select('bet_id')
+    .eq('user_id', user.id)
+    .in('bet_id', betIds as string[])
+  if (existingError) return NextResponse.json({ error: 'Imeshindikana kusasisha historia.' }, { status: 500 })
+
+  const existingIds = new Set((existingRows ?? []).map((row) => row.bet_id))
+  const rowsToHide = (betIds as string[])
+    .filter((id) => !existingIds.has(id))
+    .map((bet_id) => ({ user_id: user.id, bet_id }))
+
+  if (rowsToHide.length > 0) {
+    const { error: insertError } = await supabase.from('lagobet_bet_history_hidden').insert(rowsToHide)
+    if (insertError) return NextResponse.json({ error: 'Imeshindikana kuondoa dau kwenye historia.' }, { status: 500 })
+  }
+
+  return NextResponse.json({ hiddenCount: betIds.length })
 }

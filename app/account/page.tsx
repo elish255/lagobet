@@ -13,12 +13,13 @@ export default async function AccountPage() {
   if (setupError) throw new Error('Imeshindikana kuandaa akaunti ya Lagobet.')
 
   const admin = createAdminClient()
-  const [profileResult, walletResult, depositsResult, betsResult, transactionsResult, withdrawalsResult, jackpotEntriesResult] = await Promise.all([
+  const [profileResult, walletResult, depositsResult, betsResult, hiddenBetsResult, transactionsResult, withdrawalsResult, jackpotEntriesResult] = await Promise.all([
     supabase.from('lagobet_profiles').select('display_name, username, referral_code').eq('user_id', user.id).maybeSingle(),
 
     supabase.from('lagobet_wallets').select('balance_tzs').eq('user_id', user.id).maybeSingle(),
     supabase.from('lagobet_deposits').select('id, amount_tzs, status, created_at, provider_reference').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
-    supabase.from('lagobet_bets').select('id, stake_tzs, total_odds, possible_payout_tzs, status, created_at, cashed_out_at, cashout_tzs').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
+    supabase.from('lagobet_bets').select('id, stake_tzs, total_odds, possible_payout_tzs, status, created_at, cashed_out_at, cashout_tzs').eq('user_id', user.id).order('created_at', { ascending: false }).limit(50),
+    supabase.from('lagobet_bet_history_hidden').select('bet_id').eq('user_id', user.id),
     supabase.from('lagobet_wallet_transactions').select('id, kind, delta_tzs, balance_after_tzs, created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(50),
     supabase.from('lagobet_withdrawals').select('id, amount_tzs, status, created_at, provider_reference').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
     admin.from('lagobet_jackpot_entries').select('id, jackpot_id, picks, stake_tzs, status, correct_count, payout_tzs, created_at, lagobet_jackpots(title)').eq('user_id', user.id).order('created_at', { ascending: false }).limit(20),
@@ -59,7 +60,7 @@ export default async function AccountPage() {
       balance={Number(walletResult.data?.balance_tzs ?? 0)}
       deposits={depositsResult.data ?? []}
       withdrawals={withdrawalsResult.data ?? []}
-      bets={betsResult.data ?? []}
+      bets={(betsResult.data ?? []).filter((bet) => !(hiddenBetsResult.data ?? []).some((hidden) => hidden.bet_id === bet.id)).slice(0, 10)}
       transactions={transactionsResult.data ?? []}
       jackpotEntries={jackpotEntries}
     />
