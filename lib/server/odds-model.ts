@@ -85,6 +85,74 @@ export function expectedGoals(table: LeagueTableRow[], homeTeamId: number, awayT
   }
 }
 
+export function buildEstimatedCorrectScoreMarkets(
+  homeOdds: number | null,
+  drawOdds: number | null,
+  awayOdds: number | null,
+  currentHomeScore = 0,
+  currentAwayScore = 0,
+): OddsMarket[] {
+  const validOdds = [homeOdds, drawOdds, awayOdds].every((odds) => typeof odds === 'number' && Number.isFinite(odds) && odds > 1 && odds <= 1000)
+  if (!validOdds || !Number.isInteger(currentHomeScore) || !Number.isInteger(currentAwayScore) || currentHomeScore < 0 || currentAwayScore < 0) return []
+
+  const implied = [homeOdds!, drawOdds!, awayOdds!].map((odds) => 1 / odds)
+  const totalImplied = implied.reduce((sum, probability) => sum + probability, 0)
+  const target = implied.map((probability) => probability / totalImplied)
+  const probabilitiesFor = (homeGoals: number, awayGoals: number) => {
+    const grid = scoreGrid(homeGoals, awayGoals)
+    let home = 0
+    let draw = 0
+    let away = 0
+    for (let h = 0; h <= MAX_GOALS; h++) {
+      for (let a = 0; a <= MAX_GOALS; a++) {
+        const finalHome = currentHomeScore + h
+        const finalAway = currentAwayScore + a
+        if (finalHome > finalAway) home += grid[h][a]
+        else if (finalHome === finalAway) draw += grid[h][a]
+        else away += grid[h][a]
+      }
+    }
+    return [home, draw, away]
+  }
+
+  let bestHomeGoals = 1.4
+  let bestAwayGoals = 1.1
+  let bestError = Number.POSITIVE_INFINITY
+  const findBest = (homeValues: number[], awayValues: number[]) => {
+    for (const homeGoals of homeValues) {
+      for (const awayGoals of awayValues) {
+        const probabilities = probabilitiesFor(homeGoals, awayGoals)
+        const error = probabilities.reduce((sum, probability, index) => sum + (probability - target[index]) ** 2, 0)
+        if (error < bestError) {
+          bestError = error
+          bestHomeGoals = homeGoals
+          bestAwayGoals = awayGoals
+        }
+      }
+    }
+  }
+  findBest(Array.from({ length: 14 }, (_, index) => 0.2 + index * 0.3), Array.from({ length: 14 }, (_, index) => 0.2 + index * 0.3))
+  findBest(
+    Array.from({ length: 13 }, (_, index) => Math.max(0.1, bestHomeGoals - 0.3 + index * 0.05)),
+    Array.from({ length: 13 }, (_, index) => Math.max(0.1, bestAwayGoals - 0.3 + index * 0.05)),
+  )
+
+  const grid = scoreGrid(bestHomeGoals, bestAwayGoals)
+  const markets: OddsMarket[] = []
+  for (let home = 0; home <= CORRECT_SCORE_MAX_GOALS; home++) {
+    for (let away = 0; away <= CORRECT_SCORE_MAX_GOALS; away++) {
+      const odds = price(grid[home][away], MARGIN.correctScore, MAX_CORRECT_SCORE_ODDS)
+      if (odds) markets.push({
+        market_id: 10,
+        market_name: 'Correct Score (Odds za Makadirio)',
+        outcome: `${currentHomeScore + home}:${currentAwayScore + away}`,
+        odds,
+      })
+    }
+  }
+  return markets
+}
+
 export function buildModelMarkets(homeGoals: number, awayGoals: number): OddsMarket[] {
   const grid = scoreGrid(homeGoals, awayGoals)
   const homeWin = sumGrid(grid, (home, away) => home > away)

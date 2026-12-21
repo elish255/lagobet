@@ -7,6 +7,7 @@ import { getPreMatchCorrectScoreEvents, getScheduledFootballEvents } from '@/lib
 import { getSportApiFootballEvents } from '@/lib/server/sportapi'
 import { getFootballDataEvents } from '@/lib/server/football-data'
 import { syncFinishedFixtureScores } from '@/lib/server/fixture-scores'
+import { buildEstimatedCorrectScoreMarkets } from '@/lib/server/odds-model'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { liveScoreOverrideFields } from '@/lib/live-scores'
@@ -189,7 +190,26 @@ async function buildSharedFeed() {
     if (!storedEventsError && storedEvents) {
       const storedById = new Map(storedEvents.map((event) => [event.id, event.odds_markets]))
       const supplemented = attachSupplementalMarkets(footballEvents, footballSupplementalEvents, modelOddsEventIds)
-      const updates = supplemented.flatMap((event) => {
+      const eventsWithScoreEstimates = supplemented.map((event) => {
+        if (event.odds_markets.some(isCorrectScoreMarket)) return event
+        const resultMarkets = event.odds_markets.filter((market) => market.market_id === 1)
+        const resultOdds = (side: 'home' | 'draw' | 'away', team: string) => {
+          const aliases = side === 'home' ? ['home', '1'] : side === 'draw' ? ['draw', 'x', 'tie'] : ['away', '2']
+          return resultMarkets.find((market) => {
+            const outcome = market.outcome.trim().toLocaleLowerCase()
+            return aliases.includes(outcome) || outcome === team.trim().toLocaleLowerCase()
+          })?.odds ?? null
+        }
+        const estimatedMarkets = buildEstimatedCorrectScoreMarkets(
+          event.odds_home ?? resultOdds('home', event.home_team),
+          event.odds_draw ?? resultOdds('draw', ''),
+          event.odds_away ?? resultOdds('away', event.away_team),
+          'home_score' in event && typeof event.home_score === 'number' ? event.home_score : 0,
+          'away_score' in event && typeof event.away_score === 'number' ? event.away_score : 0,
+        )
+        return estimatedMarkets.length > 0 ? { ...event, odds_markets: [...event.odds_markets, ...estimatedMarkets] } : event
+      })
+      const updates = eventsWithScoreEstimates.flatMap((event) => {
         const currentMarkets = storedById.get(event.id)
         const current = Array.isArray(currentMarkets) ? currentMarkets : []
         if (JSON.stringify(current) === JSON.stringify(event.odds_markets)) return []
@@ -200,7 +220,7 @@ async function buildSharedFeed() {
         return error ? null : [id, markets] as const
       }))
       const persistedMarkets = new Map(updateResults.flatMap((result) => result ? [result] : []))
-      for (const event of supplemented) {
+      for (const event of eventsWithScoreEstimates) {
         const current = storedById.get(event.id)
         if (Array.isArray(current) && JSON.stringify(current) === JSON.stringify(event.odds_markets)) {
           persistedMarkets.set(event.id, event.odds_markets)
