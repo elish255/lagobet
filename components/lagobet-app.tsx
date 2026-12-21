@@ -859,7 +859,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
     const url = `${window.location.origin}/?code=${encodeURIComponent(code)}`
     try {
       if (navigator.share) {
-        await navigator.share({ title: 'Mkeka wa admin', text: `Booking code: ${code}`, url })
+        await navigator.share({ title: 'Mkeka wa Lagobet', text: `Booking code: ${code}`, url })
       } else {
         await navigator.clipboard.writeText(`Booking code: ${code} ${url}`)
         notify('Booking code na link vimenakiliwa.')
@@ -1249,13 +1249,11 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
                   <div className="rounded-xl border border-primary/50 bg-card p-3">
                     {isAdmin ? (
                       <>
-                        <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Mkeka wa admin</p>
-                        <p className="mt-1 text-sm text-muted-foreground">Mechi {publishedSlip.length} zimechapishwa na admin.</p>
-                        <p className="mt-2 text-sm font-extrabold text-foreground">{slipResultLabels[publishedSlipResult]}</p>
-                        <button type="button" onClick={() => applySharedSelections(publishedSlip)} disabled={bookingBusy} className="mt-3 min-h-11 w-full rounded-xl border border-primary px-4 text-sm font-extrabold text-brand-text transition hover:bg-primary/10 disabled:opacity-60">Pakia mkeka wa admin</button>
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Mkeka uliotangazwa</p>
+                        <button type="button" onClick={() => applySharedSelections(publishedSlip)} disabled={bookingBusy} className="mt-3 min-h-11 w-full rounded-xl border border-primary px-4 text-sm font-extrabold text-brand-text transition hover:bg-primary/10 disabled:opacity-60">Pakia chaguo</button>
                       </>
                     ) : (
-                      <p className="text-sm font-bold text-foreground">Mkeka upo kwenye betslip.</p>
+                      <button type="button" onClick={() => applySharedSelections(publishedSlip)} disabled={bookingBusy} className="min-h-11 w-full rounded-xl border border-primary px-4 text-sm font-extrabold text-brand-text transition hover:bg-primary/10 disabled:opacity-60">Pakia chaguo</button>
                     )}
                   </div>
                 )}

@@ -167,7 +167,6 @@ const translations: Record<string, string> = {
   'ili uendelee.': 'to continue.',
   'Fuatilia tiketi': 'Track tickets',
   'Tazama kizidisho kikipanda. Toa kabla ndege haijaondoka.': 'Watch the multiplier rise. Cash out before the plane flies away.',
-  'Mkeka wa admin': 'Admin betslip',
   'Weka booking code': 'Enter booking code',
   'Kiasi cha haraka': 'Quick amounts',
   'Ondoa mkeka uliochapishwa': 'Remove published betslip',
