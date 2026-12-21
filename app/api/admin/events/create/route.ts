@@ -19,10 +19,16 @@ export async function POST(request: NextRequest) {
   const competition = typeof body.competition === 'string' ? body.competition.trim() : ''
   const startsAt = typeof body.startsAt === 'string' ? new Date(body.startsAt) : new Date('')
   const oddsInput = body.odds && typeof body.odds === 'object' ? body.odds as Record<string, unknown> : {}
+  const plannedHomeScore = body.plannedHomeScore ?? null
+  const plannedAwayScore = body.plannedAwayScore ?? null
+  const validPlannedScore = (value: unknown) => value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 20)
   const validOdd = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 1 && value <= 1000
   const manualOdds = [oddsInput.home, oddsInput.draw, oddsInput.away]
   if (!home || !away || home.length > 100 || away.length > 100 || home.toLowerCase() === away.toLowerCase() || !competition || competition.length > 120 || !Number.isFinite(startsAt.getTime()) || startsAt.getTime() <= Date.now()) {
     return fail('Jaza ligi, timu zote na muda wa mechi ulio mbele.', 400)
+  }
+  if (!validPlannedScore(plannedHomeScore) || !validPlannedScore(plannedAwayScore) || ((plannedHomeScore === null) !== (plannedAwayScore === null))) {
+    return fail('Weka mabao yote mawili ya matokeo yaliyopangwa (0–20), au acha sehemu zote wazi.', 400)
   }
 
   let homeOdd = 2.26, drawOdd = 3.48, awayOdd = 2.94
@@ -57,6 +63,8 @@ export async function POST(request: NextRequest) {
     home_team: home,
     away_team: away,
     starts_at: startsAt.toISOString(),
+    planned_home_score: plannedHomeScore,
+    planned_away_score: plannedAwayScore,
     status: 'open',
     is_active: true,
     is_demo: false,
@@ -68,6 +76,6 @@ export async function POST(request: NextRequest) {
   }).select('id').single()
 
   if (insertError || !data) return fail('Mechi haikuhifadhiwa. Hakiki schema ya lagobet_events na ujaribu tena.', 503)
-  await admin.from('lagobet_admin_audit_log').insert({ admin_id: user.id, reference_id: data.id, action: 'admin_match_created', details: { competition, home_team: home, away_team: away, starts_at: startsAt.toISOString(), market_count: finalMarkets.length } })
+  await admin.from('lagobet_admin_audit_log').insert({ admin_id: user.id, reference_id: data.id, action: 'admin_match_created', details: { competition, home_team: home, away_team: away, starts_at: startsAt.toISOString(), planned_score: plannedHomeScore === null ? null : `${plannedHomeScore}-${plannedAwayScore}`, market_count: finalMarkets.length } })
   return NextResponse.json({ ok: true, eventId: data.id, marketCount: finalMarkets.length })
 }

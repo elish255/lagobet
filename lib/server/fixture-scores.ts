@@ -31,6 +31,8 @@ const MIN_INTERVAL_MS = 60_000
 // API-Football (api-sports) free plan allows 100 requests/day, so it keeps its own slower cadence.
 const API_SPORTS_MIN_INTERVAL_MS = 10 * 60_000
 const RESULT_CACHE_SECONDS = 60
+const PLANNED_MATCH_MINUTES = 90
+const PLANNED_MATCH_BATCH_SIZE = 10
 
 const MATCH_WINNER_NAME = /match winner|1x2|full ?time result/i
 const OVER_UNDER_NAME = /over\s*\/\s*under/i
@@ -55,6 +57,7 @@ const DOUBLE_CHANCE_SIDES: Record<string, Array<'home' | 'draw' | 'away'>> = {
 let lastRunAt = 0
 let lastApiSportsRunAt = 0
 let runningSync: Promise<void> | null = null
+let runningPlannedMatchSync: Promise<void> | null = null
 
 function isGoalCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 999
@@ -228,13 +231,19 @@ async function settleCompletedBets(admin: AdminClient) {
 
   const readyBets = data.flatMap((bet) => {
     const selections = (bet.lagobet_bet_selections ?? []) as Array<{ result: string | null }>
-    if (selections.length === 0 || selections.some((selection) => selection.result !== 'won' && selection.result !== 'lost')) return []
-    return [{ id: bet.id, result: selections.some((selection) => selection.result === 'lost') ? 'lost' : 'won' }]
+    if (selections.length === 0 || selections.some((selection) => !['won', 'lost', 'void'].includes(selection.result ?? ''))) return []
+    return [{
+      id: bet.id,
+      hasVoid: selections.some((selection) => selection.result === 'void'),
+      result: selections.some((selection) => selection.result === 'lost') ? 'lost' : 'won',
+    }]
   })
 
   for (let index = 0; index < readyBets.length; index += 25) {
-    const settlements = await Promise.all(readyBets.slice(index, index + 25).map(({ id, result }) =>
-      admin.rpc('lagobet_admin_settle_bet', { p_bet_id: id, p_result: result }),
+    const settlements = await Promise.all(readyBets.slice(index, index + 25).map(({ id, hasVoid, result }) =>
+      hasVoid
+        ? admin.rpc('lagobet_admin_settle_bet_with_voids', { p_bet_id: id })
+        : admin.rpc('lagobet_admin_settle_bet', { p_bet_id: id, p_result: result }),
     ))
     const failedSettlement = settlements.find(({ error }) => error)
     if (failedSettlement?.error) throw new Error(`Could not settle a completed bet: ${failedSettlement.error.message}`)
@@ -259,6 +268,89 @@ async function saveFixtureScore(admin: AdminClient, eventId: string, score: stri
     .eq('event_id', eventId)
     .is('score', null)
   if (error) throw new Error(`Could not save final score for event ${eventId}: ${error.message}`)
+}
+
+function goalMinutes(goals: number, secondHalf: boolean) {
+  return Array.from({ length: goals }, (_, index) => {
+    const minute = Math.floor(((index + 1) * 45) / (goals + 1))
+    return secondHalf ? 45 + minute : minute
+  })
+}
+
+function scoreAtMinute(fullTimeHome: number, fullTimeAway: number, minute: number): Goals {
+  const halfTimeHome = Math.floor(fullTimeHome / 2)
+  const halfTimeAway = Math.floor(fullTimeAway / 2)
+  const goalsScored = (fullTime: number, halfTime: number) =>
+    goalMinutes(halfTime, false).filter((goalMinute) => goalMinute <= minute).length +
+    goalMinutes(fullTime - halfTime, true).filter((goalMinute) => goalMinute <= minute).length
+
+  return { home: goalsScored(fullTimeHome, halfTimeHome), away: goalsScored(fullTimeAway, halfTimeAway) }
+}
+
+async function advancePlannedMatches(admin: AdminClient, now = new Date()) {
+  const { data, error } = await admin
+    .from('lagobet_events')
+    .select('id, starts_at, status, planned_home_score, planned_away_score')
+    .not('planned_home_score', 'is', null)
+    .not('planned_away_score', 'is', null)
+    .in('status', ['open', 'live'])
+    .lte('starts_at', now.toISOString())
+    .order('starts_at', { ascending: true })
+    .limit(100)
+  if (error) throw new Error(`Could not load planned matches: ${error.message}`)
+  const matches = (data ?? []) as Array<{ id: string; starts_at: string; planned_home_score: number; planned_away_score: number }>
+
+  for (let index = 0; index < matches.length; index += PLANNED_MATCH_BATCH_SIZE) {
+    await Promise.all(matches.slice(index, index + PLANNED_MATCH_BATCH_SIZE).map(async (match) => {
+      const elapsed = Math.floor((now.getTime() - new Date(match.starts_at).getTime()) / 60_000)
+      const minute = Math.min(PLANNED_MATCH_MINUTES, Math.max(0, elapsed))
+      const finalHome = match.planned_home_score
+      const finalAway = match.planned_away_score
+      const currentScore = elapsed >= PLANNED_MATCH_MINUTES
+        ? { home: finalHome, away: finalAway }
+        : scoreAtMinute(finalHome, finalAway, minute)
+
+      if (elapsed >= PLANNED_MATCH_MINUTES) {
+        const { error: scoreError } = await admin
+          .from('lagobet_bet_selections')
+          .update({
+            score: `${finalHome}-${finalAway}`,
+            halftime_score: `${Math.floor(finalHome / 2)}-${Math.floor(finalAway / 2)}`,
+            result_updated_at: now.toISOString(),
+          })
+          .eq('event_id', match.id)
+          .eq('result', 'pending')
+          .is('score', null)
+        if (scoreError) throw new Error(`Could not save planned final score for event ${match.id}: ${scoreError.message}`)
+      }
+
+      const { error: eventError } = await admin
+        .from('lagobet_events')
+        .update({
+          status: elapsed >= PLANNED_MATCH_MINUTES ? 'settled' : 'live',
+          home_score: currentScore.home,
+          away_score: currentScore.away,
+          minute,
+        })
+        .eq('id', match.id)
+        .in('status', ['open', 'live'])
+      if (eventError) throw new Error(`Could not advance planned match ${match.id}: ${eventError.message}`)
+    }))
+  }
+}
+
+async function runPlannedMatchSync() {
+  const admin = createAdminClient()
+  await advancePlannedMatches(admin)
+  await gradePendingSelections(admin)
+  await settleCompletedBets(admin)
+}
+
+export function syncPlannedMatchSimulation() {
+  runningPlannedMatchSync ??= runPlannedMatchSync().finally(() => {
+    runningPlannedMatchSync = null
+  })
+  return runningPlannedMatchSync
 }
 
 async function saveLegacyFixtureScore(admin: AdminClient, eventId: string, fixture: ApiFootballComEvent) {

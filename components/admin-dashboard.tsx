@@ -38,6 +38,8 @@ export type AdminMarketEvent = {
   away_team: string
   starts_at: string
   status: 'open' | 'live'
+  planned_home_score?: number | null
+  planned_away_score?: number | null
   odds_markets: AdminMarket[]
   disabled_market_ids: number[]
 }
@@ -80,6 +82,8 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
   const [adminSearch, setAdminSearch] = useState('')
   const [footballRefreshing, setFootballRefreshing] = useState(false)
   const [footballNotice, setFootballNotice] = useState('')
+  const [plannedMatchesRefreshing, setPlannedMatchesRefreshing] = useState(false)
+  const [plannedMatchesNotice, setPlannedMatchesNotice] = useState('')
   const router = useRouter()
   const pendingWithdrawals = withdrawals.filter((item) => item.status === 'pending_admin').length
 
@@ -105,6 +109,25 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
       setFootballNotice('Mtandao haupatikani. Jaribu tena.')
     } finally {
       setFootballRefreshing(false)
+    }
+  }
+
+  async function refreshPlannedMatches() {
+    setPlannedMatchesRefreshing(true)
+    setPlannedMatchesNotice('')
+    try {
+      const response = await fetch('/api/admin/planned-matches/sync', { method: 'POST' })
+      const result = await response.json()
+      if (!response.ok) {
+        setPlannedMatchesNotice(result.error ?? 'Imeshindikana kusasisha matokeo.')
+        return
+      }
+      setPlannedMatchesNotice('Matokeo na malipo ya mechi zilizopangwa yamesasishwa.')
+      router.refresh()
+    } catch {
+      setPlannedMatchesNotice('Mtandao haupatikani. Jaribu tena.')
+    } finally {
+      setPlannedMatchesRefreshing(false)
     }
   }
 
@@ -187,6 +210,11 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
                 {footballRefreshing ? 'Inasasisha mechi…' : 'Sasisha mechi za leo'}
               </button>
               {footballNotice && <p role="status" className="text-sm text-muted-foreground">{footballNotice}</p>}
+              <button type="button" onClick={refreshPlannedMatches} disabled={plannedMatchesRefreshing} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-bold text-foreground transition hover:bg-background disabled:opacity-60">
+                <RefreshCw aria-hidden="true" className={plannedMatchesRefreshing ? 'animate-spin' : undefined} />
+                {plannedMatchesRefreshing ? 'Inasasisha matokeo…' : 'Sasisha matokeo yaliyopangwa'}
+              </button>
+              {plannedMatchesNotice && <p role="status" className="text-right text-sm text-muted-foreground">{plannedMatchesNotice}</p>}
             </div>
           </header>
 
