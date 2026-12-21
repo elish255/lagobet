@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 import useSWR from 'swr'
-import { CheckCircle2, Copy, Frown, Share2, Ticket, Trophy, X } from 'lucide-react'
+import { CheckCircle2, Copy, Frown, Share2, Ticket, X } from 'lucide-react'
 import { useTranslate } from '@/components/language-provider'
 
 const money = (value: number) => `TZS ${value.toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
@@ -162,8 +163,8 @@ export function BetResultWatcher({ enabled }: { enabled: boolean }) {
     <Modal labelledBy="bet-result-title" onClose={dismiss}>
       <div className={`relative flex flex-col items-center gap-3 px-6 pb-7 pt-10 text-center ${won ? 'bg-[#17191d] text-white' : 'bg-background text-foreground'}`}>
         <span className="pointer-events-none absolute inset-x-0 top-16 h-56 bg-[radial-gradient(ellipse_at_center,rgba(245,210,88,0.23),transparent_68%)]" aria-hidden="true" />
-        <span className={`relative grid size-16 place-items-center rounded-full motion-safe:animate-in motion-safe:zoom-in-50 ${won ? 'bg-amber-300 text-amber-950 shadow-[0_0_36px_rgba(245,210,88,0.42)]' : 'bg-crash/15 text-crash'}`}>
-          {won ? <Trophy size={34} /> : <Frown size={34} />}
+        <span className={`relative grid size-24 place-items-center rounded-full motion-safe:animate-in motion-safe:zoom-in-50 ${won ? 'bg-amber-300/10 shadow-[0_0_42px_rgba(245,210,88,0.35)]' : 'bg-crash/15 text-crash'}`}>
+          {won ? <Image src="/images/golden-trophy.png" alt="Kombe la ushindi la dhahabu" width={112} height={140} className="h-32 w-28 object-contain drop-shadow-[0_8px_14px_rgba(245,190,45,0.45)]" priority /> : <Frown size={34} />}
         </span>
         <h2 id="bet-result-title" className="relative text-2xl font-black uppercase tracking-wide">{won ? t('Hongera! Umeshinda') : t('Mkeka umechanika')}</h2>
         {won ? (
