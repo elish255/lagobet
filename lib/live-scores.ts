@@ -43,16 +43,15 @@ type LiveScoreTarget = {
 }
 
 export function applyLiveScoreOverrides<T extends LiveScoreTarget>(events: T[], live: LiveScoresResponse | undefined): T[] {
-  const overrides = new Map((live?.events ?? []).filter((row) => row.has_override).map((row) => [row.id, row]))
-  if (overrides.size === 0) return events
+  const liveScores = new Map((live?.events ?? []).map((row) => [row.id, row]))
+  if (liveScores.size === 0) return events
   return events.map((event) => {
-    const override = overrides.get(event.id)
-    if (!override || event.status !== 'live') return event
+    const liveScore = liveScores.get(event.id)
+    if (!liveScore || event.status !== 'live') return event
     return {
       ...event,
-      home_score: override.home_score,
-      away_score: override.away_score,
-      minute: override.minute,
+      ...(liveScore.has_override ? { home_score: liveScore.home_score, away_score: liveScore.away_score } : {}),
+      minute: liveScore.minute,
     }
   })
 }

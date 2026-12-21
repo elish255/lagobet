@@ -169,15 +169,34 @@ function useOddsMovement(events: EventRow[]) {
   return movements
 }
 
-type LiveClock = { receivedAt: number; now: number }
+type LiveMinuteSample = { minute: number | null | undefined; receivedAt: number }
+type LiveClock = { minuteSamples: ReadonlyMap<string, LiveMinuteSample>; now: number }
 
 function useLiveClock(events: EventRow[]) {
+  const minuteSamples = useRef(new Map<string, LiveMinuteSample>())
   const [clock, setClock] = useState<LiveClock | null>(null)
 
   useEffect(() => {
-    const receivedAt = Date.now()
-    setClock({ receivedAt, now: receivedAt })
-    const timer = window.setInterval(() => setClock({ receivedAt, now: Date.now() }), 30_000)
+    const updateClock = () => {
+      const now = Date.now()
+      const liveFootballEvents = events.filter((event) => event.status === 'live' && event.sport === 'football')
+      const liveEventIds = new Set(liveFootballEvents.map((event) => event.id))
+
+      for (const eventId of minuteSamples.current.keys()) {
+        if (!liveEventIds.has(eventId)) minuteSamples.current.delete(eventId)
+      }
+      for (const event of liveFootballEvents) {
+        const sample = minuteSamples.current.get(event.id)
+        if (!sample || sample.minute !== event.minute) {
+          minuteSamples.current.set(event.id, { minute: event.minute, receivedAt: now })
+        }
+      }
+
+      setClock({ now, minuteSamples: new Map(minuteSamples.current) })
+    }
+
+    updateClock()
+    const timer = window.setInterval(updateClock, 15_000)
     return () => window.clearInterval(timer)
   }, [events])
 
@@ -185,14 +204,16 @@ function useLiveClock(events: EventRow[]) {
 }
 
 function liveMinuteLabel(event: EventRow, clock: LiveClock | null) {
-  const kickoff = new Date(event.starts_at).getTime()
-  if (!clock || event.sport !== 'football' || !Number.isFinite(kickoff)) return event.minute != null ? `${event.minute}'` : 'LIVE'
-  const sinceKickoff = Math.floor((clock.now - kickoff) / 60_000)
-  const kickoffEstimate = sinceKickoff <= 45 ? sinceKickoff : sinceKickoff < 60 ? 45 : sinceKickoff - 15
-  const sinceReceipt = Math.floor((clock.now - clock.receivedAt) / 60_000)
-  const ticked = event.minute == null ? null : event.minute <= 45 ? Math.min(45, event.minute + sinceReceipt) : event.minute + sinceReceipt
-  const minute = Math.max(ticked ?? 0, kickoffEstimate)
-  if (minute < 1) return event.minute != null ? `${event.minute}'` : 'LIVE'
+  if (event.minute == null) return 'LIVE'
+  if (event.sport !== 'football' || !clock) return `${event.minute}'`
+
+  const sample = clock.minuteSamples.get(event.id)
+  const receivedAt = sample?.minute === event.minute ? sample.receivedAt : clock.now
+  const elapsedSinceSample = Math.floor((clock.now - receivedAt) / 60_000)
+  const minute = event.minute <= 45
+    ? Math.min(45, event.minute + elapsedSinceSample)
+    : event.minute + elapsedSinceSample
+  if (minute < 1) return `${event.minute}'`
   return minute > 90 ? "90+'" : `${minute}'`
 }
 
