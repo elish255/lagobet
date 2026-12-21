@@ -81,6 +81,14 @@ function parseRejectedLegs(value: unknown): Record<string, RejectedLegReason> {
 }
 type FeedStatus = 'ready' | 'missing_key' | 'unavailable' | 'empty' | 'limited'
 type SharedSelection = { event_id: string; market_id: number; outcome: string }
+type PublishedSlipSnapshot = { id: string | null; selections: SharedSelection[] | null }
+
+async function fetchPublishedSlip(): Promise<PublishedSlipSnapshot> {
+  const response = await fetch('/api/slips/published', { cache: 'no-store' })
+  if (!response.ok) throw new Error('published_slip_unavailable')
+  return response.json()
+}
+
 export type HomeFeed = {
   events: EventRow[]
   feedStatuses: Record<SportKey, FeedStatus>
@@ -359,6 +367,11 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
   }, [rejectedLegs])
   const [stakeInput, setStake] = useState<string | null>(null)
   const { data: publicSettings } = useSWR<PublicSettings>('/api/settings', fetchPublicSettings, { refreshInterval: 60_000 })
+  const { data: currentPublishedSlip } = useSWR<PublishedSlipSnapshot>(
+    isAdmin ? null : '/api/slips/published',
+    fetchPublishedSlip,
+    { refreshInterval: 5_000, refreshWhenHidden: false },
+  )
   const betLimits = publicSettings?.bets ?? DEFAULT_BET_LIMITS
   const stake = stakeInput ?? String(Math.max(DEFAULT_STAKE, betLimits.min_tzs))
   const [busy, setBusy] = useState(false)
@@ -374,6 +387,8 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
   const [placedTicket, setPlacedTicket] = useState<{ ticket: PlacedTicket; shared: SharedSelection[]; code: string | null } | null>(null)
   const noticeTimer = useRef<number | null>(null)
   const loadedCodeParam = useRef(false)
+  const lastAutoLoadedPublishedSlipId = useRef<string | null>(null)
+  const autoLoadingPublishedSlipId = useRef<string | null>(null)
   const oddsMovements = useOddsMovement(events)
   const liveClock = useLiveClock(events)
   const router = useRouter()
@@ -785,7 +800,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
     }
   }
 
-  async function applySharedSelections(shared: SharedSelection[]) {
+  async function applySharedSelections(shared: SharedSelection[], options: { successMessage?: string } = {}) {
     const findInFeed = (eventId: string, marketId: number, outcome: string) =>
       events.find((item) => item.id === eventId)?.odds_markets?.find((item) => item.market_id === marketId && item.outcome === outcome)
     const missingIds = [...new Set(shared
@@ -814,7 +829,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
     requestKey.current = null
     setSelections(loaded)
     openSlip()
-    notify(loaded.length === shared.length ? 'Mkeka umepakiwa.' : `Mechi ${shared.length - loaded.length} hazipatikani tena, zilizobaki zimepakiwa.`)
+    notify(loaded.length === shared.length ? options.successMessage ?? 'Mkeka umepakiwa.' : `Mechi ${shared.length - loaded.length} hazipatikani tena, zilizobaki zimepakiwa.`)
     return true
   }
 
@@ -957,6 +972,25 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
     void loadBetslip(codeParam.trim().toUpperCase())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [codeParam])
+
+  const autoLoadPublishedSlip = useEffectEvent(async () => {
+    if (isAdmin || codeParam || !currentPublishedSlip?.id || !currentPublishedSlip.selections?.length) return
+    if (lastAutoLoadedPublishedSlipId.current === currentPublishedSlip.id
+      || autoLoadingPublishedSlipId.current === currentPublishedSlip.id) return
+    autoLoadingPublishedSlipId.current = currentPublishedSlip.id
+    try {
+      const loaded = await applySharedSelections(currentPublishedSlip.selections, {
+        successMessage: 'Chaguo mpya zimepakiwa.',
+      })
+      if (loaded) lastAutoLoadedPublishedSlipId.current = currentPublishedSlip.id
+    } finally {
+      if (autoLoadingPublishedSlipId.current === currentPublishedSlip.id) autoLoadingPublishedSlipId.current = null
+    }
+  })
+
+  useEffect(() => {
+    void autoLoadPublishedSlip()
+  }, [currentPublishedSlip?.id, codeParam])
 
   function submitBookingCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -1243,19 +1277,13 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
               <button type="submit" disabled={bookingBusy} className="h-10 shrink-0 rounded-lg bg-foreground px-4 text-sm font-bold text-background transition hover:opacity-90 disabled:opacity-60">{bookingBusy ? '…' : 'Load'}</button>
             </form>
 
-            {((publishedSlip && publishedSlip.length > 0) || isAdmin) && (
+            {isAdmin && (
               <div className="flex flex-col gap-3 border-b border-border px-3 py-3">
                 {publishedSlip && publishedSlip.length > 0 && (
                   <div className="rounded-xl border border-primary/50 bg-card p-3">
-                    {isAdmin ? (
-                      <>
-                        <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Mkeka uliotangazwa</p>
-                        <p className="mt-2 text-sm font-extrabold text-foreground">{slipResultLabels[publishedSlipResult]}</p>
-                        <button type="button" onClick={() => applySharedSelections(publishedSlip)} disabled={bookingBusy} className="mt-3 min-h-11 w-full rounded-xl border border-primary px-4 text-sm font-extrabold text-brand-text transition hover:bg-primary/10 disabled:opacity-60">Pakia chaguo</button>
-                      </>
-                    ) : (
-                      <button type="button" onClick={() => applySharedSelections(publishedSlip)} disabled={bookingBusy} className="min-h-11 w-full rounded-xl border border-primary px-4 text-sm font-extrabold text-brand-text transition hover:bg-primary/10 disabled:opacity-60">Pakia chaguo</button>
-                    )}
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Mkeka uliotangazwa</p>
+                    <p className="mt-2 text-sm font-extrabold text-foreground">{slipResultLabels[publishedSlipResult]}</p>
+                    <button type="button" onClick={() => applySharedSelections(publishedSlip)} disabled={bookingBusy} className="mt-3 min-h-11 w-full rounded-xl border border-primary px-4 text-sm font-extrabold text-brand-text transition hover:bg-primary/10 disabled:opacity-60">Pakia chaguo</button>
                   </div>
                 )}
                 {isAdmin && <div className="grid gap-2">
@@ -1284,14 +1312,12 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
             )}
 
             {selections.length === 0 ? (
-              publishedSlip && publishedSlip.length > 0 && !isAdmin ? null : (
-                <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-                  <Ticket size={36} aria-hidden="true" className="text-muted-foreground" />
-                  <p className="mt-2 text-sm font-extrabold">Betslip yako iko tupu</p>
-                  <p className="max-w-60 text-xs leading-relaxed text-muted-foreground">Gusa odds yoyote kuongeza chaguo, au weka booking code hapo juu.</p>
-                  <button type="button" onClick={() => { closeSlip(); scrollToMatches() }} className="mt-3 h-11 rounded-lg bg-primary px-8 text-sm font-extrabold text-primary-foreground transition hover:brightness-105">Angalia mechi</button>
-                </div>
-              )
+              <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
+                <Ticket size={36} aria-hidden="true" className="text-muted-foreground" />
+                <p className="mt-2 text-sm font-extrabold">Betslip yako iko tupu</p>
+                <p className="max-w-60 text-xs leading-relaxed text-muted-foreground">Gusa odds yoyote kuongeza chaguo, au weka booking code hapo juu.</p>
+                <button type="button" onClick={() => { closeSlip(); scrollToMatches() }} className="mt-3 h-11 rounded-lg bg-primary px-8 text-sm font-extrabold text-primary-foreground transition hover:brightness-105">Angalia mechi</button>
+              </div>
             ) : (
               <>
                 {unavailableSelections.length > 0 && <p role="alert" className="bg-crash px-3 py-1.5 text-center text-xs font-bold text-on-media">Baadhi ya mechi hazipatikani tena. Ziondoe ili uweke dau.</p>}
