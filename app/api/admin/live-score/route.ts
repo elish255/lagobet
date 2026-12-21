@@ -43,7 +43,6 @@ export async function PATCH(request: NextRequest) {
     .eq('id', body.eventId)
     .eq('is_active', true)
     .eq('is_demo', false)
-    .eq('status', 'live')
     .maybeSingle()
 
   if (eventError) return NextResponse.json({ error: 'Imeshindikana kupakia mechi.' }, { status: 503 })
@@ -57,7 +56,6 @@ export async function PATCH(request: NextRequest) {
     .from('lagobet_events')
     .update(overrideChanges)
     .eq('id', event.id)
-    .eq('status', 'live')
 
   if (updateError) return NextResponse.json({ error: 'Score haikuhifadhiwa.' }, { status: 503 })
 

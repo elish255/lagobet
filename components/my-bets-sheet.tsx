@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import useSWR from 'swr'
-import { Check, ChevronLeft, ChevronRight, CircleHelp, EyeOff, Home, Share2, Sparkles, Trophy, WalletCards, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, CircleHelp, EyeOff, Flag, Headset, Home, Megaphone, Share2, Sparkles, Trophy, WalletCards, X } from 'lucide-react'
 import BetCashout from '@/components/bet-cashout'
 import { useLiveScores } from '@/components/use-live-scores'
 import { requestSlipReuse, type ReuseSelection } from '@/lib/reuse-slip'
@@ -211,6 +211,35 @@ function BetCard({ bet, onOpen, quoteAmount }: { bet: HistoryBet; onOpen: () => 
   )
 }
 
+function gameNumber(eventId: string, fallback: string) {
+  const hex = (eventId || fallback).replace(/[^0-9a-f]/gi, '').slice(0, 8)
+  if (!hex) return fallback
+  return String(parseInt(hex, 16) % 100000).padStart(5, '0')
+}
+
+function splitMatch(match: string) {
+  const parts = match.split(/\s+(?:vs?\.?|-)\s+/i)
+  return parts.length === 2 ? parts : null
+}
+
+function formatScore(score: string) {
+  return score.replace(/\s*[-–]\s*/, ':')
+}
+
+function LegStatusIcon({ result, isOneUp }: { result: SelectionResult; isOneUp: boolean }) {
+  const label = resultStyles[result].label
+  if (result === 'won' && isOneUp) {
+    return <span role="img" aria-label={label} className="grid size-9 place-items-center rounded-full bg-up text-[11px] font-black italic text-on-media">1UP</span>
+  }
+  if (result === 'won') {
+    return <span role="img" aria-label={label} className="grid size-9 place-items-center rounded-full bg-up text-on-media"><Check aria-hidden="true" size={22} strokeWidth={3} /></span>
+  }
+  if (result === 'lost') {
+    return <span role="img" aria-label={label} className="grid size-9 place-items-center rounded-full bg-crash text-on-media"><X aria-hidden="true" size={22} strokeWidth={3} /></span>
+  }
+  return <span role="img" aria-label={label} className={`size-4 rounded-full ${resultStyles[result].dot}`} />
+}
+
 function BetDetail({
   bet,
   onBack,
@@ -226,12 +255,13 @@ function BetDetail({
 }) {
   const reusable = reusableSelections(bet)
   const state = betState(bet)
-  const isSettledTicket = bet.status !== 'placed' || Boolean(bet.cashed_out_at)
   const { data: liveScores } = useLiveScores(state === 'pending')
   const liveEvents = new Map((liveScores?.events ?? []).map((event) => [event.id, event]))
   const [shareMessage, setShareMessage] = useState('')
-  const resultLabel = state === 'won' ? 'Won' : state === 'lost' ? 'Lost' : state === 'cashout' ? 'Cash out' : 'Pending'
-  const resultClass = state === 'won' || state === 'cashout' ? 'text-up' : state === 'lost' ? 'text-crash' : 'text-ticket-ink/60'
+  const resultLabel = state === 'won' ? 'Won' : state === 'lost' ? 'Lost' : state === 'cashout' ? 'Cashed Out' : state === 'void' ? 'Void' : 'Running'
+  const resultClass = state === 'won' || state === 'cashout' ? 'text-up' : state === 'lost' ? 'text-crash' : 'text-on-media/70'
+  const returnClass = state === 'won' || state === 'cashout' ? 'text-up' : 'text-on-media'
+  const verifyCode = `TZ${bet.id.replace(/-/g, '').slice(0, 16).toUpperCase()}`
 
   async function showOff() {
     const selectionText = bet.selections.map((selection) => `${selection.match}: ${selection.outcome} @ ${selection.odds.toFixed(2)}`).join('\n')
@@ -251,105 +281,120 @@ function BetDetail({
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl">
-      <header className={`sticky top-0 z-10 flex items-center gap-4 px-4 py-3 text-on-media shadow-sm ${isSettledTicket ? 'bg-crash' : 'bg-ticket-summary'}`}>
-        <button type="button" onClick={onBack} aria-label="Back to tickets" className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-primary-foreground/10">
-          <ChevronLeft aria-hidden="true" size={26} />
+    <div className="w-full bg-ticket-paper">
+      <header className="sticky top-0 z-10 flex items-center gap-3 bg-crash px-3 py-3 text-on-media">
+        <button type="button" onClick={onBack} aria-label="Back to tickets" className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-on-media/10">
+          <ArrowLeft aria-hidden="true" size={24} />
         </button>
-        <h3 className="min-w-0 flex-1 truncate text-xl font-medium">Ticket Details</h3>
-        <button type="button" onClick={onHome} aria-label="Go home" className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-primary-foreground/10">
-          <Home aria-hidden="true" size={23} fill="currentColor" />
+        <h3 className="min-w-0 flex-1 truncate text-2xl font-medium">Ticket Details</h3>
+        <button type="button" onClick={onTransactions} aria-label="Transaction history" className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-on-media/10">
+          <Headset aria-hidden="true" size={24} />
+        </button>
+        <button type="button" onClick={onHome} aria-label="Go home" className="grid size-10 shrink-0 place-items-center rounded-lg hover:bg-on-media/10">
+          <Home aria-hidden="true" size={24} fill="currentColor" />
         </button>
       </header>
 
-      <section className={`px-4 pb-4 pt-3 ${isSettledTicket ? 'bg-ticket-summary text-on-media' : 'bg-ticket-paper text-ticket-ink'}`}>
-        <div className={`flex items-center justify-between gap-3 text-sm ${isSettledTicket ? 'text-on-media/65' : 'text-ticket-ink/60'}`}>
+      <section className="bg-ticket-summary px-4 pb-4 pt-3 text-on-media">
+        <div className="flex items-center justify-between gap-3 text-sm text-on-media/60">
           <span>Ticket ID: {shortBetId(bet.id)}</span>
-          <time dateTime={bet.created_at}>{ticketDateTime(bet.created_at)}</time>
+          <time dateTime={bet.created_at} className="tabular-nums">{ticketDateTime(bet.created_at)}</time>
         </div>
-        <div className="mt-2 flex items-center justify-between gap-3">
-          <h4 className="text-lg">{bet.selections.length === 1 ? 'Singles' : 'Multis'}</h4>
-          <span className={`inline-flex items-center gap-1.5 text-lg font-medium ${isSettledTicket ? state === 'won' ? 'text-up' : state === 'lost' ? 'text-on-media' : 'text-on-media/70' : resultClass}`}>
-            {state === 'won' && <Trophy aria-hidden="true" size={20} />}
+        <div className="mt-1 flex items-center justify-between gap-3">
+          <h4 className="text-xl font-medium">{bet.selections.length > 1 ? 'Multiple' : 'Single'}</h4>
+          <span className={`inline-flex items-center gap-1 text-xl ${resultClass}`}>
+            {state === 'won' && <Trophy aria-hidden="true" size={14} fill="currentColor" />}
             {resultLabel}
           </span>
         </div>
-        <div className={`mt-3 flex items-end justify-between gap-3 border-b pb-3 ${isSettledTicket ? 'border-on-media/15' : 'border-ticket-ink/10'}`}>
-          <span className={`text-base ${isSettledTicket ? 'text-on-media/65' : 'text-ticket-ink/60'}`}>Payout</span>
-          <span className={`text-3xl font-black leading-none tabular-nums ${isSettledTicket ? 'text-on-media' : state === 'won' || state === 'cashout' ? 'text-up' : 'text-ticket-ink'}`}>
-            TZS {ticketMoney(payoutAmount(bet))}
-          </span>
+        <div className="mt-2 flex items-center justify-between gap-3 border-b border-on-media/15 pb-3">
+          <span className="text-base text-on-media/60">{state === 'pending' ? 'Potential Return' : 'Total Return'}</span>
+          <span className={`text-3xl font-bold leading-none tabular-nums ${returnClass}`}>{ticketMoney(payoutAmount(bet))}</span>
         </div>
-        <dl className="mt-2">
-          <SummaryRow dark={isSettledTicket} label="Odds" value={Number(bet.total_odds).toFixed(2)} />
-          <SummaryRow dark={isSettledTicket} label="Stake" value={`TZS ${ticketMoney(bet.stake_tzs)}`} />
-          {state !== 'lost' && <SummaryRow dark={isSettledTicket} label="Potential Winnings" value={`TZS ${ticketMoney(payoutProfit(bet))}`} />}
-          <SummaryRow dark={isSettledTicket} label="Payout" value={`TZS ${ticketMoney(payoutAmount(bet))}`} emphasize />
+        <dl className="flex flex-col gap-2 border-b border-on-media/15 py-3 text-base">
+          <div className="flex items-center justify-between gap-3"><dt className="text-on-media/60">Total Stake</dt><dd className="tabular-nums">{ticketMoney(bet.stake_tzs)}</dd></div>
+          <div className="flex items-center justify-between gap-3"><dt className="text-on-media/60">Total Odds</dt><dd className="tabular-nums">{Number(bet.total_odds).toFixed(2)}</dd></div>
+          {state !== 'lost' && <div className="flex items-center justify-between gap-3"><dt className="text-on-media/60">Potential Win</dt><dd className="tabular-nums">{ticketMoney(payoutProfit(bet))}</dd></div>}
         </dl>
         {isOpenBet(bet) && (
-          <div className="mt-3 border-t border-ticket-ink/10 pt-3">
+          <div className="border-b border-on-media/15 py-3">
             <BetCashout betId={bet.id} />
           </div>
         )}
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <button type="button" onClick={showOff} className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl border border-ticket-ink/10 bg-ticket-paper px-3 text-base font-bold text-ticket-ink transition hover:bg-surface">
-            <Share2 aria-hidden="true" size={20} />
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button type="button" onClick={showOff} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-sm bg-brand-gold px-3 text-lg font-bold text-ticket-ink transition hover:opacity-90">
+            <Megaphone aria-hidden="true" size={20} />
             Show Off
           </button>
           <button
             type="button"
             onClick={() => onReuse(reusable)}
             disabled={reusable.length === 0}
-            className="inline-flex min-h-14 items-center justify-center gap-2 rounded-xl border border-ticket-ink/10 bg-ticket-paper px-3 text-base font-bold text-ticket-ink transition hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-sm bg-up px-3 text-lg font-bold text-on-media transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Sparkles aria-hidden="true" size={20} />
             Remix Bet
           </button>
         </div>
-        {shareMessage && <p role="status" className="mt-2 text-center text-xs text-ticket-ink/65">{shareMessage}</p>}
+        {shareMessage && <p role="status" className="mt-2 text-center text-xs text-on-media/70">{shareMessage}</p>}
       </section>
+      <p className="bg-ticket-summary/90 px-4 py-2.5 text-center text-base text-on-media/70">
+        Verify Code: <span className="ml-1 font-medium tracking-wide text-up">{verifyCode}</span>
+      </p>
 
-      <ul className="bg-ticket-paper text-ticket-ink">
+      <ul className="text-ticket-ink">
         {bet.selections.map((selection, index) => {
           const result = selectionResult(bet, selection)
           const liveEvent = selection.eventId ? liveEvents.get(selection.eventId) : undefined
-          const isWon = result === 'won'
+          const isOneUp = /1UP/i.test(selection.marketName)
+          const teams = splitMatch(selection.match)
+          const liveScore = liveEvent && liveEvent.home_score != null && liveEvent.away_score != null ? `${liveEvent.home_score}:${liveEvent.away_score}` : null
+          const score = liveScore ?? (selection.score ? formatScore(selection.score) : null)
+          const boxClass = result === 'won' ? 'bg-up/15' : result === 'lost' ? 'bg-crash/10' : 'bg-ticket-ink/5'
           return (
-            <li key={`${bet.id}-${index}`} className={`border-b border-ticket-ink/10 px-4 py-5 ${isSettledTicket ? 'bg-ticket-paper' : ''}`}>
-              <p className="text-sm text-ticket-ink/60">
-                Game ID: {selection.eventId || shortBetId(bet.id)}
-                {selection.startsAt && <> | <time dateTime={selection.startsAt}>{ticketDateTime(selection.startsAt)}</time></>}
-              </p>
-              <h4 className="mt-3 text-lg font-medium underline decoration-1 underline-offset-2">{selection.match}</h4>
-              {selection.score && (
-                <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                  <span className="text-ticket-ink/60">{result === 'pending' ? 'Score:' : 'FT Score:'}</span>
-                  <span className="font-bold">{selection.score}</span>
-                  {liveEvent && <span className="text-up">Match Tracker</span>}
-                </p>
-              )}
-              <div className={`mt-3 flex items-start gap-3 px-3 py-3 ${isWon ? 'bg-up/15' : result === 'lost' ? 'bg-surface' : 'bg-ticket-ink/5'}`}>
-                <span className="mt-0.5 grid size-6 shrink-0 place-items-center" aria-label={resultStyles[result].label}>
-                  {result === 'won' ? <Check aria-hidden="true" size={22} className="text-up" /> : result === 'lost' ? <X aria-hidden="true" size={22} className="text-crash" /> : <span className={`size-2.5 rounded-full ${resultStyles[result].dot}`} aria-hidden="true" />}
-                </span>
-                <dl className="flex min-w-0 flex-col gap-1 text-sm">
-                  <div className="flex flex-wrap gap-x-2">
-                    <dt className="text-ticket-ink/60">Pick:</dt>
-                    <dd className="font-medium">{selection.outcome} @{selection.odds.toFixed(2)}</dd>
-                  </div>
-                  <div className="flex flex-wrap gap-x-2"><dt className="text-ticket-ink/60">Market:</dt><dd>{selection.marketName}</dd></div>
-                  <div className="flex flex-wrap gap-x-2"><dt className="text-ticket-ink/60">Outcome:</dt><dd>{selection.outcome}</dd></div>
-                </dl>
+            <li key={`${bet.id}-${index}`} className="grid grid-cols-[3.5rem_1fr] items-center border-b border-ticket-ink/10 py-5 pr-2">
+              <div className="flex justify-center">
+                <LegStatusIcon result={result} isOneUp={isOneUp && result === 'won'} />
               </div>
-              {isWon && /1UP/i.test(selection.marketName) && (
-                <p className="mt-2 border-t border-ticket-ink/10 pt-2 text-sm text-up">1UP achieved! Enjoy your early success!</p>
-              )}
-              {liveEvent && (
-                <p className="mt-2 text-xs text-ticket-ink/60" aria-live="polite">
-                  {liveEvent.home_score ?? 0}-{liveEvent.away_score ?? 0}
-                  {liveEvent.minute != null && ` · ${liveEvent.minute}'`}
+              <div className="min-w-0">
+                <p className="text-sm text-ticket-ink/50 tabular-nums">
+                  Game ID: {gameNumber(selection.eventId, shortBetId(bet.id))}
+                  {selection.startsAt && <> | <time dateTime={selection.startsAt}>{ticketDateTime(selection.startsAt)}</time></>}
                 </p>
-              )}
+                <h4 className="mt-2 text-base">
+                  {teams ? <>{teams[0]} <span className="text-ticket-ink/40">v</span> {teams[1]}</> : selection.match}
+                </h4>
+                <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                  <span className="text-ticket-ink/50">{result === 'pending' ? 'Live Score:' : 'FT Score:'}</span>
+                  <span className="text-base font-medium tabular-nums">{score ?? '-:-'}</span>
+                  {liveEvent?.minute != null && <span className="text-xs font-bold text-up">{liveEvent.minute}&apos;</span>}
+                  <span aria-hidden="true" className="text-ticket-ink/40">|</span>
+                  <span className="inline-flex items-center gap-1 text-up"><Flag aria-hidden="true" size={14} />Match Tracker</span>
+                </p>
+                <div className={`relative mt-2 overflow-hidden px-3 py-2 ${boxClass}`}>
+                  {result === 'won' && (isOneUp
+                    ? <span aria-hidden="true" className="absolute right-4 top-1/2 grid size-16 -translate-y-1/2 place-items-center rounded-full bg-up/10 text-xl font-black italic text-up/20">1UP</span>
+                    : <Trophy aria-hidden="true" size={64} className="absolute right-4 top-1/2 -translate-y-1/2 text-up/15" fill="currentColor" />)}
+                  <dl className="relative grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-base">
+                    <dt className="text-right text-ticket-ink/50">Pick:</dt>
+                    <dd className="flex items-center gap-2">
+                      {selection.outcome} @{selection.odds.toFixed(2)}
+                      {result === 'won' && <Check aria-hidden="true" size={18} className="text-up" />}
+                      {result === 'lost' && <X aria-hidden="true" size={18} className="text-crash" />}
+                    </dd>
+                    <dt className="text-right text-ticket-ink/50">Market:</dt>
+                    <dd>{selection.marketName}</dd>
+                    <dt className="text-right text-ticket-ink/50">Outcome:</dt>
+                    <dd>{selection.outcome}</dd>
+                  </dl>
+                </div>
+                {isOneUp && result === 'won' && (
+                  <p className="flex items-center justify-between gap-2 bg-ticket-ink/5 px-3 py-2 text-sm text-up">
+                    1UP achieved! Enjoy your early success!
+                    <CircleHelp aria-hidden="true" size={20} className="shrink-0 text-ticket-ink/40" />
+                  </p>
+                )}
+              </div>
             </li>
           )
         })}
@@ -373,14 +418,6 @@ function BetDetail({
       </button>
       <footer className="flex flex-col items-center gap-3 bg-surface px-4 py-4 text-center text-sm text-muted-foreground">
         <p>Bet placed on {formatBetDateTime(bet.created_at)}</p>
-        <div className="flex flex-wrap justify-center gap-x-4 gap-y-2">
-          {(['pending', 'won', 'lost', 'void'] as const).map((result) => (
-            <span key={result} className="inline-flex items-center gap-1.5">
-              <span className={`size-2.5 rounded-full ${resultStyles[result].dot}`} aria-hidden="true" />
-              {resultStyles[result].label}
-            </span>
-          ))}
-        </div>
       </footer>
     </div>
   )

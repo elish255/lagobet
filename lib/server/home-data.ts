@@ -8,6 +8,7 @@ import { getSportApiFootballEvents } from '@/lib/server/sportapi'
 import { getFootballDataEvents } from '@/lib/server/football-data'
 import { syncFinishedFixtureScores } from '@/lib/server/fixture-scores'
 import { buildEstimatedCorrectScoreMarkets } from '@/lib/server/odds-model'
+import { computeAutoTags } from '@/lib/server/auto-tags'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { liveScoreOverrideFields } from '@/lib/live-scores'
@@ -337,6 +338,21 @@ async function loadSharedFeed(): Promise<SharedFeed> {
   return (await refreshFeedCache()) ?? toListFeed(await buildSharedFeed())
 }
 
+export async function loadFeedLiveEvents() {
+  const { events } = await loadSharedFeed()
+  return events
+    .filter((event) => event.status === 'live')
+    .map((event) => ({
+      id: event.id,
+      home_team: event.home_team,
+      away_team: event.away_team,
+      competition: event.competition,
+      home_score: 'home_score' in event ? event.home_score ?? null : null,
+      away_score: 'away_score' in event ? event.away_score ?? null : null,
+      minute: 'minute' in event ? event.minute ?? null : null,
+    }))
+}
+
 export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
   const { events: feedEvents, feedStatuses } = await loadSharedFeed()
   const storedEventIds = feedEvents.map((event) => event.id).filter((id) => UUID_PATTERN.test(id))
@@ -360,14 +376,15 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
       .maybeSingle(),
   ])
   const settingsByEvent = new Map((marketSettings ?? []).map((row) => [row.id, row]))
+  const autoTags = computeAutoTags(feedEvents)
   const events = feedEvents.map((event) => {
     const settings = settingsByEvent.get(event.id)
     const listMarkets = event.odds_markets ?? []
     // The match page fetches every other market from /api/events/markets.
     return {
       ...event,
-      is_hot: settings?.is_hot ?? false,
-      is_boosted: settings?.is_boosted ?? false,
+      is_hot: settings?.is_hot === true || autoTags.hot.has(event.id),
+      is_boosted: settings?.is_boosted === true || autoTags.boosted.has(event.id),
       ...(event.status === 'live' ? liveScoreOverrideFields(settings) : {}),
       odds_markets: listMarkets,
       market_count: event.market_count ?? new Set(listMarkets.map((market) => market.market_id)).size,
