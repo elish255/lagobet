@@ -19,17 +19,34 @@ export default function AdminUsersPanel({ users, audit }: { users: AdminUser[]; 
   const [adjustAmount, setAdjustAmount] = useState('')
   const [adjustReason, setAdjustReason] = useState('')
   const [message, setMessage] = useState('')
+  const [smsDraft, setSmsDraft] = useState('')
+  const [smsRecipientId, setSmsRecipientId] = useState('')
+  const [sendingSms, setSendingSms] = useState(false)
   const router = useRouter()
+  const smsRecipient = users.find((user) => user.id === smsRecipientId)
   const filteredUsers = users.filter((user) => `${user.phone} ${user.username} ${user.displayName}`.toLowerCase().includes(search.trim().toLowerCase()))
   const visibleIds = filteredUsers.map((user) => user.id)
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id))
 
   function toggleSelected(id: string) {
-    setSelectedIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))
+    setSelectedIds((current) => {
+      if (current.includes(id)) return current.filter((item) => item !== id)
+      if (current.length >= 50) {
+        setMessage('Unaweza kuchagua akaunti zisizozidi 50 kwa kila ujumbe au hatua.')
+        return current
+      }
+      return [...current, id]
+    })
   }
 
   function toggleAllVisible() {
-    setSelectedIds((current) => (allVisibleSelected ? current.filter((id) => !visibleIds.includes(id)) : [...new Set([...current, ...visibleIds])]))
+    setSelectedIds((current) => {
+      if (allVisibleSelected) return current.filter((id) => !visibleIds.includes(id))
+      const remaining = Math.max(0, 50 - current.length)
+      const additions = visibleIds.filter((id) => !current.includes(id)).slice(0, remaining)
+      if (additions.length < visibleIds.filter((id) => !current.includes(id)).length) setMessage('Uchaguzi umewekewa kikomo cha akaunti 50.')
+      return [...current, ...additions]
+    })
   }
 
   function openAdjustment(userId: string) {
@@ -58,6 +75,38 @@ export default function AdminUsersPanel({ users, audit }: { users: AdminUser[]; 
       setMessage(error instanceof Error ? error.message : 'Hali ya akaunti haikubadilishwa.')
     } finally {
       setBusyId('')
+    }
+  }
+
+  async function sendMessageToSelected() {
+    const text = smsDraft.trim()
+    if (!smsRecipient || !smsRecipient.phone) {
+      setMessage('Chagua akaunti moja yenye namba ya simu iliyosajiliwa.')
+      return
+    }
+    if (text.length < 1 || text.length > 500) {
+      setMessage('Ujumbe uwe na herufi 1 hadi 500.')
+      return
+    }
+    const confirmed = window.confirm(`Tuma SMS kwa ${smsRecipient.phone}? SMS inaweza kuwa na gharama.`)
+    if (!confirmed) return
+    setSendingSms(true)
+    setMessage('')
+    try {
+      const response = await fetch('/api/admin/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userIds: [smsRecipient.id], message: text }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error ?? 'SMS haikutumwa.')
+      setMessage(`SMS imetumwa kwa ${smsRecipient.phone}.`)
+      setSmsRecipientId('')
+      setSmsDraft('')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'SMS haikutumwa.')
+    } finally {
+      setSendingSms(false)
     }
   }
 
@@ -143,6 +192,23 @@ export default function AdminUsersPanel({ users, audit }: { users: AdminUser[]; 
           </div>
         )}
 
+        {smsRecipient && (
+          <div className="mt-5 rounded-lg border border-border bg-background p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><h3 className="text-base font-black">Tuma SMS kwa mtumiaji mmoja</h3><p className="mt-1 text-sm text-muted-foreground">Mpokeaji: {smsRecipient.displayName} · {smsRecipient.phone || 'Namba haipo'}</p></div>
+              <button type="button" disabled={sendingSms} onClick={() => { setSmsRecipientId(''); setSmsDraft('') }} className="min-h-10 rounded-lg border border-border px-3 text-sm font-bold disabled:opacity-60">Funga</button>
+            </div>
+            <label htmlFor="admin-user-sms" className="mt-3 flex flex-col gap-2 text-sm font-semibold">
+              Ujumbe (herufi 1–500)
+              <textarea id="admin-user-sms" value={smsDraft} onChange={(event) => setSmsDraft(event.target.value)} maxLength={500} rows={4} className="min-h-28 resize-y rounded-lg border border-border bg-card px-3 py-2 text-sm font-normal" placeholder="Andika ujumbe wa kutuma kwa namba iliyosajiliwa…" />
+            </label>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs leading-relaxed text-muted-foreground">SMS itatumwa kwa akaunti hii pekee kupitia SpringTech. Thibitisha mpokeaji kabla ya kutuma.</p>
+              <button type="button" disabled={sendingSms || busyId !== '' || !smsDraft.trim() || !smsRecipient.phone} onClick={sendMessageToSelected} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{sendingSms ? 'Inatuma SMS…' : 'Tuma SMS'}</button>
+            </div>
+          </div>
+        )}
+
         {message && <p role="status" aria-live="polite" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm">{message}</p>}
         <div className="mt-5 overflow-x-auto">
           <table className="w-full min-w-[640px] border-collapse text-left text-sm">
@@ -158,7 +224,7 @@ export default function AdminUsersPanel({ users, audit }: { users: AdminUser[]; 
                     <td className="px-3 py-4"><p className="font-bold">{user.phone || 'Namba haipo'}</p><p className="mt-1 text-muted-foreground">@{user.username || '—'} · {user.displayName}</p>{banned && <p className="mt-1 font-semibold">Akaunti imesimamishwa</p>}</td>
                     <td className="px-3 py-4 font-bold">{money(user.balance)}</td>
                     <td className="px-3 py-4 text-muted-foreground">{date(user.createdAt)}</td>
-                    <td className="px-3 py-4"><div className="flex flex-wrap gap-2"><button type="button" disabled={busyId !== ''} onClick={() => setBanned(user, !banned)} className="min-h-10 rounded-lg border border-border px-3 text-sm font-bold disabled:opacity-60">{banned ? 'Rejesha akaunti' : 'Simamisha akaunti'}</button><button type="button" aria-expanded={adjusting} disabled={busyId !== ''} onClick={() => openAdjustment(user.id)} className="min-h-10 rounded-lg border border-border px-3 text-sm font-bold disabled:opacity-60">Rekebisha salio</button></div></td>
+                    <td className="px-3 py-4"><div className="flex flex-wrap gap-2"><button type="button" disabled={busyId !== ''} onClick={() => setBanned(user, !banned)} className="min-h-10 rounded-lg border border-border px-3 text-sm font-bold disabled:opacity-60">{banned ? 'Rejesha akaunti' : 'Simamisha akaunti'}</button><button type="button" aria-expanded={smsRecipientId === user.id} disabled={busyId !== '' || sendingSms || !user.phone} onClick={() => { setSmsRecipientId(smsRecipientId === user.id ? '' : user.id); setSmsDraft(''); setMessage('') }} className="min-h-10 rounded-lg border border-primary/30 px-3 text-sm font-bold text-primary disabled:opacity-60">{smsRecipientId === user.id ? 'Funga SMS' : 'Tuma SMS'}</button><button type="button" aria-expanded={adjusting} disabled={busyId !== ''} onClick={() => openAdjustment(user.id)} className="min-h-10 rounded-lg border border-border px-3 text-sm font-bold disabled:opacity-60">Rekebisha salio</button></div></td>
                   </tr>
                   {adjusting && <tr className="border-b border-border bg-background">
                     <td colSpan={5} className="px-3 py-4">

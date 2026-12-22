@@ -10,6 +10,7 @@ import { DEFAULT_DEPOSIT_LIMITS, fetchPublicSettings, type PublicSettings } from
 import type { JackpotEntrySummary } from '@/lib/jackpot'
 import WalletTransactions from '@/components/wallet-transactions'
 import MyBetsSheet from '@/components/my-bets-sheet'
+import WithdrawalConfirmationDialog from '@/components/withdrawal-confirmation-dialog'
 import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, Eye, EyeOff, History, LogOut, ReceiptText, Settings, ShieldCheck, Trash2 } from 'lucide-react'
 
 const providers = ['Tigo', 'Airtel', 'Halopesa', 'Azampesa', 'Mpesa'] as const
@@ -67,6 +68,16 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [withdrawMessage, setWithdrawMessage] = useState('')
+  const [withdrawalConfirmation, setWithdrawalConfirmation] = useState<{
+    amount: number
+    recipientName: string
+    phone: string
+    provider: string
+    status: string
+    requestId: string
+    reference: string | null
+    createdAt: string
+  } | null>(null)
   const [newUsername, setNewUsername] = useState(username)
   const [accountFullName, setAccountFullName] = useState(fullName.trim())
   const [fullNameDraft, setFullNameDraft] = useState(fullName.trim())
@@ -175,7 +186,16 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
         return
       }
       withdrawalKey.current = null
-      setWithdrawMessage(result.message ?? (result.status === 'paid' || result.status === 'success' ? 'Malipo yametumwa.' : 'Ombi linasubiri idhini ya admin.'))
+      setWithdrawalConfirmation({
+        amount: Number(withdrawAmount),
+        recipientName,
+        phone: withdrawPhone,
+        provider: withdrawProvider,
+        status: typeof result.status === 'string' ? result.status : 'pending_admin',
+        requestId: typeof result.withdrawalId === 'string' ? result.withdrawalId : '',
+        reference: typeof result.reference === 'string' ? result.reference : null,
+        createdAt: new Date().toISOString(),
+      })
       router.refresh()
     } catch {
       setWithdrawMessage('Hali ya ombi haijathibitishwa. Usitume ombi jingine; sasisha historia au wasiliana na msaada.')
@@ -430,6 +450,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
       </section>
       <p className="mt-6 text-sm leading-relaxed text-muted-foreground"><Link href="/" className="underline underline-offset-4">Rudi kwenye mechi</Link></p>
       {selectedBetId && <MyBetsSheet open initialBetId={selectedBetId} onClose={closeBetSheet} />}
+      {withdrawalConfirmation && <WithdrawalConfirmationDialog confirmation={withdrawalConfirmation} onClose={() => setWithdrawalConfirmation(null)} />}
     </main>
   )
 }
