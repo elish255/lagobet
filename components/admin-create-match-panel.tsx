@@ -19,6 +19,8 @@ export default function AdminCreateMatchPanel({ events }: { events: AdminMarketE
   const [oddHome, setOddHome] = useState('2.26')
   const [oddDraw, setOddDraw] = useState('3.48')
   const [oddAway, setOddAway] = useState('2.94')
+  const [plannedHalftimeHome, setPlannedHalftimeHome] = useState('')
+  const [plannedHalftimeAway, setPlannedHalftimeAway] = useState('')
   const [plannedHome, setPlannedHome] = useState('')
   const [plannedAway, setPlannedAway] = useState('')
   const [busy, setBusy] = useState(false)
@@ -32,12 +34,12 @@ export default function AdminCreateMatchPanel({ events }: { events: AdminMarketE
     try {
       const response = await fetch('/api/admin/events/create', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ competition: league, homeTeam: home, awayTeam: away, startsAt: new Date(kickoff).toISOString(), oddsMode: mode, oddsProfile: profile, odds: { home: Number(oddHome), draw: Number(oddDraw), away: Number(oddAway) }, plannedHomeScore: plannedHome === '' ? null : Number(plannedHome), plannedAwayScore: plannedAway === '' ? null : Number(plannedAway) }),
+        body: JSON.stringify({ competition: league, homeTeam: home, awayTeam: away, startsAt: new Date(kickoff).toISOString(), oddsMode: mode, oddsProfile: profile, odds: { home: Number(oddHome), draw: Number(oddDraw), away: Number(oddAway) }, plannedHomeScore: plannedHome === '' ? null : Number(plannedHome), plannedAwayScore: plannedAway === '' ? null : Number(plannedAway), plannedHalftimeHomeScore: plannedHalftimeHome === '' ? null : Number(plannedHalftimeHome), plannedHalftimeAwayScore: plannedHalftimeAway === '' ? null : Number(plannedHalftimeAway) }),
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Mechi haikuhifadhiwa.')
       setNotice(`Mechi imeongezwa kwa mafanikio. Masoko ${result.marketCount} yamezalishwa na sasa inaonekana kwa wateja.`)
-      setHome(''); setAway(''); setLeague(''); setKickoff(''); setPlannedHome(''); setPlannedAway('')
+      setHome(''); setAway(''); setLeague(''); setKickoff(''); setPlannedHalftimeHome(''); setPlannedHalftimeAway(''); setPlannedHome(''); setPlannedAway('')
       router.refresh()
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Mtandao haupatikani.') }
     finally { setBusy(false) }
@@ -63,13 +65,15 @@ export default function AdminCreateMatchPanel({ events }: { events: AdminMarketE
         </fieldset>
         <p className="mt-4 text-sm leading-relaxed text-slate-600">Masoko yanayozalishwa: 1X2, Double Chance, Over/Under, BTTS, Draw No Bet, Handicap, Team Totals na Correct Score pamoja na masoko mengine yanayoungwa mkono na mfumo.</p>
         <fieldset className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
-          <legend className="px-1 text-sm font-black text-slate-900">Planned result (optional)</legend>
-          <p className="text-sm leading-relaxed text-slate-600">Mechi itachezwa live hadi dakika 90 kwa alama hizi, kisha dau litahesabiwa na kulipwa kiotomatiki.</p>
-          <div className="mt-3 flex items-end gap-3">
-            <label className={labelClass}>Planned home goals<input aria-label="Planned home goals" type="number" min="0" max="20" step="1" inputMode="numeric" value={plannedHome} onChange={e => setPlannedHome(e.target.value)} className={inputClass} /></label>
-            <span className="pb-4 font-black text-slate-700" aria-hidden="true">–</span>
-            <label className={labelClass}>Planned away goals<input aria-label="Planned away goals" type="number" min="0" max="20" step="1" inputMode="numeric" value={plannedAway} onChange={e => setPlannedAway(e.target.value)} className={inputClass} /></label>
+          <legend className="px-1 text-sm font-black text-slate-900">Matokeo yaliyopangwa (hiari)</legend>
+          <p className="text-sm leading-relaxed text-slate-600">Weka mabao ya mapumziko na matokeo ya mwisho. Mechi itaendelea live hadi dakika 90, kisha dau litahesabiwa kiotomatiki.</p>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <label className={labelClass}>First Half – Home<input aria-label="First half home goals" type="number" min="0" max="20" step="1" inputMode="numeric" value={plannedHalftimeHome} onChange={e => setPlannedHalftimeHome(e.target.value)} className={inputClass} /></label>
+            <label className={labelClass}>First Half – Away<input aria-label="First half away goals" type="number" min="0" max="20" step="1" inputMode="numeric" value={plannedHalftimeAway} onChange={e => setPlannedHalftimeAway(e.target.value)} className={inputClass} /></label>
+            <label className={labelClass}>Full Time – Home<input aria-label="Full time home goals" type="number" min="0" max="20" step="1" inputMode="numeric" value={plannedHome} onChange={e => setPlannedHome(e.target.value)} className={inputClass} /></label>
+            <label className={labelClass}>Full Time – Away<input aria-label="Full time away goals" type="number" min="0" max="20" step="1" inputMode="numeric" value={plannedAway} onChange={e => setPlannedAway(e.target.value)} className={inputClass} /></label>
           </div>
+          <p className="mt-2 text-xs leading-relaxed text-slate-500">Matokeo ya kipindi cha kwanza hayawezi kuwa juu kuliko matokeo ya mwisho.</p>
         </fieldset>
         <button disabled={busy} className="mt-5 min-h-12 w-full rounded-lg bg-red-600 px-5 text-base font-black text-white shadow-sm hover:bg-red-700 disabled:opacity-60">{busy ? 'Inaongeza mechi…' : 'Add match'}</button>
         {notice && <p role="status" aria-live="polite" className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm font-semibold text-slate-800">{notice}</p>}
@@ -77,7 +81,7 @@ export default function AdminCreateMatchPanel({ events }: { events: AdminMarketE
     </section>
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-black text-slate-900">Mechi zilizo wazi kwa dau</h2><label className="relative w-full sm:max-w-xs"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400"/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Filter" className="min-h-11 w-full rounded-lg border border-slate-200 pl-9 pr-3 text-sm"/></label></div>
-      <div className="mt-4 grid gap-3">{filtered.map(event => <article key={event.id} className="rounded-lg border border-slate-200 p-4"><strong className="text-slate-900">{event.home_team} vs {event.away_team}</strong><p className="mt-1 text-sm text-slate-600">{event.competition} · {new Date(event.starts_at).toLocaleString('en-GB', { timeZone: 'Africa/Dar_es_Salaam' })}</p><p className="mt-2 text-xs font-bold text-slate-600">{event.odds_markets.length} selections across available markets</p>{event.planned_home_score != null && event.planned_away_score != null && <p className="mt-2 text-xs font-bold text-emerald-700">Planned result {event.planned_home_score}-{event.planned_away_score} · admin must sync results manually after 90 minutes</p>}</article>)}{filtered.length === 0 && <p className="py-6 text-center text-sm text-slate-500">Hakuna mechi zilizo wazi.</p>}</div>
+      <div className="mt-4 grid gap-3">{filtered.map(event => <article key={event.id} className="rounded-lg border border-slate-200 p-4"><strong className="text-slate-900">{event.home_team} vs {event.away_team}</strong><p className="mt-1 text-sm text-slate-600">{event.competition} · {new Date(event.starts_at).toLocaleString('en-GB', { timeZone: 'Africa/Dar_es_Salaam' })}</p><p className="mt-2 text-xs font-bold text-slate-600">{event.odds_markets.length} selections across available markets</p>{event.planned_home_score != null && event.planned_away_score != null && <p className="mt-2 text-xs font-bold text-emerald-700">{event.planned_halftime_home_score != null && event.planned_halftime_away_score != null ? `HT ${event.planned_halftime_home_score}-${event.planned_halftime_away_score} · ` : ''}FT {event.planned_home_score}-{event.planned_away_score} · admin must sync results manually after 90 minutes</p>}</article>)}{filtered.length === 0 && <p className="py-6 text-center text-sm text-slate-500">Hakuna mechi zilizo wazi.</p>}</div>
     </section>
   </div>
 }

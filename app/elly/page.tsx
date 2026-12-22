@@ -30,7 +30,7 @@ export default async function EllyAdminPage() {
     admin.from('lagobet_withdrawals').select('id, user_id, amount_tzs, status, created_at, phone, provider, recipient_name, provider_reference').order('created_at', { ascending: false }).limit(100),
     admin.from('lagobet_promo_codes').select('code, active, created_at').order('created_at', { ascending: false }),
     admin.from('lagobet_admin_audit_log').select('id, action, target_user_id, details, created_at').order('created_at', { ascending: false }).limit(30),
-    admin.from('lagobet_events').select('id, competition, home_team, away_team, starts_at, status, planned_home_score, planned_away_score, odds_markets, disabled_market_ids').eq('is_active', true).eq('is_demo', false).eq('status', 'open').gt('starts_at', now).order('starts_at', { ascending: true }).limit(100),
+    admin.from('lagobet_events').select('id, competition, home_team, away_team, starts_at, status, planned_home_score, planned_away_score, planned_halftime_home_score, planned_halftime_away_score, odds_markets, disabled_market_ids').eq('is_active', true).eq('is_demo', false).eq('status', 'open').gt('starts_at', now).order('starts_at', { ascending: true }).limit(100),
     admin.from('lagobet_aviator_rounds').select('id, crash_point, seed_hash, starts_at, crashes_at, settled').order('id', { ascending: false }).limit(50),
     admin.from('lagobet_aviator_bets').select('id, round_id, user_id, slot, stake_tzs, auto_cashout, status, cashout_multiplier, payout_tzs, created_at').order('created_at', { ascending: false }).limit(100),
     admin.from('lagobet_deleted_users').select('user_id'),

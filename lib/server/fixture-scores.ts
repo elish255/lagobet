@@ -277,9 +277,7 @@ function goalMinutes(goals: number, secondHalf: boolean) {
   })
 }
 
-function scoreAtMinute(fullTimeHome: number, fullTimeAway: number, minute: number): Goals {
-  const halfTimeHome = Math.floor(fullTimeHome / 2)
-  const halfTimeAway = Math.floor(fullTimeAway / 2)
+function scoreAtMinute(fullTimeHome: number, fullTimeAway: number, halfTimeHome: number, halfTimeAway: number, minute: number): Goals {
   const goalsScored = (fullTime: number, halfTime: number) =>
     goalMinutes(halfTime, false).filter((goalMinute) => goalMinute <= minute).length +
     goalMinutes(fullTime - halfTime, true).filter((goalMinute) => goalMinute <= minute).length
@@ -290,7 +288,7 @@ function scoreAtMinute(fullTimeHome: number, fullTimeAway: number, minute: numbe
 async function advancePlannedMatches(admin: AdminClient, now = new Date()) {
   const { data, error } = await admin
     .from('lagobet_events')
-    .select('id, starts_at, status, planned_home_score, planned_away_score')
+    .select('id, starts_at, status, planned_home_score, planned_away_score, planned_halftime_home_score, planned_halftime_away_score')
     .not('planned_home_score', 'is', null)
     .not('planned_away_score', 'is', null)
     .in('status', ['open', 'live'])
@@ -298,7 +296,7 @@ async function advancePlannedMatches(admin: AdminClient, now = new Date()) {
     .order('starts_at', { ascending: true })
     .limit(100)
   if (error) throw new Error(`Could not load planned matches: ${error.message}`)
-  const matches = (data ?? []) as Array<{ id: string; starts_at: string; planned_home_score: number; planned_away_score: number }>
+  const matches = (data ?? []) as Array<{ id: string; starts_at: string; planned_home_score: number; planned_away_score: number; planned_halftime_home_score: number | null; planned_halftime_away_score: number | null }>
 
   for (let index = 0; index < matches.length; index += PLANNED_MATCH_BATCH_SIZE) {
     await Promise.all(matches.slice(index, index + PLANNED_MATCH_BATCH_SIZE).map(async (match) => {
@@ -306,16 +304,18 @@ async function advancePlannedMatches(admin: AdminClient, now = new Date()) {
       const minute = Math.min(PLANNED_MATCH_MINUTES, Math.max(0, elapsed))
       const finalHome = match.planned_home_score
       const finalAway = match.planned_away_score
+      const halfTimeHome = match.planned_halftime_home_score ?? Math.floor(finalHome / 2)
+      const halfTimeAway = match.planned_halftime_away_score ?? Math.floor(finalAway / 2)
       const currentScore = elapsed >= PLANNED_MATCH_MINUTES
         ? { home: finalHome, away: finalAway }
-        : scoreAtMinute(finalHome, finalAway, minute)
+        : scoreAtMinute(finalHome, finalAway, halfTimeHome, halfTimeAway, minute)
 
       if (elapsed >= PLANNED_MATCH_MINUTES) {
         const { error: scoreError } = await admin
           .from('lagobet_bet_selections')
           .update({
             score: `${finalHome}-${finalAway}`,
-            halftime_score: `${Math.floor(finalHome / 2)}-${Math.floor(finalAway / 2)}`,
+            halftime_score: `${halfTimeHome}-${halfTimeAway}`,
             result_updated_at: now.toISOString(),
           })
           .eq('event_id', match.id)

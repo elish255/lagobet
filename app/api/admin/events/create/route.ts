@@ -21,6 +21,8 @@ export async function POST(request: NextRequest) {
   const oddsInput = body.odds && typeof body.odds === 'object' ? body.odds as Record<string, unknown> : {}
   const plannedHomeScore = body.plannedHomeScore ?? null
   const plannedAwayScore = body.plannedAwayScore ?? null
+  const plannedHalftimeHomeScore = body.plannedHalftimeHomeScore ?? null
+  const plannedHalftimeAwayScore = body.plannedHalftimeAwayScore ?? null
   const validPlannedScore = (value: unknown) => value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 20)
   const validOdd = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 1 && value <= 1000
   const manualOdds = [oddsInput.home, oddsInput.draw, oddsInput.away]
@@ -28,7 +30,13 @@ export async function POST(request: NextRequest) {
     return fail('Jaza ligi, timu zote na muda wa mechi ulio mbele.', 400)
   }
   if (!validPlannedScore(plannedHomeScore) || !validPlannedScore(plannedAwayScore) || ((plannedHomeScore === null) !== (plannedAwayScore === null))) {
-    return fail('Weka mabao yote mawili ya matokeo yaliyopangwa (0–20), au acha sehemu zote wazi.', 400)
+    return fail('Weka mabao yote mawili ya matokeo ya mwisho (0–20), au acha sehemu zote wazi.', 400)
+  }
+  if (!validPlannedScore(plannedHalftimeHomeScore) || !validPlannedScore(plannedHalftimeAwayScore) || ((plannedHalftimeHomeScore === null) !== (plannedHalftimeAwayScore === null))) {
+    return fail('Weka mabao ya nyumbani na ugenini ya kipindi cha kwanza, au acha sehemu zote wazi.', 400)
+  }
+  if (plannedHalftimeHomeScore !== null && plannedHalftimeAwayScore !== null && (plannedHomeScore === null || plannedAwayScore === null || plannedHalftimeHomeScore > plannedHomeScore || plannedHalftimeAwayScore > plannedAwayScore)) {
+    return fail('Mabao ya kipindi cha kwanza hayawezi kuzidi matokeo ya mwisho.', 400)
   }
 
   let homeOdd = 2.26, drawOdd = 3.48, awayOdd = 2.94
@@ -65,6 +73,8 @@ export async function POST(request: NextRequest) {
     starts_at: startsAt.toISOString(),
     planned_home_score: plannedHomeScore,
     planned_away_score: plannedAwayScore,
+    planned_halftime_home_score: plannedHalftimeHomeScore,
+    planned_halftime_away_score: plannedHalftimeAwayScore,
     status: 'open',
     is_active: true,
     is_demo: false,
@@ -76,6 +86,6 @@ export async function POST(request: NextRequest) {
   }).select('id').single()
 
   if (insertError || !data) return fail('Mechi haikuhifadhiwa. Hakiki schema ya lagobet_events na ujaribu tena.', 503)
-  await admin.from('lagobet_admin_audit_log').insert({ admin_id: user.id, reference_id: data.id, action: 'admin_match_created', details: { competition, home_team: home, away_team: away, starts_at: startsAt.toISOString(), planned_score: plannedHomeScore === null ? null : `${plannedHomeScore}-${plannedAwayScore}`, market_count: finalMarkets.length } })
+  await admin.from('lagobet_admin_audit_log').insert({ admin_id: user.id, reference_id: data.id, action: 'admin_match_created', details: { competition, home_team: home, away_team: away, starts_at: startsAt.toISOString(), planned_score: plannedHomeScore === null ? null : `${plannedHomeScore}-${plannedAwayScore}`, planned_halftime_score: plannedHalftimeHomeScore === null ? null : `${plannedHalftimeHomeScore}-${plannedHalftimeAwayScore}`, market_count: finalMarkets.length } })
   return NextResponse.json({ ok: true, eventId: data.id, marketCount: finalMarkets.length })
 }

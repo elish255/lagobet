@@ -40,6 +40,8 @@ export type AdminMarketEvent = {
   status: 'open' | 'live'
   planned_home_score?: number | null
   planned_away_score?: number | null
+  planned_halftime_home_score?: number | null
+  planned_halftime_away_score?: number | null
   odds_markets: AdminMarket[]
   disabled_market_ids: number[]
 }
