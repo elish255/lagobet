@@ -80,7 +80,7 @@ export async function POST(request: NextRequest) {
   if ('response' in context) return context.response
   const { user, admin } = context
 
-  let body: { betId?: unknown; result?: unknown }
+  let body: { betId?: unknown; result?: unknown; action?: unknown }
   try {
     body = await request.json()
   } catch {
@@ -89,6 +89,25 @@ export async function POST(request: NextRequest) {
   const betId = typeof body.betId === 'string' ? body.betId : ''
   const result = body.result
   if (!uuidPattern.test(betId)) return jsonError('Dau halitambuliki.', 400)
+
+  if (body.action === 'cancel') {
+    const { data: cancellation, error: cancelError } = await admin.rpc('lagobet_admin_cancel_bet', {
+      p_admin_id: user.id,
+      p_bet_id: betId,
+    })
+    if (cancelError) {
+      if (cancelError.message.includes('Admin required')) return jsonError('Huna ruhusa ya kufanya hatua hii.', 403)
+      if (cancelError.message.includes('Bet not found')) return jsonError('Dau hili halipatikani.', 404)
+      if (cancelError.message.includes('Bet not open')) return jsonError('Dau hili tayari limeshasuluhishwa au limetolewa cash out.', 409)
+      if (cancelError.message.includes('Wallet not found')) return jsonError('Pochi ya mtumiaji haipatikani.', 409)
+      return jsonError('Imeshindikana kufuta dau na kurejesha fedha.', 503)
+    }
+
+    const summary = cancellation as { status?: string; refunded_tzs?: number } | null
+    return NextResponse.json({ ok: true, status: summary?.status ?? 'void', refunded_tzs: summary?.refunded_tzs ?? 0 })
+  }
+
+  if (body.action !== undefined && body.action !== 'settle') return jsonError('Hatua ya dau si sahihi.', 400)
   if (result !== 'won' && result !== 'lost') return jsonError('Matokeo ya dau si sahihi.', 400)
 
   const { data: settlement, error: settleError } = await admin.rpc('lagobet_admin_settle_bet', { p_bet_id: betId, p_result: result })

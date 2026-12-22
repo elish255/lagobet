@@ -124,11 +124,32 @@ export default function AdminBetSettlementPanel() {
     }
   }
 
+  async function cancelBet(bet: AdminOpenBet) {
+    if (!window.confirm(`Futa betslip ya ${bet.player}? ${money(bet.stake)} litarudishwa kwenye pochi yake. Hatua hii haiwezi kurudishwa.`)) return
+    setBusyId(bet.id)
+    setMessage('')
+    try {
+      const response = await fetch('/api/admin/bets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ betId: bet.id, action: 'cancel' }),
+      })
+      const outcome = await response.json()
+      if (!response.ok) throw new Error(outcome.error ?? 'Betslip haikufutwa.')
+      setMessage(`Betslip ya ${bet.player} imefutwa. ${money(outcome.refunded_tzs)} limerudishwa kwenye pochi yake.`)
+      await mutate()
+    } catch (actionError) {
+      setMessage(actionError instanceof Error ? actionError.message : 'Betslip haikufutwa.')
+    } finally {
+      setBusyId('')
+    }
+  }
+
   return (
     <section className="rounded-xl border border-border bg-card p-5 sm:p-6" aria-labelledby="bet-settlement-heading">
       <div>
         <h2 id="bet-settlement-heading" className="text-xl font-black">Betslip za watumiaji</h2>
-        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Dau zilizo wazi zinaonekana hapa. Ukichagua Ameshinda, malipo yanaingia kwenye pochi ya mtumiaji. Ukichagua Amepoteza, dau linafungwa bila malipo. Weka matokeo ya kila mechi (goli na rangi) ili mtumiaji aone kijani au nyekundu.</p>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Dau zilizo wazi zinaonekana hapa. Unaweza kusettle ushindi au hasara, au kufuta betslip na kurejesha stake yote kwenye pochi ya mchezaji. Weka matokeo ya kila mechi (goli na rangi) ili mtumiaji aone kijani au nyekundu.</p>
       </div>
       {message && <p role="status" aria-live="polite" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{message}</p>}
 
@@ -160,6 +181,7 @@ export default function AdminBetSettlementPanel() {
           <div className="mt-4 flex flex-col gap-3 sm:flex-row">
             <button type="button" disabled={busyId === bet.id} onClick={() => settle(bet, 'won')} className="min-h-11 flex-1 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{busyId === bet.id ? 'Inachakata…' : 'Ameshinda'}</button>
             <button type="button" disabled={busyId === bet.id} onClick={() => settle(bet, 'lost')} className="min-h-11 flex-1 rounded-lg border border-border px-4 text-sm font-bold disabled:opacity-60">Amepoteza</button>
+            <button type="button" disabled={busyId === bet.id} onClick={() => cancelBet(bet)} className="min-h-11 flex-1 rounded-lg border border-border px-4 text-sm font-bold text-crash disabled:opacity-60">Futa na rudisha dau</button>
           </div>
         </article>)}
       </div>}
