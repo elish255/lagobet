@@ -7,6 +7,18 @@ import { ArrowLeft, ArrowDownToLine } from 'lucide-react'
 import { formatMoney } from '@/lib/wallet'
 import { DEFAULT_DEPOSIT_LIMITS, fetchPublicSettings, type PublicSettings } from '@/lib/settings'
 
+async function fetchPaymentStatus(url: string) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+    cache: 'no-store',
+  })
+  const result = await response.json()
+  if (!response.ok) throw new Error(result.error ?? 'Hali ya malipo haikupatikana.')
+  return result as { status?: string }
+}
+
 export default function DepositPanel() {
   const [amount, setAmount] = useState('50000')
   const [phone, setPhone] = useState('')
@@ -16,6 +28,28 @@ export default function DepositPanel() {
   const depositKey = useRef<string | null>(null)
   const { data: settings } = useSWR<PublicSettings>('/api/settings', fetchPublicSettings, { refreshInterval: 15_000, revalidateOnFocus: true })
   const depositLimits = settings?.deposit ?? DEFAULT_DEPOSIT_LIMITS
+  const {
+    data: paymentStatus,
+    error: paymentStatusError,
+    isValidating: checkingPayment,
+    mutate: recheckPayment,
+  } = useSWR<{ status?: string }>(
+    paymentId ? `/api/payments/${encodeURIComponent(paymentId)}/status` : null,
+    fetchPaymentStatus,
+    {
+      refreshInterval: (data) => ['paid', 'failed', 'cancelled'].includes(data?.status ?? '') ? 0 : 5_000,
+      revalidateOnFocus: true,
+    },
+  )
+
+  const paymentPending = Boolean(paymentId) && !['paid', 'failed', 'cancelled'].includes(paymentStatus?.status ?? '')
+  const statusMessage = paymentStatus?.status === 'paid'
+    ? 'Malipo yamethibitishwa na pochi imesasishwa.'
+    : paymentStatus?.status === 'failed' || paymentStatus?.status === 'cancelled'
+      ? 'Malipo hayakufanikiwa.'
+      : paymentStatus
+        ? 'Malipo bado yanasubiri uthibitisho wa simu. Tunaendelea kuangalia kiotomatiki.'
+        : paymentStatusError?.message ?? message
 
   async function startDeposit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -37,7 +71,7 @@ export default function DepositPanel() {
       }
       depositKey.current = null
       setPaymentId(result.depositId)
-      setMessage('Ombi limetumwa. Thibitisha kwenye simu yako, kisha bonyeza "Angalia hali ya malipo".')
+      setMessage('Ombi limetumwa. Thibitisha kwenye simu yako; hali itaangaliwa kiotomatiki.')
     } catch {
       setMessage('Mtandao haupatikani. Ombi linaweza kuwa limefika; angalia historia kabla ya kujaribu tena.')
     } finally {
@@ -45,27 +79,8 @@ export default function DepositPanel() {
     }
   }
 
-  async function refreshPayment() {
-    if (!paymentId) return
-    setBusy(true)
-    setMessage('Tunaangalia hali ya malipo…')
-    try {
-      const response = await fetch(`/api/payments/${encodeURIComponent(paymentId)}/status`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      })
-      const result = await response.json()
-      if (!response.ok) {
-        setMessage(result.error ?? 'Hali ya malipo haikupatikana.')
-        return
-      }
-      setMessage(result.status === 'paid' ? 'Malipo yamethibitishwa na pochi imesasishwa.' : result.status === 'failed' ? 'Malipo hayakufanikiwa.' : 'Malipo bado yanasubiri uthibitisho wa simu.')
-    } catch {
-      setMessage('Hali ya malipo haikupatikana. Jaribu tena.')
-    } finally {
-      setBusy(false)
-    }
+  function refreshPayment() {
+    void recheckPayment()
   }
 
   return (
@@ -116,15 +131,20 @@ export default function DepositPanel() {
               className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm"
             />
           </div>
-          <button disabled={busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">
-            {busy ? 'Tafadhali subiri…' : 'Deposit'}
+          <button disabled={busy || paymentPending} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">
+            {busy ? 'Tafadhali subiri…' : paymentPending ? 'Subiri uthibitisho…' : 'Deposit'}
           </button>
         </form>
 
-        {message && <p role="status" aria-live="polite" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{message}</p>}
-        {paymentId && (
-          <button type="button" onClick={refreshPayment} disabled={busy} className="mt-3 min-h-11 w-full rounded-lg border border-foreground/30 px-4 text-sm font-bold text-foreground hover:bg-background disabled:opacity-60">
-            Angalia hali ya malipo
+        {(statusMessage || message) && <p role="status" aria-live="polite" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{statusMessage || message}</p>}
+        {paymentStatus?.status === 'paid' && (
+          <Link href="/account" className="mt-3 flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground">
+            Angalia salio kwenye akaunti
+          </Link>
+        )}
+        {paymentId && !['paid', 'failed', 'cancelled'].includes(paymentStatus?.status ?? '') && (
+          <button type="button" onClick={refreshPayment} disabled={busy || checkingPayment} className="mt-3 min-h-11 w-full rounded-lg border border-foreground/30 px-4 text-sm font-bold text-foreground hover:bg-background disabled:opacity-60">
+            {checkingPayment ? 'Tunaangalia…' : 'Angalia sasa'}
           </button>
         )}
       </section>

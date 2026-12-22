@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import AccountDashboard from '@/components/account-dashboard'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { reconcilePendingSplashPayDeposits } from '@/lib/server/splashpay'
 import type { JackpotEntrySummary, JackpotMatch } from '@/lib/jackpot'
 
 export default async function AccountPage() {
@@ -13,6 +14,8 @@ export default async function AccountPage() {
   if (setupError) throw new Error('Imeshindikana kuandaa akaunti ya Lagobet.')
 
   const admin = createAdminClient()
+  await reconcilePendingSplashPayDeposits(admin, user.id)
+
   const [profileResult, walletResult, depositsResult, betsResult, hiddenBetsResult, transactionsResult, withdrawalsResult, jackpotEntriesResult] = await Promise.all([
     supabase.from('lagobet_profiles').select('display_name, username, referral_code').eq('user_id', user.id).maybeSingle(),
 
