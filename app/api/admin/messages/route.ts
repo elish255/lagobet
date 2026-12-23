@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAdminContext } from '@/lib/server/admin'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
 import { normalizeTanzaniaPhone } from '@/lib/phone'
-import { allowAuthAttempt } from '@/lib/server/auth-security'
+import { allowAdminSmsAttempt } from '@/lib/server/auth-security'
 import { sendSpringTechSms } from '@/lib/server/springtech'
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -35,10 +35,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Huduma ya SMS haijasanidiwa kwa sasa.' }, { status: 503 })
   }
   try {
-    if (!(await allowAuthAttempt(admin, 'admin-sms-dispatch', `admin:${user.id}`, 12, 60 * 60))) {
+    if (!(await allowAdminSmsAttempt(user.id, AbortSignal.timeout(5_000)))) {
       return NextResponse.json({ error: 'Umetuma ujumbe mara nyingi. Subiri kabla ya kujaribu tena.' }, { status: 429 })
     }
   } catch {
+    // Fixed event only: never log credentials, message text, phone or user IDs.
+    console.warn('[admin-sms] rate_limit_unavailable')
     return NextResponse.json({ error: 'Imeshindikana kuhakiki kikomo cha SMS.' }, { status: 503 })
   }
 

@@ -46,6 +46,23 @@ export async function allowLoginAttempt(
   windowSeconds: number,
   signal: AbortSignal,
 ) {
+  return allowRedisAttempt(scope, subject, limit, windowSeconds, signal)
+}
+
+// The database RPC's scope allowlist does not include admin SMS. Use the same
+// shared Redis service as login, with a separate namespace and fixed SMS budget.
+// Failure must still block dispatch; do not fall back to an in-memory limiter.
+export async function allowAdminSmsAttempt(adminId: string, signal: AbortSignal) {
+  return allowRedisAttempt('admin-sms-dispatch', `admin:${adminId}`, 12, 60 * 60, signal)
+}
+
+async function allowRedisAttempt(
+  scope: 'login-ip' | 'login-phone' | 'admin-sms-dispatch',
+  subject: string,
+  limit: number,
+  windowSeconds: number,
+  signal: AbortSignal,
+) {
   const url = process.env.KV_REST_API_URL
   const token = process.env.KV_REST_API_TOKEN
   if (!url || !token) throw new Error('Rate limit Redis credentials are not configured')
@@ -53,10 +70,15 @@ export async function allowLoginAttempt(
   const limiter = new Ratelimit({
     redis: new Redis({ url, token, signal }),
     limiter: Ratelimit.slidingWindow(limit, `${windowSeconds} s`),
+    // Upstash defaults to allowing on timeout. SMS must fail closed instead.
+    ...(scope === 'admin-sms-dispatch' ? { timeout: 0 } : {}),
     analytics: false,
     prefix: `lagobet:${scope}`,
   })
   const { success } = await limiter.limit(hashAuthSubject(subject))
+  if (scope === 'admin-sms-dispatch' && signal.aborted) {
+    throw new Error('SMS rate limit deadline exceeded')
+  }
   return success
 }
 

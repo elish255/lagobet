@@ -21,6 +21,7 @@ type Withdrawal = { id: string; amount_tzs: number | string; status: string; cre
 type Bet = { id: string; stake_tzs: number | string; total_odds: number | string; possible_payout_tzs: number | string; status: string; created_at: string; cashed_out_at: string | null; cashout_tzs: number | string | null }
 type Transaction = { id: string; kind: string; delta_tzs: number | string; balance_after_tzs: number | string; created_at: string }
 type Props = {
+  readOnly?: boolean
   phone: string
   fullName: string
   displayName: string
@@ -48,7 +49,7 @@ function isOpenBet(bet: Bet) {
   return bet.status === 'placed' && !bet.cashed_out_at
 }
 
-export default function AccountDashboard({ phone, fullName, displayName, username, referralCode, balance, deposits, withdrawals, bets, transactions, jackpotEntries }: Props) {
+export default function AccountDashboard({ phone, fullName, displayName, username, referralCode, balance, deposits, withdrawals, bets, transactions, jackpotEntries, readOnly = false }: Props) {
   const [betTab, setBetTab] = useState<BetTab>('open')
   const [selectedBetId, setSelectedBetId] = useState<string | null>(null)
   const [selectedHistoryBetIds, setSelectedHistoryBetIds] = useState<string[]>([])
@@ -91,6 +92,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   const depositLimits = settings?.deposit ?? DEFAULT_DEPOSIT_LIMITS
 
   async function removeSelectedHistoryBets() {
+    if (readOnly) return
     if (selectedHistoryBetIds.length === 0 || removingHistoryBets) return
     setRemovingHistoryBets(true)
     setBetHistoryMessage('')
@@ -117,6 +119,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
 
   async function startDeposit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (readOnly) return
     setBusy(true)
     setMessage('')
     depositKey.current ??= crypto.randomUUID()
@@ -145,6 +148,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   }
 
   async function refreshPayment(id = paymentId) {
+    if (readOnly) return
     if (!id) return
     setBusy(true)
     setMessage('Tunaangalia hali ya malipo…')
@@ -170,6 +174,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
 
   async function startWithdrawal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (readOnly) return
     setBusy(true)
     setWithdrawMessage('')
     withdrawalKey.current ??= crypto.randomUUID()
@@ -205,6 +210,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   }
 
   async function refreshWithdrawal(id: string) {
+    if (readOnly) return
     setBusy(true)
     setWithdrawMessage('Tunaangalia hali ya kutoa fedha…')
     try {
@@ -229,6 +235,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
 
   async function updateUsername(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (readOnly) return
     setProfileMessage('')
     try {
       const response = await fetch('/api/account/username', {
@@ -248,6 +255,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
 
   async function saveAccountName(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (readOnly) return
     const normalizedFullName = fullNameDraft.trim().replace(/\s+/g, ' ')
     if (!fullNamePattern.test(normalizedFullName) || normalizedFullName.length > 100) {
       setProfileMessage('Weka majina yako kamili kisha ujaribu tena.')
@@ -302,6 +310,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   }
 
   async function signOut() {
+    if (readOnly) return
     const supabase = createClient()
     await supabase.auth.signOut()
     router.replace('/')
@@ -311,10 +320,10 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   return (
     <main className="mx-auto min-h-screen max-w-6xl pb-16 md:px-8">
       <header className="flex items-center justify-between px-4 py-4 md:px-0">
-        <Link href="/" className="text-lg font-black tracking-wide">LAGO<span className="text-primary">BET</span></Link>
+        <Link href={readOnly ? "/elly" : "/"} className="text-lg font-black tracking-wide">LAGO<span className="text-primary">BET</span></Link>
         <div className="flex items-center gap-2">
-          <Link href="/" className="rounded-lg px-3 py-2 text-sm font-bold text-foreground hover:bg-background">Mechi</Link>
-          <button type="button" onClick={signOut} className="flex min-h-10 items-center gap-2 rounded-lg border border-foreground/30 px-3 text-sm font-bold text-foreground hover:bg-background"><LogOut aria-hidden="true" size={16} /> Toka</button>
+          <Link href={readOnly ? "/elly" : "/"} className="rounded-lg px-3 py-2 text-sm font-bold text-foreground hover:bg-background">{readOnly ? "Rudi admin" : "Mechi"}</Link>
+          <button disabled={readOnly} type="button" onClick={signOut} className="flex min-h-10 items-center gap-2 rounded-lg border border-foreground/30 px-3 text-sm font-bold text-foreground hover:bg-background"><LogOut aria-hidden="true" size={16} /> Toka</button>
         </div>
       </header>
 
@@ -354,15 +363,15 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
       <section className="mt-5 grid gap-4 px-4 lg:grid-cols-2 md:px-0">
         <article id="account-details" className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <h2 className="text-xl font-black">Taarifa za akaunti</h2>
-          <form className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={updateUsername}>
+          <form className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={updateUsername}><fieldset disabled={readOnly} className="contents">
             <label htmlFor="account-username" className="flex flex-1 flex-col gap-2 text-sm font-semibold">Username<input id="account-username" minLength={3} maxLength={20} pattern="[a-zA-Z0-9_]{3,20}" required value={newUsername} onChange={(event) => setNewUsername(event.target.value)} className="min-h-12 rounded-lg border border-border bg-background px-3 text-sm" /></label>
             <button type="submit" className="min-h-12 rounded-lg border border-foreground/30 px-4 py-3 text-sm font-bold text-foreground hover:bg-background">Hifadhi</button>
-          </form>
+          </fieldset></form>
           {!accountFullName && (
-            <form className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={saveAccountName}>
+            <form className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={saveAccountName}><fieldset disabled={readOnly} className="contents">
               <label htmlFor="account-full-name" className="flex flex-1 flex-col gap-2 text-sm font-semibold">Jina kamili<input id="account-full-name" type="text" autoComplete="name" minLength={5} maxLength={100} required value={fullNameDraft} onChange={(event) => setFullNameDraft(event.target.value)} className="min-h-12 rounded-lg border border-border bg-background px-3 text-sm" /></label>
               <button type="submit" disabled={savingName} className="min-h-12 rounded-lg border border-foreground/30 px-4 py-3 text-sm font-bold text-foreground hover:bg-background disabled:opacity-60">{savingName ? 'Inahifadhi…' : 'Hifadhi jina'}</button>
-            </form>
+            </fieldset></form>
           )}
           <div className="mt-5 border-t border-border pt-4">
             <p className="text-sm font-semibold">Referral code yako</p>
@@ -374,20 +383,20 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
         <article id="deposit" className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <h2 className="text-xl font-black">Weka fedha kwa simu</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni {formatMoney(depositLimits.min_tzs)}, cha juu ni {formatMoney(depositLimits.max_tzs)}. Deposit yako ya kwanza ikithibitishwa, TZS 10,000 ya bonasi itaingia moja kwa moja kwenye balance yako.</p>
-          <form className="mt-5 flex flex-col gap-4" onSubmit={startDeposit}>
+          <form className="mt-5 flex flex-col gap-4" onSubmit={startDeposit}><fieldset disabled={readOnly} className="contents">
             <div className="flex flex-col gap-2"><label htmlFor="deposit-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="deposit-amount" type="number" inputMode="numeric" min={depositLimits.min_tzs} max={depositLimits.max_tzs} step="1" required value={amount} onChange={(event) => { depositKey.current = null; setAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
             <div className="flex flex-col gap-2"><label htmlFor="deposit-phone" className="text-sm font-semibold">Namba ya simu</label><input id="deposit-phone" type="tel" inputMode="tel" autoComplete="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={depositPhone} onChange={(event) => { depositKey.current = null; setDepositPhone(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
             <div className="flex flex-col gap-2"><label htmlFor="deposit-provider" className="text-sm font-semibold">Mtandao wa simu</label><select id="deposit-provider" value={provider} onChange={(event) => { depositKey.current = null; setProvider(event.target.value as (typeof providers)[number]) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm">{providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
-            <button disabled={busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{busy ? 'Tafadhali subiri…' : 'Tuma ombi la malipo'}</button>
-          </form>
+            <button disabled={readOnly || busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{busy ? 'Tafadhali subiri…' : 'Tuma ombi la malipo'}</button>
+          </fieldset></form>
           {message && <p role="status" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{message}</p>}
-          {paymentId && <button onClick={() => refreshPayment()} disabled={busy} className="mt-3 rounded-lg border border-foreground/30 px-4 py-2.5 text-sm font-bold text-foreground hover:bg-background disabled:opacity-60">Angalia hali ya malipo</button>}
+          {paymentId && <button onClick={() => refreshPayment()} disabled={readOnly || busy} className="mt-3 rounded-lg border border-foreground/30 px-4 py-2.5 text-sm font-bold text-foreground hover:bg-background disabled:opacity-60">Angalia hali ya malipo</button>}
         </article>
 
         <article id="deposit-history" className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <h2 className="text-xl font-black">Malipo ya hivi karibuni</h2>
           {deposits.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna malipo.</p> : <ul className="mt-4 divide-y divide-border">
-            {deposits.map((deposit) => <li key={deposit.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="text-sm font-bold">{formatMoney(deposit.amount_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">{formatDate(deposit.created_at)}</p>{deposit.provider_reference && <p className="mt-1 text-sm text-muted-foreground">Kumbukumbu: {deposit.provider_reference}</p>}</div><div className="flex items-center gap-2"><span className="rounded-lg border border-border px-3 py-2 text-sm font-semibold capitalize">{deposit.status}</span>{deposit.status === 'pending' && <button onClick={() => refreshPayment(deposit.id)} disabled={busy} className="rounded-lg border border-border px-3 py-2 text-sm font-bold">Angalia</button>}</div></li>)}
+            {deposits.map((deposit) => <li key={deposit.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="text-sm font-bold">{formatMoney(deposit.amount_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">{formatDate(deposit.created_at)}</p>{deposit.provider_reference && <p className="mt-1 text-sm text-muted-foreground">Kumbukumbu: {deposit.provider_reference}</p>}</div><div className="flex items-center gap-2"><span className="rounded-lg border border-border px-3 py-2 text-sm font-semibold capitalize">{deposit.status}</span>{deposit.status === 'pending' && <button onClick={() => refreshPayment(deposit.id)} disabled={readOnly || busy} className="rounded-lg border border-border px-3 py-2 text-sm font-bold">Angalia</button>}</div></li>)}
           </ul>}
         </article>
       </section>
@@ -396,20 +405,20 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
         <article id="withdraw" className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <h2 className="text-xl font-black">Toa fedha</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni TZS 200,000.</p>
-          <form className="mt-5 flex flex-col gap-4" onSubmit={startWithdrawal}>
+          <form className="mt-5 flex flex-col gap-4" onSubmit={startWithdrawal}><fieldset disabled={readOnly} className="contents">
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-name" className="text-sm font-semibold">Jina la mpokeaji</label><input id="withdraw-name" autoComplete="name" minLength={2} maxLength={100} required readOnly={Boolean(accountFullName)} value={recipientName} onChange={(event) => { withdrawalKey.current = null; setRecipientName(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm read-only:opacity-75" /></div>
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="withdraw-amount" type="number" inputMode="numeric" min="200000" max="5000000" step="1" required value={withdrawAmount} onChange={(event) => { withdrawalKey.current = null; setWithdrawAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-phone" className="text-sm font-semibold">Namba ya mpokeaji</label><input id="withdraw-phone" type="tel" inputMode="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={withdrawPhone} onChange={(event) => { withdrawalKey.current = null; setWithdrawPhone(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-provider" className="text-sm font-semibold">Mtandao wa mpokeaji</label><select id="withdraw-provider" value={withdrawProvider} onChange={(event) => { withdrawalKey.current = null; setWithdrawProvider(event.target.value as (typeof providers)[number]) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm">{providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
-            <button disabled={busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">{busy ? 'Tafadhali subiri…' : 'Omba kutoa fedha'}</button>
-          </form>
+            <button disabled={readOnly || busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">{busy ? 'Tafadhali subiri…' : 'Omba kutoa fedha'}</button>
+          </fieldset></form>
           {withdrawMessage && <p role="status" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{withdrawMessage}</p>}
         </article>
 
         <article id="withdrawal-history" className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <h2 className="text-xl font-black">Maombi ya kutoa fedha</h2>
           {withdrawals.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna maombi ya kutoa fedha.</p> : <ul className="mt-4 divide-y divide-border">
-            {withdrawals.map((withdrawal) => <li key={withdrawal.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="text-sm font-bold">{formatMoney(withdrawal.amount_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">{formatDate(withdrawal.created_at)}</p>{withdrawal.provider_reference && <p className="mt-1 text-sm text-muted-foreground">Kumbukumbu: {withdrawal.provider_reference}</p>}</div><div className="flex items-center gap-2"><span className="rounded-lg border border-border px-3 py-2 text-sm font-semibold capitalize">{withdrawal.status.replaceAll('_', ' ')}</span>{!['paid', 'failed', 'rejected'].includes(withdrawal.status) && <button onClick={() => refreshWithdrawal(withdrawal.id)} disabled={busy} className="rounded-lg border border-border px-3 py-2 text-sm font-bold">Angalia</button>}</div></li>)}
+            {withdrawals.map((withdrawal) => <li key={withdrawal.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="text-sm font-bold">{formatMoney(withdrawal.amount_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">{formatDate(withdrawal.created_at)}</p>{withdrawal.provider_reference && <p className="mt-1 text-sm text-muted-foreground">Kumbukumbu: {withdrawal.provider_reference}</p>}</div><div className="flex items-center gap-2"><span className="rounded-lg border border-border px-3 py-2 text-sm font-semibold capitalize">{withdrawal.status.replaceAll('_', ' ')}</span>{!['paid', 'failed', 'rejected'].includes(withdrawal.status) && <button onClick={() => refreshWithdrawal(withdrawal.id)} disabled={readOnly || busy} className="rounded-lg border border-border px-3 py-2 text-sm font-bold">Angalia</button>}</div></li>)}
           </ul>}
         </article>
       </section>
@@ -422,7 +431,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
               <button key={tab.value} type="button" role="tab" id={`bet-tab-${tab.value}`} aria-selected={betTab === tab.value} aria-controls="bets-tabpanel" onClick={() => { setBetTab(tab.value); setSelectedHistoryBetIds([]); setBetHistoryMessage('') }} className={`min-h-11 border-b-2 text-sm font-bold uppercase tracking-wide ${betTab === tab.value ? 'border-primary bg-primary text-primary-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>{tab.label}</button>
             ))}
           </div>
-          {betTab === 'settled' && visibleBets.length > 0 && (
+          {!readOnly && betTab === 'settled' && visibleBets.length > 0 && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background p-3">
               <div className="flex flex-col gap-1">
                 <span className="text-sm font-semibold">Chagua dau za kuondoa</span>
@@ -443,13 +452,17 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
           <div id="bets-tabpanel" role="tabpanel" aria-labelledby={`bet-tab-${betTab}`}>
             {betTab === 'jackpot' ? (
               jackpotEntries.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">{betTabs.find((tab) => tab.value === betTab)?.emptyMessage}</p> : <ul className="mt-4 divide-y divide-border">{jackpotEntries.map((entry) => <li key={entry.id}><button type="button" aria-expanded={openJackpotId === entry.id} onClick={() => setOpenJackpotId(openJackpotId === entry.id ? null : entry.id)} className="flex w-full items-center justify-between gap-4 py-3 text-left hover:bg-background"><div><p className="text-sm font-bold">{entry.jackpot_title}</p><p className="mt-1 text-sm text-muted-foreground">Dau {formatMoney(entry.stake_tzs)} · Sahihi {entry.correct_count ?? 0}/{entry.picks.length} · {formatDate(entry.created_at)}</p></div><div className="text-right"><span className={`text-sm font-semibold ${entry.status === 'won' ? 'text-primary' : entry.status === 'lost' ? 'text-crash' : ''}`}>{jackpotStatusLabels[entry.status]}</span>{entry.status === 'won' && <p className="mt-1 text-sm font-semibold text-primary">+{formatMoney(entry.payout_tzs)}</p>}</div></button>{openJackpotId === entry.id && <ol className="mb-3 space-y-2 rounded-lg bg-background p-3">{entry.picks.map((pick) => { const match = entry.matches?.find((item) => item.id === pick.event_id); return <li key={pick.event_id} className="flex items-center justify-between gap-4 text-sm"><span>{match ? `${match.home_team} vs ${match.away_team}` : pick.event_id}</span><span className="font-bold">{pick.pick}</span></li> })}</ol>}</li>)}</ul>
-            ) : visibleBets.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">{betTabs.find((tab) => tab.value === betTab)?.emptyMessage}</p> : <ul className="mt-4 divide-y divide-border">{visibleBets.map((bet) => <li key={bet.id} className="flex items-center gap-3 py-2">{betTab === 'settled' && <input type="checkbox" checked={selectedHistoryBetIds.includes(bet.id)} onChange={(event) => setSelectedHistoryBetIds((current) => event.target.checked ? [...current, bet.id] : current.filter((id) => id !== bet.id))} aria-label={`Chagua dau la ${formatMoney(bet.stake_tzs)} la tarehe ${formatDate(bet.created_at)}`} className="size-5 shrink-0 accent-primary" />}<button type="button" onClick={() => setSelectedBetId(bet.id)} className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-4 rounded-lg px-2 text-left hover:bg-background"><div className="min-w-0"><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p>{bet.cashed_out_at && <p className="mt-1 text-sm font-semibold text-primary">Umelipwa kwa cash out: {formatMoney(bet.cashout_tzs ?? 0)}</p>}</div><span className={`shrink-0 text-sm font-semibold ${bet.status === 'won' ? 'text-primary' : bet.status === 'lost' ? 'text-crash' : ''}`}>{bet.cashed_out_at ? 'Cash out' : betStatusLabels[bet.status] ?? bet.status}</span></button></li>)}</ul>}
+            ) : visibleBets.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">{betTabs.find((tab) => tab.value === betTab)?.emptyMessage}</p> : <ul className="mt-4 divide-y divide-border">{visibleBets.map((bet) => <li key={bet.id} className="flex items-center gap-3 py-2">{!readOnly && betTab === 'settled' && <input type="checkbox" checked={selectedHistoryBetIds.includes(bet.id)} onChange={(event) => setSelectedHistoryBetIds((current) => event.target.checked ? [...current, bet.id] : current.filter((id) => id !== bet.id))} aria-label={`Chagua dau la ${formatMoney(bet.stake_tzs)} la tarehe ${formatDate(bet.created_at)}`} className="size-5 shrink-0 accent-primary" />}<button type="button" onClick={() => setSelectedBetId(bet.id)} className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-4 rounded-lg px-2 text-left hover:bg-background"><div className="min-w-0"><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p>{bet.cashed_out_at && <p className="mt-1 text-sm font-semibold text-primary">Umelipwa kwa cash out: {formatMoney(bet.cashout_tzs ?? 0)}</p>}</div><span className={`shrink-0 text-sm font-semibold ${bet.status === 'won' ? 'text-primary' : bet.status === 'lost' ? 'text-crash' : ''}`}>{bet.cashed_out_at ? 'Cash out' : betStatusLabels[bet.status] ?? bet.status}</span></button></li>)}</ul>}
           </div>
         </article>
         <WalletTransactions transactions={transactions} />
       </section>
-      <p className="mt-6 text-sm leading-relaxed text-muted-foreground"><Link href="/" className="underline underline-offset-4">Rudi kwenye mechi</Link></p>
-      {selectedBetId && <MyBetsSheet open initialBetId={selectedBetId} onClose={closeBetSheet} />}
+      <p className="mt-6 text-sm leading-relaxed text-muted-foreground"><Link href={readOnly ? "/elly" : "/"} className="underline underline-offset-4">{readOnly ? "Rudi admin" : "Rudi kwenye mechi"}</Link></p>
+      {!readOnly && selectedBetId && <MyBetsSheet open initialBetId={selectedBetId} onClose={closeBetSheet} />}
+      {readOnly && selectedBetId && (() => {
+        const bet = bets.find((item) => item.id === selectedBetId)
+        return bet ? <section role="dialog" aria-modal="true" aria-label="Taarifa za dau — kusoma tu" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"><div className="w-full max-w-md rounded-xl bg-card p-5"><h2 className="font-black">Dau — kusoma tu</h2><p>Dau: {formatMoney(bet.stake_tzs)}</p><p>Odds: {Number(bet.total_odds).toFixed(2)}</p><p>Malipo yanayowezekana: {formatMoney(bet.possible_payout_tzs)}</p><p>Hali: {bet.status}</p><p>{formatDate(bet.created_at)}</p><button type="button" onClick={closeBetSheet} className="mt-4 rounded-lg border px-4 py-2">Funga</button></div></section> : null
+      })()}
       {withdrawalConfirmation && <WithdrawalConfirmationDialog confirmation={withdrawalConfirmation} onClose={() => setWithdrawalConfirmation(null)} />}
     </main>
   )

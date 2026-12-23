@@ -51,6 +51,7 @@ export default async function EllyAdminPage() {
       username: profile?.username ?? '',
       displayName: profile?.display_name ?? 'Mchezaji',
       createdAt: authUser.created_at,
+      lastSignInAt: authUser.last_sign_in_at ?? null,
       balance: Number(wallets.get(authUser.id)?.balance_tzs ?? 0),
       bannedUntil: authUser.banned_until ?? null,
     }
