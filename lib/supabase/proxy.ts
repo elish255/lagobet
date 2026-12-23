@@ -30,6 +30,6 @@ export async function updateSession(request: NextRequest) {
     )
 
     await supabase.auth.getUser()
-  }, 3_000, undefined)
+  }, 1_500, undefined)
   return response
 }

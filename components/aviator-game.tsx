@@ -12,7 +12,6 @@ import { AviatorStage } from '@/components/aviator/aviator-stage'
 import { AviatorBetPanel } from '@/components/aviator/aviator-bet-panel'
 import { AviatorBetsList, multiplierStyle } from '@/components/aviator/aviator-bets-list'
 import { AviatorWinToast, type AviatorWinNotice } from '@/components/aviator/aviator-win-toast'
-import { AVIATOR_LOADER_MS, AviatorLoader } from '@/components/aviator/aviator-loader'
 
 const STALE_SYNC_MS = 2500
 const STATE_RETRY_MAX_MS = 4000
@@ -84,12 +83,6 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
       lastSyncRef.current = state.server_time
     },
   })
-
-  const [loaderDone, setLoaderDone] = useState(false)
-  useEffect(() => {
-    const timer = window.setTimeout(() => setLoaderDone(true), AVIATOR_LOADER_MS)
-    return () => window.clearTimeout(timer)
-  }, [])
 
   const round = data?.round ?? null
   const now = useFrameClock(Boolean(round && round.phase !== 'crashed'))
@@ -196,9 +189,9 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
         ))}
       </ol>
 
-      {error && !data ? (
-        <div className="flex h-64 items-center justify-center rounded-2xl bg-card p-6 text-center text-muted-foreground sm:h-80">
-          Imeshindikana kuunganisha na mchezo. Inajaribu tena...
+      {!data ? (
+        <div role="status" className="flex h-64 items-center justify-center rounded-2xl bg-card p-6 text-center text-muted-foreground sm:h-80">
+          {error ? 'Imeshindikana kuunganisha na mchezo. Inajaribu tena...' : 'Inaunganisha na mchezo...'}
         </div>
       ) : (
         <div className="relative">
@@ -211,7 +204,6 @@ export default function AviatorGame({ signedIn }: { signedIn: boolean }) {
             soundEnabled={sound.enabled}
             onToggleSound={sound.toggle}
           />
-          <AviatorLoader done={loaderDone} />
         </div>
       )}
 

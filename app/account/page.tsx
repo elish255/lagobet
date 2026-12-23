@@ -1,19 +1,20 @@
 import { redirect } from 'next/navigation'
 import AccountDashboard from '@/components/account-dashboard'
 import { createClient } from '@/lib/supabase/server'
+import { getPageUser } from '@/lib/server/page-user'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { reconcilePendingSplashPayDeposits } from '@/lib/server/splashpay'
 import type { JackpotEntrySummary, JackpotMatch } from '@/lib/jackpot'
 
 export default async function AccountPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getPageUser()
   if (!user) redirect('/auth?mode=login&next=%2Faccount')
 
+  const supabase = await createClient({ requestDeadlineMs: 4_000 })
   const { error: setupError } = await supabase.rpc('lagobet_ensure_account')
   if (setupError) throw new Error('Imeshindikana kuandaa akaunti ya Lagobet.')
 
-  const admin = createAdminClient()
+  const admin = createAdminClient({ requestDeadlineMs: 4_000 })
   await reconcilePendingSplashPayDeposits(admin, user.id)
 
   const [profileResult, walletResult, depositsResult, betsResult, hiddenBetsResult, transactionsResult, withdrawalsResult, jackpotEntriesResult] = await Promise.all([
@@ -27,6 +28,10 @@ export default async function AccountPage() {
     supabase.from('lagobet_withdrawals').select('id, amount_tzs, status, created_at, provider_reference').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
     admin.from('lagobet_jackpot_entries').select('id, jackpot_id, picks, stake_tzs, status, correct_count, payout_tzs, created_at, lagobet_jackpots(title)').eq('user_id', user.id).order('created_at', { ascending: false }).limit(20),
   ])
+
+  if ([profileResult, walletResult, depositsResult, betsResult, hiddenBetsResult, transactionsResult, withdrawalsResult, jackpotEntriesResult].some((result) => result.error)) {
+    throw new Error('Taarifa za akaunti hazipatikani kwa sasa. Jaribu tena.')
+  }
 
   const entryRows = jackpotEntriesResult.data ?? []
   const eventIds = [...new Set(entryRows.flatMap((row) => (row.picks as JackpotEntrySummary['picks']).map((pick) => pick.event_id)))]
