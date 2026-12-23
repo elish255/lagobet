@@ -429,7 +429,11 @@ async function readCachedListFeed(signal?: AbortSignal): Promise<FeedCacheResult
       .select('list_events, feed_statuses, updated_at')
       .eq('id', 1)
       .maybeSingle()
-    if (error) return { feed: getMemoryFeed(), unavailable: true }
+    if (error) {
+      // Log only the database error code, never URLs, keys or raw upstream text.
+      console.warn('[home-data] Feed cache read failed', { code: error.code || 'request_failed' })
+      return { feed: getMemoryFeed(), unavailable: true }
+    }
     if (!cached) return { feed: null, unavailable: false }
 
     let events = (Array.isArray(cached.list_events) ? cached.list_events : []) as ListEvent[]

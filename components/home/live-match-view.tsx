@@ -21,6 +21,9 @@ type Props = {
   minuteLabel: string | null
   kickoffLabel: string
   markets: OddsMarket[]
+  loading?: boolean
+  loadError?: boolean
+  onRetry?: () => void
   isSelected: (market: OddsMarket) => boolean
   isLocked: (market: OddsMarket) => boolean
   movementOf: (market: OddsMarket) => OddsMovement | undefined
@@ -89,7 +92,7 @@ function OutcomeButton({ market, label, selected, locked, movement, onToggle }: 
   )
 }
 
-export default function LiveMatchView({ match, isLive, minuteLabel, kickoffLabel, markets, isSelected, isLocked, movementOf, onToggle, onBack }: Props) {
+export default function LiveMatchView({ match, isLive, minuteLabel, kickoffLabel, markets, loading, loadError, onRetry, isSelected, isLocked, movementOf, onToggle, onBack }: Props) {
   const [category, setCategory] = useState('all')
   const [query, setQuery] = useState('')
   const [collapsed, setCollapsed] = useState<string[]>([])
@@ -117,6 +120,8 @@ export default function LiveMatchView({ match, isLive, minuteLabel, kickoffLabel
 
   return (
     <section aria-labelledby="match-title" className="flex min-h-[calc(100vh-3.25rem)] flex-col pb-16 motion-safe:animate-[lagobet-fade-in_0.2s_ease-out] xl:pb-6">
+      {loading && <p role="status" className="bg-card px-4 py-3 text-sm text-muted-foreground">Inapakia masoko yote, pamoja na Correct Score inapopatikana...</p>}
+      {loadError && <div role="alert" className="bg-card px-4 py-3 text-sm"><p>Masoko yote hayajapakiwa. Yanayoonekana ni muhtasari tu.</p><button type="button" onClick={onRetry} className="mt-2 font-bold underline">Jaribu kupakia masoko tena</button></div>}
       <div className="flex items-center gap-1 border-b border-border bg-card px-1">
         <button ref={backButtonRef} type="button" onClick={onBack} aria-label="Rudi kwenye mechi" className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground transition hover:text-foreground">
           <ChevronLeft size={22} aria-hidden="true" />

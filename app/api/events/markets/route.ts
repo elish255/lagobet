@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Mechi hazijatambulika.' }, { status: 400 })
   }
 
-  const admin = createAdminClient()
+  const admin = createAdminClient({ requestDeadlineMs: 8_000 })
   const { data, error } = await admin
     .from('lagobet_events')
     .select('id, odds_markets, disabled_market_ids')

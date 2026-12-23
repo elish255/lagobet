@@ -100,6 +100,14 @@ export type HomeFeed = {
   publishedSlipResult: SlipResult
   publishedSlipCode: string | null
 }
+type PublicFeed = Pick<HomeFeed, 'events' | 'feedStatuses'>
+
+async function fetchMatchFeed(): Promise<PublicFeed> {
+  const response = await fetch('/api/events/feed', { cache: 'no-store', signal: AbortSignal.timeout(18_000) })
+  if (!response.ok) throw new Error('feed_unavailable')
+  return response.json()
+}
+
 type Props = {
   feed: Promise<HomeFeed>
   walletBalance: Promise<number | null>
@@ -332,11 +340,17 @@ export function MatchFeedFallback() {
   )
 }
 
-function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBalance, isAdmin, publishedSlip, publishedSlipResult, publishedSlipCode }: ContentProps) {
+function LagobetAppContent({ events: initialEvents, feedStatuses: initialFeedStatuses, user, walletBalance, isAdmin, publishedSlip, publishedSlipResult, publishedSlipCode }: ContentProps) {
   const { language } = useLanguage()
   const searchParams = useSearchParams()
-  const { data: liveScores } = useLiveScores(initialEvents.some((event) => event.status === 'live'))
-  const events = useMemo(() => applyLiveScoreOverrides(initialEvents, liveScores), [initialEvents, liveScores])
+  const { data: refreshedFeed, isValidating: feedRefreshing, mutate: retryFeed } = useSWR<PublicFeed>(
+    '/api/events/feed', fetchMatchFeed,
+    { refreshInterval: 30_000, refreshWhenHidden: false, revalidateOnFocus: true, errorRetryInterval: 10_000 },
+  )
+  const feedEvents = refreshedFeed?.events ?? initialEvents
+  const feedStatuses = refreshedFeed?.feedStatuses ?? initialFeedStatuses
+  const { data: liveScores } = useLiveScores(feedEvents.some((event) => event.status === 'live'))
+  const events = useMemo(() => applyLiveScoreOverrides(feedEvents, liveScores), [feedEvents, liveScores])
   const tabParam = searchParams.get('tab')
   const activeTab = parseActiveTab(tabParam)
   function setActiveTab(tab: ActiveTab) {
@@ -432,7 +446,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
   const liveOpenMatch = feedOpenMatch?.status === 'live' ? feedOpenMatch : null
   const openMatchKey = openMatch?.id ?? null
   const openMatchClosed = feedOpenMatch?.status === 'open' && liveClock !== null && new Date(feedOpenMatch.starts_at).getTime() <= liveClock.now
-  const { data: openMatchMarketData } = useSWR(
+  const { data: openMatchMarketData, error: marketLoadError, isValidating: marketsRefreshing, mutate: retryMarkets } = useSWR(
     feedOpenMatch && !openMatchClosed ? ['event-markets', feedOpenMatch.id] : null,
     ([, id]) => fetchEventMarkets([id]),
     { refreshInterval: feedOpenMatch?.status === 'live' ? 30_000 : 0, keepPreviousData: false },
@@ -1177,6 +1191,9 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
               minuteLabel={liveOpenMatch && openMatchMinute !== 'LIVE' ? openMatchMinute : null}
               kickoffLabel={new Date(openMatch.starts_at).toLocaleString('sw-TZ', { timeZone: TIME_ZONE, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
               markets={openMatchMarkets}
+              loading={marketsRefreshing && !openMatchMarketData}
+              loadError={Boolean(marketLoadError)}
+              onRetry={() => { void retryMarkets() }}
               isSelected={(market) => isSelected(openMatch, market)}
               isLocked={(market) => isLockedLiveOutcome(openMatch, market)}
               movementOf={(market) => oddsMovements[oddsKey(openMatch.id, market)]}
@@ -1252,6 +1269,9 @@ function LagobetAppContent({ events: initialEvents, feedStatuses, user, walletBa
               {dateGroups.length === 0 ? (
                 <div className="bg-card px-5 py-10 text-center">
                   <CalendarDays size={28} className="mx-auto text-muted-foreground" aria-hidden="true" />
+                  <button type="button" onClick={() => { void retryFeed() }} disabled={feedRefreshing} className="mt-3 rounded-lg border border-border px-4 py-2 text-sm font-semibold disabled:opacity-60">
+                    {feedRefreshing ? 'Inapakia mechi...' : 'Pakia mechi tena'}
+                  </button>
                   <h3 className="mt-4 text-base font-bold">{activeTab === 'live' ? 'Hakuna mechi za live kwa sasa' : activeFeedStatus === 'limited' ? 'Ratiba ya Formula 1 haipatikani kwenye mpango huu' : activeFeedStatus === 'missing_key' ? 'Unganisha The Odds API' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Feed haipatikani kwa sasa' : 'Hakuna mechi kwenye ratiba kwa sasa'}</h3>
                   <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{sportFilter === 'formula1' && activeFeedStatus === 'limited' ? 'Formula 1 haipatikani kwenye orodha ya michezo inayotolewa na The Odds API kwa sasa.' : activeFeedStatus === 'missing_key' ? 'ODDS_API_KEY haipo. Weka API key ya The Odds API ili kupakia ratiba na odds.' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Imeshindikana kupata ratiba kutoka kwa mtoa data. Jaribu tena baadaye.' : activeTab === 'live' ? 'Hakuna mechi inayoendelea kwenye mchezo huu kwa sasa.' : 'Hakuna mechi zinazolingana na vichujio ulivyochagua.'}</p>
                 </div>
