@@ -304,7 +304,7 @@ function LagobetAppWithFeed({ feed, walletBalance, user }: Props) {
   return <LagobetAppContent {...resolvedFeed} user={user} walletBalance={resolvedWalletBalance} />
 }
 
-function MatchFeedFallback() {
+export function MatchFeedFallback() {
   return (
     <div className="min-h-screen bg-background" aria-busy="true">
       <span className="sr-only" role="status">Mechi zinafunguka</span>

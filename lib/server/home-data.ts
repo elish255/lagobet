@@ -114,6 +114,34 @@ function attachSupplementalMarkets<T extends MatchWithMarkets & { status: 'open'
   })
 }
 
+async function refreshPreMatchScoreMarkets(events: (MatchWithMarkets & { status: 'open' | 'live' })[], modelOddsEventIds: Set<string>) {
+  const scoreEvents = await getPreMatchCorrectScoreEvents(events)
+  if (scoreEvents.length === 0) return
+
+  const enrichedEvents = attachSupplementalMarkets(events, scoreEvents, modelOddsEventIds).map((event) => ({
+    ...event,
+    odds_markets: event.odds_markets.map((market) =>
+      market.market_id === 10 && market.market_name.toLocaleLowerCase().includes('correct score')
+        ? { ...market, market_name: 'Correct Score' }
+        : market,
+    ),
+  }))
+  const admin = createAdminClient()
+  const { data: storedEvents, error } = await selectEventsInChunks<{ id: string; odds_markets: unknown }>(
+    admin,
+    'id, odds_markets',
+    enrichedEvents.map((event) => event.id).filter((id) => UUID_PATTERN.test(id)),
+  )
+  if (error || !storedEvents) return
+
+  const storedById = new Map(storedEvents.map((event) => [event.id, event.odds_markets]))
+  await Promise.all(enrichedEvents.flatMap((event) => {
+    const currentMarkets = storedById.get(event.id)
+    if (!Array.isArray(currentMarkets) || JSON.stringify(currentMarkets) === JSON.stringify(event.odds_markets)) return []
+    return [admin.from('lagobet_events').update({ odds_markets: event.odds_markets }).eq('id', event.id)]
+  }))
+}
+
 async function buildSharedFeed() {
   const [apiFootballFeed, oddsFeed, sportmonksLiveMatches, sportmonksFeed, statsApiFixtures, sportApiFeed, footballDataFeed] = await Promise.all([
     getApiFootballEvents(),
@@ -177,12 +205,10 @@ async function buildSharedFeed() {
     console.error('[home-data] Fixture score sync failed:', error)
   }))
 
-  const statsApiCorrectScoreEvents = await getPreMatchCorrectScoreEvents(footballEvents)
-  const footballSupplementalEvents = [...supplementalFootballEvents, ...statsApiCorrectScoreEvents]
   let feedEvents = [...oddsFeed.events.filter((event) => event.sport !== 'football'), ...footballEvents]
   const admin = createAdminClient()
 
-  if (footballEvents.length > 0 && footballSupplementalEvents.length > 0) {
+  if (footballEvents.length > 0 && supplementalFootballEvents.length > 0) {
     const { data: storedEvents, error: storedEventsError } = await selectEventsInChunks<{ id: string; odds_markets: unknown }>(
       admin,
       'id, odds_markets',
@@ -190,7 +216,7 @@ async function buildSharedFeed() {
     )
     if (!storedEventsError && storedEvents) {
       const storedById = new Map(storedEvents.map((event) => [event.id, event.odds_markets]))
-      const supplemented = attachSupplementalMarkets(footballEvents, footballSupplementalEvents, modelOddsEventIds)
+      const supplemented = attachSupplementalMarkets(footballEvents, supplementalFootballEvents, modelOddsEventIds)
       const eventsWithScoreEstimates = supplemented.map((event) => {
         const normalizedMarkets = event.odds_markets.map((market) =>
           market.market_id === 10 && market.market_name.toLocaleLowerCase().includes('correct score')
@@ -240,6 +266,12 @@ async function buildSharedFeed() {
         return markets ? { ...event, odds_markets: markets } : event
       })
     }
+  }
+
+  if (footballEvents.length > 0) {
+    after(() => refreshPreMatchScoreMarkets(footballEvents, modelOddsEventIds).catch((error) => {
+      console.error('[home-data] Correct-score market refresh failed:', error)
+    }))
   }
 
   return {
@@ -390,8 +422,9 @@ export async function loadFeedLiveEvents() {
     }))
 }
 
-export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
-  const { events: feedEvents, feedStatuses } = await loadSharedFeed()
+export async function loadMatchFeed(userId: string | null | Promise<string | null>): Promise<HomeFeed> {
+  const [sharedFeed, resolvedUserId] = await Promise.all([loadSharedFeed(), userId])
+  const { events: feedEvents, feedStatuses } = sharedFeed
   const storedEventIds = feedEvents.map((event) => event.id).filter((id) => UUID_PATTERN.test(id))
   const admin = createAdminClient()
 
@@ -401,8 +434,8 @@ export async function loadMatchFeed(userId: string | null): Promise<HomeFeed> {
     { data: publishedSlipRow },
   ] = await Promise.all([
     selectEventsInChunks<EventSettingsRow>(admin, 'id, is_hot, is_boosted, disabled_market_ids, score_override_home, score_override_away, minute_override', storedEventIds),
-    userId
-      ? admin.from('lagobet_admins').select('user_id').eq('user_id', userId).maybeSingle()
+    resolvedUserId
+      ? admin.from('lagobet_admins').select('user_id').eq('user_id', resolvedUserId).maybeSingle()
       : Promise.resolve({ data: null }),
     admin
       .from('lagobet_admin_slips')
