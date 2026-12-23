@@ -17,6 +17,7 @@ async function signInWithPhone(phone: string, password: string): Promise<Passwor
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ phone, password }),
+      signal: AbortSignal.timeout(12_000),
     })
     const result = (await response.json().catch(() => ({}))) as { error?: unknown; code?: unknown }
     if (response.ok) return { ok: true }
@@ -41,7 +42,7 @@ export default function AuthForm({
   nextPath?: string
   heading?: string
 }) {
-  const safeNextPath = nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/'
+  const safeNextPath = nextPath.startsWith('/') && !nextPath.startsWith('//') && !/[\\\u0000-\u0020]/.test(nextPath) ? nextPath : '/'
   const [view, setView] = useState<FormView>(initialMode)
   const [phone, setPhone] = useState('')
   const [fullName, setFullName] = useState('')
