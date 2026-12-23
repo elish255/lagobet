@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getRequestIp, allowAuthAttempt } from '@/lib/server/auth-security'
+import { getRequestIp, allowLoginAttempt } from '@/lib/server/auth-security'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
 import { normalizeTanzaniaPhone } from '@/lib/phone'
-import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient as createSessionClient } from '@/lib/supabase/server'
 import { withRequestDeadline } from '@/lib/request-deadline'
 
@@ -30,11 +29,10 @@ export async function POST(request: NextRequest) {
   let rateLimitMs: number | null = null
   try {
     const response = await withRequestDeadline(async (signal) => {
-      const admin = createAdminClient({ signal })
       const ip = getRequestIp(request)
       const [ipAllowed, phoneAllowed] = await Promise.all([
-        allowAuthAttempt(admin, 'login-ip', `ip:${ip}`, 10, 15 * 60),
-        allowAuthAttempt(admin, 'login-phone', `phone:${phone.e164}`, 5, 15 * 60),
+        allowLoginAttempt('login-ip', `ip:${ip}`, 10, 15 * 60, signal),
+        allowLoginAttempt('login-phone', `phone:${phone.e164}`, 5, 15 * 60, signal),
       ])
       rateLimitMs = Date.now() - startedAt
       if (!ipAllowed || !phoneAllowed) {

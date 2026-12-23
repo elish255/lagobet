@@ -1,4 +1,6 @@
 import { createHmac } from 'node:crypto'
+import { Ratelimit } from '@upstash/ratelimit'
+import { Redis } from '@upstash/redis'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 type AdminClient = ReturnType<typeof createAdminClient>
@@ -35,6 +37,27 @@ export async function allowAuthAttempt(
   })
   if (error) throw new Error('Unable to check request rate limit')
   return data === true
+}
+
+export async function allowLoginAttempt(
+  scope: 'login-ip' | 'login-phone',
+  subject: string,
+  limit: number,
+  windowSeconds: number,
+  signal: AbortSignal,
+) {
+  const url = process.env.KV_REST_API_URL
+  const token = process.env.KV_REST_API_TOKEN
+  if (!url || !token) throw new Error('Rate limit Redis credentials are not configured')
+
+  const limiter = new Ratelimit({
+    redis: new Redis({ url, token, signal }),
+    limiter: Ratelimit.slidingWindow(limit, `${windowSeconds} s`),
+    analytics: false,
+    prefix: `lagobet:${scope}`,
+  })
+  const { success } = await limiter.limit(hashAuthSubject(subject))
+  return success
 }
 
 export function hashOtp(phoneHash: string, otp: string) {
