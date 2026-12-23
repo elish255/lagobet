@@ -307,6 +307,14 @@ const EMPTY_SHARED_FEED: SharedFeed = {
   },
 }
 
+export const EMPTY_HOME_FEED: HomeFeed = {
+  ...EMPTY_SHARED_FEED,
+  isAdmin: false,
+  publishedSlip: null,
+  publishedSlipResult: 'pending',
+  publishedSlipCode: null,
+}
+
 const FEED_FRESH_MS = 60_000
 const FEED_REFRESH_LOCK_MS = 3 * 60_000
 const MEMORY_FRESH_MS = 20_000
@@ -375,8 +383,8 @@ function withoutStartedFixtures(feed: SharedFeed): SharedFeed {
   return { ...feed, events: feed.events.filter((event) => event.status === 'live' || new Date(event.starts_at).getTime() > now) }
 }
 
-async function appendAdminFixtures(feed: SharedFeed): Promise<SharedFeed> {
-  const admin = createAdminClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS })
+async function appendAdminFixtures(feed: SharedFeed, signal?: AbortSignal): Promise<SharedFeed> {
+  const admin = createAdminClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS, signal })
 
   try {
     const { data, error } = await admin
@@ -412,8 +420,8 @@ async function appendAdminFixtures(feed: SharedFeed): Promise<SharedFeed> {
   }
 }
 
-async function readCachedListFeed(): Promise<FeedCacheResult> {
-  const admin = createAdminClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS })
+async function readCachedListFeed(signal?: AbortSignal): Promise<FeedCacheResult> {
+  const admin = createAdminClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS, signal })
 
   try {
     const { data: cached, error } = await admin
@@ -449,7 +457,7 @@ async function readCachedListFeed(): Promise<FeedCacheResult> {
   }
 }
 
-async function loadSharedFeed(): Promise<SharedFeed> {
+async function loadSharedFeed(signal?: AbortSignal): Promise<SharedFeed> {
   let feed: SharedFeed
   if (memoryFeed) {
     if (Date.now() - memoryFeed.at > MEMORY_FRESH_MS) {
@@ -459,28 +467,21 @@ async function loadSharedFeed(): Promise<SharedFeed> {
     }
     feed = withoutStartedFixtures(memoryFeed.feed)
   } else {
-    const cached = await readCachedListFeed()
+    const cached = await readCachedListFeed(signal)
     if (cached.feed) {
       feed = withoutStartedFixtures(cached.feed)
     } else if (cached.unavailable) {
       return EMPTY_SHARED_FEED
     } else {
-      const refreshed = await refreshFeedCache()
-      if (refreshed.feed) {
-        feed = withoutStartedFixtures(refreshed.feed)
-      } else if (refreshed.unavailable) {
-        const fallback = refreshed.feed ?? getMemoryFeed()
-        if (!fallback) return EMPTY_SHARED_FEED
-        feed = withoutStartedFixtures(fallback)
-      } else {
-        const latestCached = await readCachedListFeed()
-        const fallback = latestCached.feed ?? getMemoryFeed()
-        if (!fallback) return EMPTY_SHARED_FEED
-        feed = withoutStartedFixtures(fallback)
-      }
+      // A cold cache must not make a visitor wait for every provider.
+      // Preserve the distributed refresh lock, but rebuild after responding.
+      after(async () => {
+        await refreshFeedCache()
+      })
+      feed = withoutStartedFixtures(getMemoryFeed() ?? EMPTY_SHARED_FEED)
     }
   }
-  return appendAdminFixtures(feed)
+  return appendAdminFixtures(feed, signal)
 }
 
 export async function loadFeedLiveEvents() {
@@ -498,11 +499,11 @@ export async function loadFeedLiveEvents() {
     }))
 }
 
-export async function loadMatchFeed(userId: string | null | Promise<string | null>): Promise<HomeFeed> {
-  const [sharedFeed, resolvedUserId] = await Promise.all([loadSharedFeed(), userId])
+export async function loadMatchFeed(userId: string | null | Promise<string | null>, signal?: AbortSignal): Promise<HomeFeed> {
+  const [sharedFeed, resolvedUserId] = await Promise.all([loadSharedFeed(signal), userId])
   const { events: feedEvents, feedStatuses } = sharedFeed
   const storedEventIds = feedEvents.map((event) => event.id).filter((id) => UUID_PATTERN.test(id))
-  const admin = createAdminClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS })
+  const admin = createAdminClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS, signal })
 
   const [
     { data: marketSettings, error: marketSettingsError },
@@ -550,9 +551,9 @@ export async function loadMatchFeed(userId: string | null | Promise<string | nul
   }
 }
 
-export async function loadWalletBalance(userId: string | null): Promise<number | null> {
+export async function loadWalletBalance(userId: string | null, signal?: AbortSignal): Promise<number | null> {
   if (!userId) return null
-  const supabase = await createClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS })
+  const supabase = await createClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS, signal })
   const { data: wallet } = await supabase.from('lagobet_wallets').select('balance_tzs').eq('user_id', userId).maybeSingle()
   return wallet ? Number(wallet.balance_tzs) : null
 }
