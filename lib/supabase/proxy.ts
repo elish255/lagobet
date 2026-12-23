@@ -5,6 +5,11 @@ import { NextResponse, type NextRequest } from 'next/server'
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request })
 
+  // Rendering the public form needs no session. Login verifies the submitted
+  // password itself; refreshing an old session first only delays recovery.
+  const pathname = request.nextUrl.pathname
+  if (pathname === '/auth' || pathname === '/api/auth/login') return response
+
   // Session refresh is not authorization; protected pages and APIs verify users themselves.
   await withRequestDeadline(async (signal) => {
     const supabase = createServerClient(
