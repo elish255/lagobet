@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { FormEvent, useRef, useState } from 'react'
 import { normalizeTanzaniaPhone } from '@/lib/phone'
 
@@ -55,15 +56,26 @@ export default function AuthForm({
   const [busy, setBusy] = useState(false)
   const [recoveryHint, setRecoveryHint] = useState(false)
   const navigating = useRef(false)
+  const submitting = useRef(false)
+  const router = useRouter()
 
-  // A full load guarantees the server sees the fresh session cookie, even when nextPath is the current page (/elly).
   function enterAccount() {
     navigating.current = true
-    window.location.assign(safeNextPath)
+    setMessage('Umeingia. Inafungua akaunti…')
+    // Same-page admin sign-in still needs a full reload. Other destinations use
+    // the App Router so shared layouts/assets are retained. Refresh invalidates
+    // any anonymous router payload after the route handler sets session cookies.
+    if (safeNextPath.split(/[?#]/)[0] === window.location.pathname) {
+      window.location.assign(safeNextPath)
+      return
+    }
+    router.replace(safeNextPath)
+    router.refresh()
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitting.current || navigating.current) return
     setMessage('')
     setRecoveryHint(false)
     const normalizedPhone = normalizeTanzaniaPhone(phone)
@@ -90,6 +102,7 @@ export default function AuthForm({
       return
     }
 
+    submitting.current = true
     setBusy(true)
     try {
       if (view === 'signup') {
@@ -112,6 +125,7 @@ export default function AuthForm({
             setRecoveryHint(true)
             return
           }
+          if (result.code === 'SIGNUP_UNCERTAIN') setView('login')
           throw new Error(result.error ?? 'Imeshindikana kufungua akaunti.')
         }
 
@@ -119,16 +133,10 @@ export default function AuthForm({
           enterAccount()
           return
         }
-        const loginResult = await signInWithPhone(normalizedPhone.local, password)
-        if (!loginResult.ok) {
-          setView('login')
-          setMessage(loginResult.code === 'INVALID_CREDENTIALS'
-            ? 'Namba au nenosiri si sahihi. Ikiwa uliwahi kusajiliwa, omba OTP kuweka nenosiri jipya.'
-            : 'Akaunti imeundwa, lakini kuingia hakukukamilika. Jaribu tena baadaye.')
-          setRecoveryHint(loginResult.code === 'INVALID_CREDENTIALS')
-          return
-        }
-        enterAccount()
+        // The server already tried to establish a session. Do not immediately
+        // repeat authentication during an outage after the account was created.
+        setView('login')
+        setMessage('Akaunti imeundwa. Kuingia hakukukamilika; ingia kwa namba na nenosiri uliloweka.')
         return
       }
 
@@ -174,6 +182,7 @@ export default function AuthForm({
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Imeshindikana kukamilisha ombi. Jaribu tena.')
     } finally {
+      submitting.current = false
       if (!navigating.current) setBusy(false)
     }
   }
@@ -240,7 +249,7 @@ export default function AuthForm({
             {recoveryHint && isLogin && <button type="button" onClick={() => { setView('forgot'); setMessage(''); setRecoveryHint(false) }} className="mt-2 font-bold text-primary underline underline-offset-4">Omba OTP ya kuweka nenosiri jipya</button>}
           </div>}
           <button type="submit" disabled={busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground transition hover:brightness-110 disabled:opacity-60">
-            {busy ? 'Tafadhali subiri…' : isLogin ? 'Ingia' : isSignup ? 'Jisajili' : view === 'forgot' ? 'Tuma OTP kwa SMS' : 'Weka nenosiri jipya'}
+            {busy ? (navigating.current ? 'Inafungua akaunti…' : isLogin ? 'Inathibitisha kuingia…' : isSignup ? 'Inasajili akaunti…' : 'Tafadhali subiri…') : isLogin ? 'Ingia' : isSignup ? 'Jisajili' : view === 'forgot' ? 'Tuma OTP kwa SMS' : 'Weka nenosiri jipya'}
           </button>
         </form>
 
