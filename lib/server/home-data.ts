@@ -285,6 +285,27 @@ type FullEvent = FullFeed['events'][number]
 type ListEvent = FullEvent & { market_count: number }
 type SharedFeed = { events: ListEvent[]; feedStatuses: FullFeed['feedStatuses'] }
 
+const EMPTY_SHARED_FEED: SharedFeed = {
+  events: [],
+  feedStatuses: {
+    football: 'unavailable',
+    afl: 'unavailable',
+    baseball: 'unavailable',
+    basketball: 'unavailable',
+    cricket: 'unavailable',
+    formula1: 'unavailable',
+    golf: 'unavailable',
+    handball: 'unavailable',
+    hockey: 'unavailable',
+    mma: 'unavailable',
+    nba: 'unavailable',
+    nfl: 'unavailable',
+    rugby: 'unavailable',
+    tennis: 'unavailable',
+    volleyball: 'unavailable',
+  },
+}
+
 const FEED_FRESH_MS = 60_000
 const FEED_REFRESH_LOCK_MS = 3 * 60_000
 const MEMORY_FRESH_MS = 20_000
@@ -304,6 +325,10 @@ function toListFeed(feed: FullFeed): SharedFeed {
 }
 
 let memoryFeed: { at: number; feed: SharedFeed } | null = null
+
+function getMemoryFeed() {
+  return memoryFeed?.feed ?? null
+}
 
 async function refreshFeedCache(): Promise<SharedFeed | null> {
   const admin = createAdminClient()
@@ -400,9 +425,19 @@ async function loadSharedFeed(): Promise<SharedFeed> {
     feed = withoutStartedFixtures(memoryFeed.feed)
   } else {
     const cached = await readCachedListFeed()
-    feed = cached
-      ? withoutStartedFixtures(cached)
-      : (await refreshFeedCache()) ?? toListFeed(await buildSharedFeed())
+    if (cached) {
+      feed = withoutStartedFixtures(cached)
+    } else {
+      const refreshed = await refreshFeedCache()
+      if (refreshed) {
+        feed = withoutStartedFixtures(refreshed)
+      } else {
+        const latestCached = await readCachedListFeed()
+        const fallback = latestCached ?? getMemoryFeed()
+        if (!fallback) return EMPTY_SHARED_FEED
+        feed = withoutStartedFixtures(fallback)
+      }
+    }
   }
   return appendAdminFixtures(feed)
 }
