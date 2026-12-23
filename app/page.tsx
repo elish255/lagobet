@@ -5,9 +5,10 @@ import LagobetApp, { MatchFeedFallback } from '@/components/lagobet-app'
 import { INTRO_COOKIE } from '@/lib/intro'
 import { loadMatchFeed, loadWalletBalance } from '@/lib/server/home-data'
 import { createClient } from '@/lib/supabase/server'
+import { DEFAULT_SUPABASE_REQUEST_DEADLINE_MS } from '@/lib/supabase/deadline-fetch'
 
 async function getHomeAuthData() {
-  const supabase = await createClient()
+  const supabase = await createClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS })
   const { data } = await supabase.auth.getUser()
   return data
 }

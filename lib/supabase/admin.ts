@@ -1,6 +1,9 @@
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
+import { createDeadlineFetch } from '@/lib/supabase/deadline-fetch'
 
-export function createAdminClient() {
+type AdminClientOptions = { requestDeadlineMs?: number }
+
+export function createAdminClient(options: AdminClientOptions = {}) {
   const url = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL
   const secret = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY
 
@@ -14,5 +17,8 @@ export function createAdminClient() {
       detectSessionInUrl: false,
       persistSession: false,
     },
+    ...(options.requestDeadlineMs
+      ? { global: { fetch: createDeadlineFetch(options.requestDeadlineMs) } }
+      : {}),
   })
 }

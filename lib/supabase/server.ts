@@ -1,7 +1,10 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
+import { createDeadlineFetch } from '@/lib/supabase/deadline-fetch'
 
-export async function createClient() {
+type ServerClientOptions = { requestDeadlineMs?: number }
+
+export async function createClient(options: ServerClientOptions = {}) {
   const cookieStore = await cookies()
 
   return createServerClient(
@@ -9,6 +12,9 @@ export async function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
       cookieOptions: { secure: process.env.NODE_ENV === 'production' },
+      ...(options.requestDeadlineMs
+        ? { global: { fetch: createDeadlineFetch(options.requestDeadlineMs) } }
+        : {}),
       cookies: {
         getAll() {
           return cookieStore.getAll()

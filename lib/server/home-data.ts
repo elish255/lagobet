@@ -11,6 +11,7 @@ import { buildEstimatedCorrectScoreMarkets } from '@/lib/server/odds-model'
 import { computeAutoTags } from '@/lib/server/auto-tags'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { DEFAULT_SUPABASE_REQUEST_DEADLINE_MS } from '@/lib/supabase/deadline-fetch'
 import { liveScoreOverrideFields } from '@/lib/live-scores'
 import { isListMarket } from '@/lib/markets'
 
@@ -126,7 +127,7 @@ async function refreshPreMatchScoreMarkets(events: (MatchWithMarkets & { status:
         : market,
     ),
   }))
-  const admin = createAdminClient()
+  const admin = createAdminClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS })
   const { data: storedEvents, error } = await selectEventsInChunks<{ id: string; odds_markets: unknown }>(
     admin,
     'id, odds_markets',
@@ -178,7 +179,7 @@ async function buildSharedFeed() {
   const hiddenModelEventIds = [...modelOddsEventIds].filter((id) => !mergedFootballEvents.some((event) => event.id === id))
   if (hiddenModelEventIds.length > 0) {
     after(async () => {
-      const client = createAdminClient()
+      const client = createAdminClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS })
       for (let index = 0; index < hiddenModelEventIds.length; index += IDS_PER_QUERY) {
         await client.from('lagobet_events').update({ is_active: false }).in('id', hiddenModelEventIds.slice(index, index + IDS_PER_QUERY))
       }
@@ -206,7 +207,7 @@ async function buildSharedFeed() {
   }))
 
   let feedEvents = [...oddsFeed.events.filter((event) => event.sport !== 'football'), ...footballEvents]
-  const admin = createAdminClient()
+  const admin = createAdminClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS })
 
   if (footballEvents.length > 0 && supplementalFootballEvents.length > 0) {
     const { data: storedEvents, error: storedEventsError } = await selectEventsInChunks<{ id: string; odds_markets: unknown }>(
@@ -330,32 +331,42 @@ function getMemoryFeed() {
   return memoryFeed?.feed ?? null
 }
 
-async function refreshFeedCache(): Promise<SharedFeed | null> {
-  const admin = createAdminClient()
+type FeedCacheResult = { feed: SharedFeed | null; unavailable: boolean }
+
+async function refreshFeedCache(): Promise<FeedCacheResult> {
+  const admin = createAdminClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS })
   const startedAt = new Date()
   const lockCutoff = new Date(startedAt.getTime() - FEED_REFRESH_LOCK_MS).toISOString()
-  const { data: claimed } = await admin
-    .from('lagobet_feed_cache')
-    .update({ refreshing_at: startedAt.toISOString() })
-    .eq('id', 1)
-    .or(`refreshing_at.is.null,refreshing_at.lt."${lockCutoff}"`)
-    .select('id')
-  if (!claimed?.length) return null
+  let lockClaimed = false
 
   try {
+    const { data: claimed, error: claimError } = await admin
+      .from('lagobet_feed_cache')
+      .update({ refreshing_at: startedAt.toISOString() })
+      .eq('id', 1)
+      .or(`refreshing_at.is.null,refreshing_at.lt."${lockCutoff}"`)
+      .select('id')
+    if (claimError) return { feed: getMemoryFeed(), unavailable: true }
+    if (!claimed?.length) return { feed: null, unavailable: false }
+    lockClaimed = true
+
     const feed = await buildSharedFeed()
     const listFeed = toListFeed(feed)
-    await admin
+    if (listFeed.events.length > 0) memoryFeed = { at: Date.now(), feed: listFeed }
+    const { error: cacheError } = await admin
       .from('lagobet_feed_cache')
       .update(feed.events.length > 0
         ? { events: feed.events, list_events: listFeed.events, feed_statuses: feed.feedStatuses, updated_at: new Date().toISOString(), refreshing_at: null }
         : { refreshing_at: null })
       .eq('id', 1)
-    if (listFeed.events.length > 0) memoryFeed = { at: Date.now(), feed: listFeed }
-    return listFeed
+    if (cacheError) throw cacheError
+    lockClaimed = false
+    return { feed: listFeed, unavailable: false }
   } catch {
-    await admin.from('lagobet_feed_cache').update({ refreshing_at: null }).eq('id', 1)
-    return null
+    if (lockClaimed) {
+      void Promise.resolve(admin.from('lagobet_feed_cache').update({ refreshing_at: null }).eq('id', 1)).catch(() => undefined)
+    }
+    return { feed: getMemoryFeed(), unavailable: true }
   }
 }
 
@@ -365,75 +376,105 @@ function withoutStartedFixtures(feed: SharedFeed): SharedFeed {
 }
 
 async function appendAdminFixtures(feed: SharedFeed): Promise<SharedFeed> {
-  const admin = createAdminClient()
-  const { data } = await admin
-    .from('lagobet_events')
-    .select('id, sport, competition, home_team, away_team, starts_at, status, odds_home, odds_draw, odds_away, is_hot, is_boosted, minute, home_score, away_score, odds_markets, disabled_market_ids')
-    .like('provider_event_id', 'admin:%')
-    .eq('is_active', true)
-    .eq('is_demo', false)
-    .in('status', ['open', 'live'])
-    .order('starts_at', { ascending: true })
-    .limit(100)
+  const admin = createAdminClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS })
 
-  if (!data?.length) return feed
+  try {
+    const { data, error } = await admin
+      .from('lagobet_events')
+      .select('id, sport, competition, home_team, away_team, starts_at, status, odds_home, odds_draw, odds_away, is_hot, is_boosted, minute, home_score, away_score, odds_markets, disabled_market_ids')
+      .like('provider_event_id', 'admin:%')
+      .eq('is_active', true)
+      .eq('is_demo', false)
+      .in('status', ['open', 'live'])
+      .order('starts_at', { ascending: true })
+      .limit(100)
+    if (error || !data?.length) return feed
 
-  const adminEvents: ListEvent[] = data.flatMap((event) => {
-    const kickoff = new Date(event.starts_at).getTime()
-    if (event.status !== 'live' && kickoff <= Date.now()) return []
-    const markets = Array.isArray(event.odds_markets) ? event.odds_markets : []
-    return [{
-      ...event,
-      odds_markets: markets.filter((market) => isListMarket(market, event.home_team, event.away_team)),
-      market_count: new Set(markets.map((market) => market.market_id)).size,
-      disabled_market_ids: Array.isArray(event.disabled_market_ids) ? event.disabled_market_ids : [],
-    } as ListEvent]
-  })
-  const events = [...feed.events]
-  for (const event of adminEvents) {
-    const duplicate = events.some((existing) => existing.id === event.id || isSameFootballFixture(existing, event))
-    if (!duplicate) events.push(event)
+    const adminEvents: ListEvent[] = data.flatMap((event) => {
+      const kickoff = new Date(event.starts_at).getTime()
+      if (event.status !== 'live' && kickoff <= Date.now()) return []
+      const markets = Array.isArray(event.odds_markets) ? event.odds_markets : []
+      return [{
+        ...event,
+        odds_markets: markets.filter((market) => isListMarket(market, event.home_team, event.away_team)),
+        market_count: new Set(markets.map((market) => market.market_id)).size,
+        disabled_market_ids: Array.isArray(event.disabled_market_ids) ? event.disabled_market_ids : [],
+      } as ListEvent]
+    })
+    const events = [...feed.events]
+    for (const event of adminEvents) {
+      const duplicate = events.some((existing) => existing.id === event.id || isSameFootballFixture(existing, event))
+      if (!duplicate) events.push(event)
+    }
+    return { ...feed, events }
+  } catch {
+    return feed
   }
-  return { ...feed, events }
 }
 
-async function readCachedListFeed(): Promise<SharedFeed | null> {
-  const admin = createAdminClient()
-  const { data: cached } = await admin
-    .from('lagobet_feed_cache')
-    .select('list_events, feed_statuses, updated_at')
-    .eq('id', 1)
-    .maybeSingle()
-  if (!cached) return null
-  let events = (Array.isArray(cached.list_events) ? cached.list_events : []) as ListEvent[]
-  if (events.length === 0) {
-    const { data: full } = await admin.from('lagobet_feed_cache').select('events').eq('id', 1).maybeSingle()
-    events = ((Array.isArray(full?.events) ? full.events : []) as FullEvent[]).map(toListEvent)
-    if (events.length > 0) after(() => admin.from('lagobet_feed_cache').update({ list_events: events }).eq('id', 1))
+async function readCachedListFeed(): Promise<FeedCacheResult> {
+  const admin = createAdminClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS })
+
+  try {
+    const { data: cached, error } = await admin
+      .from('lagobet_feed_cache')
+      .select('list_events, feed_statuses, updated_at')
+      .eq('id', 1)
+      .maybeSingle()
+    if (error) return { feed: getMemoryFeed(), unavailable: true }
+    if (!cached) return { feed: null, unavailable: false }
+
+    let events = (Array.isArray(cached.list_events) ? cached.list_events : []) as ListEvent[]
+    if (events.length === 0) {
+      const { data: full, error: fullError } = await admin.from('lagobet_feed_cache').select('events').eq('id', 1).maybeSingle()
+      if (fullError) return { feed: getMemoryFeed(), unavailable: true }
+      events = ((Array.isArray(full?.events) ? full.events : []) as FullEvent[]).map(toListEvent)
+      if (events.length > 0) {
+        after(async () => {
+          await admin.from('lagobet_feed_cache').update({ list_events: events }).eq('id', 1)
+        })
+      }
+    }
+    if (events.length === 0) return { feed: null, unavailable: false }
+    if (Date.now() - new Date(cached.updated_at).getTime() > FEED_FRESH_MS) {
+      after(async () => {
+        await refreshFeedCache()
+      })
+    }
+    const feed = { events, feedStatuses: (cached.feed_statuses ?? {}) as SharedFeed['feedStatuses'] }
+    memoryFeed = { at: Date.now(), feed }
+    return { feed, unavailable: false }
+  } catch {
+    return { feed: getMemoryFeed(), unavailable: true }
   }
-  if (events.length === 0) return null
-  if (Date.now() - new Date(cached.updated_at).getTime() > FEED_FRESH_MS) after(() => refreshFeedCache())
-  const feed = { events, feedStatuses: (cached.feed_statuses ?? {}) as SharedFeed['feedStatuses'] }
-  memoryFeed = { at: Date.now(), feed }
-  return feed
 }
 
 async function loadSharedFeed(): Promise<SharedFeed> {
   let feed: SharedFeed
   if (memoryFeed) {
-    if (Date.now() - memoryFeed.at > MEMORY_FRESH_MS) after(() => readCachedListFeed())
+    if (Date.now() - memoryFeed.at > MEMORY_FRESH_MS) {
+      after(async () => {
+        await readCachedListFeed()
+      })
+    }
     feed = withoutStartedFixtures(memoryFeed.feed)
   } else {
     const cached = await readCachedListFeed()
-    if (cached) {
-      feed = withoutStartedFixtures(cached)
+    if (cached.feed) {
+      feed = withoutStartedFixtures(cached.feed)
+    } else if (cached.unavailable) {
+      return EMPTY_SHARED_FEED
     } else {
       const refreshed = await refreshFeedCache()
-      if (refreshed) {
-        feed = withoutStartedFixtures(refreshed)
+      if (refreshed.feed) {
+        feed = withoutStartedFixtures(refreshed.feed)
+      } else if (refreshed.unavailable) {
+        const fallback = refreshed.feed ?? getMemoryFeed()
+        if (!fallback) return EMPTY_SHARED_FEED
+        feed = withoutStartedFixtures(fallback)
       } else {
         const latestCached = await readCachedListFeed()
-        const fallback = latestCached ?? getMemoryFeed()
+        const fallback = latestCached.feed ?? getMemoryFeed()
         if (!fallback) return EMPTY_SHARED_FEED
         feed = withoutStartedFixtures(fallback)
       }
@@ -461,7 +502,7 @@ export async function loadMatchFeed(userId: string | null | Promise<string | nul
   const [sharedFeed, resolvedUserId] = await Promise.all([loadSharedFeed(), userId])
   const { events: feedEvents, feedStatuses } = sharedFeed
   const storedEventIds = feedEvents.map((event) => event.id).filter((id) => UUID_PATTERN.test(id))
-  const admin = createAdminClient()
+  const admin = createAdminClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS })
 
   const [
     { data: marketSettings, error: marketSettingsError },
@@ -511,7 +552,7 @@ export async function loadMatchFeed(userId: string | null | Promise<string | nul
 
 export async function loadWalletBalance(userId: string | null): Promise<number | null> {
   if (!userId) return null
-  const supabase = await createClient()
+  const supabase = await createClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS })
   const { data: wallet } = await supabase.from('lagobet_wallets').select('balance_tzs').eq('user_id', userId).maybeSingle()
   return wallet ? Number(wallet.balance_tzs) : null
 }
