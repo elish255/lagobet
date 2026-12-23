@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { allowAuthAttempt, getRequestIp, hashAuthSubject, hashOtp } from '@/lib/server/auth-security'
-import { sendSpringTechOtp } from '@/lib/server/springtech'
+import { sendSpringTechSms } from '@/lib/server/springtech'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
 import { normalizeTanzaniaPhone } from '@/lib/phone'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
     if (error) return NextResponse.json({ error: 'Huduma ya kuweka nenosiri jipya haipatikani kwa sasa.' }, { status: 503 })
     if (issued !== true) return NextResponse.json({ message: genericMessage }, { status: 200 })
 
-    const sent = await sendSpringTechOtp(
+    const sent = await sendSpringTechSms(
       phone.e164,
       `Lagobet: OTP yako ya kuweka nenosiri jipya ni ${otp}. Inaisha baada ya dakika 10. Usiishiriki na mtu mwingine.`,
       request.nextUrl.origin,

@@ -3,7 +3,7 @@ import { getAdminContext } from '@/lib/server/admin'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
 import { normalizeTanzaniaPhone } from '@/lib/phone'
 import { allowAuthAttempt } from '@/lib/server/auth-security'
-import { sendSpringTechOtp } from '@/lib/server/springtech'
+import { sendSpringTechSms } from '@/lib/server/springtech'
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const maxMessageLength = 500
@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
       continue
     }
     try {
-      const delivered = await sendSpringTechOtp(phone.e164, message, request.nextUrl.origin)
+      const delivered = await sendSpringTechSms(phone.e164, message, request.nextUrl.origin)
       if (delivered) sent += 1
       else failedIds.push(id)
     } catch {
