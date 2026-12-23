@@ -41,6 +41,9 @@ export function BottomNav() {
   const activeKey = activeKeyFor(pathname, tab)
   const onHome = pathname === '/'
 
+  // Never mount the customer betting sheet while inspecting another account.
+  if (pathname.startsWith('/elly/users/')) return null
+
   function switchHomeTab(event: MouseEvent<HTMLAnchorElement>, item: NavItem) {
     if (!onHome || item.href.startsWith('/account') || item.key === 'games') return
     event.preventDefault()

@@ -23,6 +23,7 @@ export type AdminUser = {
   username: string
   displayName: string
   createdAt: string
+  lastSignInAt: string | null
   balance: number
   bannedUntil: string | null
 }
