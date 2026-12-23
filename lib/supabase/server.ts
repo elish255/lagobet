@@ -1,8 +1,9 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
+import { fetchWithSignal } from '@/lib/request-deadline'
 import { createDeadlineFetch } from '@/lib/supabase/deadline-fetch'
 
-type ServerClientOptions = { requestDeadlineMs?: number }
+type ServerClientOptions = { requestDeadlineMs?: number; signal?: AbortSignal }
 
 export async function createClient(options: ServerClientOptions = {}) {
   const cookieStore = await cookies()
@@ -12,7 +13,9 @@ export async function createClient(options: ServerClientOptions = {}) {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
       cookieOptions: { secure: process.env.NODE_ENV === 'production' },
-      ...(options.requestDeadlineMs
+      ...(options.signal
+        ? { global: { fetch: fetchWithSignal(options.signal) } }
+        : options.requestDeadlineMs
         ? { global: { fetch: createDeadlineFetch(options.requestDeadlineMs) } }
         : {}),
       cookies: {
@@ -20,6 +23,7 @@ export async function createClient(options: ServerClientOptions = {}) {
           return cookieStore.getAll()
         },
         setAll(cookiesToSet) {
+          if (options.signal?.aborted) return
           try {
             cookiesToSet.forEach(({ name, value, options }) =>
               cookieStore.set(name, value, options),

@@ -1,29 +1,35 @@
 import { createServerClient } from '@supabase/ssr'
+import { fetchWithSignal, withRequestDeadline } from '@/lib/request-deadline'
 import { NextResponse, type NextRequest } from 'next/server'
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request })
 
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookieOptions: { secure: process.env.NODE_ENV === 'production' },
-      cookies: {
-        getAll() {
-          return request.cookies.getAll()
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
-          response = NextResponse.next({ request })
-          cookiesToSet.forEach(({ name, value, options }) =>
-            response.cookies.set(name, value, options),
-          )
+  // Session refresh is not authorization; protected pages and APIs verify users themselves.
+  await withRequestDeadline(async (signal) => {
+    const supabase = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        global: { fetch: fetchWithSignal(signal) },
+        cookieOptions: { secure: process.env.NODE_ENV === 'production' },
+        cookies: {
+          getAll() {
+            return request.cookies.getAll()
+          },
+          setAll(cookiesToSet) {
+            if (signal.aborted) return
+            cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+            response = NextResponse.next({ request })
+            cookiesToSet.forEach(({ name, value, options }) =>
+              response.cookies.set(name, value, options),
+            )
+          },
         },
       },
-    },
-  )
+    )
 
-  await supabase.auth.getUser()
+    await supabase.auth.getUser()
+  }, 3_000, undefined)
   return response
 }
