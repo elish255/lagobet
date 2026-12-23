@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic'
 
 export async function GET() {
   try {
-    const { data, error } = await createAdminClient()
+    const { data, error } = await createAdminClient({ requestDeadlineMs: 3_000 })
       .from('lagobet_admin_slips')
       .select('id, selections')
       .eq('is_active', true)

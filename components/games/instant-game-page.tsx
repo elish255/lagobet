@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase/server'
+import { getPageUser } from '@/lib/server/page-user'
 
 export async function InstantGamePage({ title, render }: { title: string; render: (signedIn: boolean) => ReactNode }) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getPageUser()
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-4 px-3 py-4 sm:px-4">

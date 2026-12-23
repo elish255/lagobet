@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import AviatorGame from '@/components/aviator-game'
-import { createClient } from '@/lib/supabase/server'
+import { getPageUser } from '@/lib/server/page-user'
 
 export const metadata: Metadata = {
   title: 'Aviator | Lagobet',
@@ -8,8 +8,7 @@ export const metadata: Metadata = {
 }
 
 export default async function AviatorPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getPageUser()
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-3 py-4 sm:px-4">

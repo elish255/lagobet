@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { MinesGame } from '@/components/games/mines-game'
-import { createClient } from '@/lib/supabase/server'
+import { getPageUser } from '@/lib/server/page-user'
 
 export const metadata: Metadata = {
   title: 'Mines | Lagobet',
@@ -9,8 +9,7 @@ export const metadata: Metadata = {
 }
 
 export default async function MinesPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getPageUser()
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-4 px-3 py-4 sm:px-4">
