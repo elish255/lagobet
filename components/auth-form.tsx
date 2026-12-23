@@ -119,16 +119,10 @@ export default function AuthForm({
           enterAccount()
           return
         }
-        const loginResult = await signInWithPhone(normalizedPhone.local, password)
-        if (!loginResult.ok) {
-          setView('login')
-          setMessage(loginResult.code === 'INVALID_CREDENTIALS'
-            ? 'Namba au nenosiri si sahihi. Ikiwa uliwahi kusajiliwa, omba OTP kuweka nenosiri jipya.'
-            : 'Akaunti imeundwa, lakini kuingia hakukukamilika. Jaribu tena baadaye.')
-          setRecoveryHint(loginResult.code === 'INVALID_CREDENTIALS')
-          return
-        }
-        enterAccount()
+        // The server already tried to establish a session. Do not immediately
+        // repeat authentication during an outage after the account was created.
+        setView('login')
+        setMessage('Akaunti imeundwa. Kuingia hakukukamilika; ingia kwa namba na nenosiri uliloweka.')
         return
       }
 

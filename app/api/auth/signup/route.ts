@@ -4,20 +4,25 @@ import { isSameOriginJsonRequest } from '@/lib/server/request'
 import { normalizeTanzaniaPhone } from '@/lib/phone'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient as createSessionClient } from '@/lib/supabase/server'
+import { withRequestDeadline } from '@/lib/request-deadline'
 
 const jsonError = (error: string, status: number, code?: string) =>
   NextResponse.json({ error, ...(code ? { code } : {}) }, { status })
 
 async function establishSession(phone: string, password: string, created: boolean) {
   try {
-    const sessionClient = await createSessionClient()
-    const { error } = await sessionClient.auth.signInWithPassword({ phone, password })
-    if (!error) return NextResponse.json({ created, signedIn: true }, { status: created ? 201 : 200 })
-    if (created) return NextResponse.json({ created: true, signedIn: false }, { status: 201 })
-    if (error.status === 400 || error.status === 401) {
-      return jsonError('Namba au nenosiri si sahihi. Ikiwa uliwahi kusajiliwa, tumia OTP kuweka nenosiri jipya.', 401, 'INVALID_CREDENTIALS')
-    }
-    return jsonError('Huduma ya kuingia haipatikani kwa sasa. Jaribu tena baadaye.', 503, 'AUTH_UNAVAILABLE')
+    return await withRequestDeadline(async (signal) => {
+      const sessionClient = await createSessionClient({ signal })
+      const { error } = await sessionClient.auth.signInWithPassword({ phone, password })
+      if (!error) return NextResponse.json({ created, signedIn: true }, { status: created ? 201 : 200 })
+      if (created) return NextResponse.json({ created: true, signedIn: false }, { status: 201 })
+      if (error.status === 400 || error.status === 401) {
+        return jsonError('Namba au nenosiri si sahihi. Ikiwa uliwahi kusajiliwa, tumia OTP kuweka nenosiri jipya.', 401, 'INVALID_CREDENTIALS')
+      }
+      return jsonError('Huduma ya kuingia haipatikani kwa sasa. Jaribu tena baadaye.', 503, 'AUTH_UNAVAILABLE')
+    }, 3_000, created
+      ? NextResponse.json({ created: true, signedIn: false }, { status: 201 })
+      : jsonError('Huduma ya kuingia inachelewa. Jaribu kuingia tena.', 503, 'AUTH_UNAVAILABLE'))
   } catch {
     if (created) return NextResponse.json({ created: true, signedIn: false }, { status: 201 })
     return jsonError('Huduma ya kuingia haipatikani kwa sasa. Jaribu tena baadaye.', 503, 'AUTH_UNAVAILABLE')
@@ -45,10 +50,13 @@ export async function POST(request: NextRequest) {
 
   let admin: ReturnType<typeof createAdminClient>
   try {
-    admin = createAdminClient()
+    admin = createAdminClient({ requestDeadlineMs: 5_000 })
     const ip = getRequestIp(request)
-    if (!(await allowAuthAttempt(admin, 'signup', `ip:${ip}`, 5, 60 * 60))
-      || !(await allowAuthAttempt(admin, 'signup', `phone:${phone.e164}`, 3, 60 * 60))) {
+    const [ipAllowed, phoneAllowed] = await Promise.all([
+      allowAuthAttempt(admin, 'signup', `ip:${ip}`, 5, 60 * 60),
+      allowAuthAttempt(admin, 'signup', `phone:${phone.e164}`, 3, 60 * 60),
+    ])
+    if (!ipAllowed || !phoneAllowed) {
       return jsonError('Umejaribu mara nyingi. Subiri kisha ujaribu tena.', 429)
     }
   } catch {
@@ -79,7 +87,7 @@ export async function POST(request: NextRequest) {
     const phoneAlreadyRegistered = createError?.code === 'phone_exists' || /already (been )?registered/i.test(createError?.message ?? '')
     if (phoneAlreadyRegistered) return establishSession(phone.e164, password, false)
     if (createError?.code === 'weak_password') return jsonError('Nenosiri ni dhaifu. Tumia herufi 6 au zaidi.', 400)
-    return jsonError('Imeshindikana kufungua akaunti. Jaribu tena baadaye.', 409)
+    return jsonError('Usajili haujathibitishwa. Jaribu kuingia kabla ya kutuma usajili mwingine.', 503, 'SIGNUP_UNCERTAIN')
   }
 
   const { data: attributed, error: attributionError } = await admin.rpc('lagobet_apply_signup_codes', {
@@ -88,7 +96,8 @@ export async function POST(request: NextRequest) {
     p_promo_code: null,
   })
   if (attributionError || attributed !== true) {
-    await admin.auth.admin.deleteUser(created.user.id)
+    const { error: rollbackError } = await admin.auth.admin.deleteUser(created.user.id)
+    if (rollbackError) return jsonError('Usajili haujakamilika. Hali ya akaunti haijathibitishwa; usitume usajili mwingine moja kwa moja.', 503, 'SIGNUP_UNCERTAIN')
     return jsonError('Msimbo wa rufaa haupo au umefungwa. Hakuna akaunti iliyoundwa.', 400)
   }
 
