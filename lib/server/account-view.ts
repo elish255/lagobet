@@ -10,7 +10,7 @@ export async function loadAccountView(
   userId: string,
 ) {
   const [profileResult, walletResult, depositsResult, betsResult, hiddenBetsResult, transactionsResult, withdrawalsResult, jackpotEntriesResult] = await Promise.all([
-    supabase.from('lagobet_profiles').select('display_name, username, referral_code').eq('user_id', userId).maybeSingle(),
+    supabase.from('lagobet_profiles').select('display_name, username, referral_code, sms_opt_out').eq('user_id', userId).maybeSingle(),
 
     supabase.from('lagobet_wallets').select('balance_tzs').eq('user_id', userId).maybeSingle(),
     supabase.from('lagobet_deposits').select('id, amount_tzs, status, created_at, provider_reference').eq('user_id', userId).order('created_at', { ascending: false }).limit(10),
@@ -54,6 +54,7 @@ export async function loadAccountView(
     displayName: profileResult.data?.display_name ?? '',
     username: profileResult.data?.username ?? '',
     referralCode: profileResult.data?.referral_code ?? '',
+    smsOptOut: profileResult.data?.sms_opt_out === true,
     balance: Number(walletResult.data?.balance_tzs ?? 0),
     deposits: depositsResult.data ?? [],
     withdrawals: withdrawalsResult.data ?? [],

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAdminContext } from '@/lib/server/admin'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
 import { normalizeTanzaniaPhone } from '@/lib/phone'
-import { allowAuthAttempt } from '@/lib/server/auth-security'
+import { allowAdminSmsBroadcastAttempt } from '@/lib/server/auth-security'
 import { sendSpringTechSms } from '@/lib/server/springtech'
 
 export const maxDuration = 300
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Huduma ya SMS haijasanidiwa kwa sasa.' }, { status: 503 })
   }
   try {
-    if (!(await allowAuthAttempt(admin, 'admin-sms-broadcast', `admin:${user.id}`, 3, 24 * 60 * 60))) {
+    if (!(await allowAdminSmsBroadcastAttempt(user.id, AbortSignal.timeout(5_000)))) {
       return NextResponse.json({ error: 'Umefikia kikomo cha SMS za wote kwa saa 24. Subiri kabla ya kutuma tena.' }, { status: 429 })
     }
   } catch {
@@ -64,6 +64,7 @@ export async function POST(request: NextRequest) {
     const { data: profiles, error: profileError } = await admin
       .from('lagobet_profiles')
       .select('user_id, phone')
+      .eq('sms_opt_out', false)
       .order('created_at', { ascending: true })
       .range(from, from + pageSize - 1)
     if (profileError) return NextResponse.json({ error: 'Imeshindikana kupata namba za watumiaji.' }, { status: 503 })

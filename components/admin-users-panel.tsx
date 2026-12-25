@@ -233,7 +233,7 @@ export default function AdminUsersPanel({ users, audit }: { users: AdminUser[]; 
           <div id="admin-broadcast-sms" className="mt-5 flex flex-col gap-3 rounded-lg border border-primary/40 bg-background p-4">
             <div>
               <h3 className="text-base font-black">Tuma SMS kwa watumiaji wote</h3>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">SMS itatumwa kwa namba walizojisajili nazo watumiaji wote. Akaunti za admin na zilizosimamishwa haziguswi.</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">SMS itatumwa kwa namba walizojisajili nazo watumiaji wote. Akaunti za admin, zilizosimamishwa na zilizojiondoa kwenye SMS haziguswi.</p>
             </div>
             <label htmlFor="admin-broadcast-message" className="flex flex-col gap-2 text-sm font-semibold">
               <span className="flex items-center justify-between gap-2">Ujumbe<span className="font-normal text-muted-foreground">{broadcastDraft.length}/500</span></span>
