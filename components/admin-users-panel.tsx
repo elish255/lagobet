@@ -9,6 +9,7 @@ type Direction = 'credit' | 'debit'
 const money = (amount: number) => `TZS ${amount.toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
 const date = (value: string) => new Date(value).toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', dateStyle: 'medium' })
 const maxAdjustment = 5_000_000
+const BROADCAST_CONFIRMATION = 'TUMA KWA WOTE'
 
 export default function AdminUsersPanel({ users, audit }: { users: AdminUser[]; audit: AdminAuditRow[] }) {
   const [search, setSearch] = useState('')
@@ -22,6 +23,10 @@ export default function AdminUsersPanel({ users, audit }: { users: AdminUser[]; 
   const [smsDraft, setSmsDraft] = useState('')
   const [smsRecipientId, setSmsRecipientId] = useState('')
   const [sendingSms, setSendingSms] = useState(false)
+  const [broadcastOpen, setBroadcastOpen] = useState(false)
+  const [broadcastDraft, setBroadcastDraft] = useState('')
+  const [broadcastConfirmation, setBroadcastConfirmation] = useState('')
+  const [broadcasting, setBroadcasting] = useState(false)
   const router = useRouter()
   const smsRecipient = users.find((user) => user.id === smsRecipientId)
   const filteredUsers = users.filter((user) => `${user.phone} ${user.username} ${user.displayName}`.toLowerCase().includes(search.trim().toLowerCase()))
@@ -110,6 +115,40 @@ export default function AdminUsersPanel({ users, audit }: { users: AdminUser[]; 
     }
   }
 
+  async function sendMessageToAll() {
+    const text = broadcastDraft.trim()
+    if (text.length < 1 || text.length > 500) {
+      setMessage('Ujumbe uwe na herufi 1 hadi 500.')
+      return
+    }
+    if (broadcastConfirmation !== BROADCAST_CONFIRMATION) {
+      setMessage(`Andika "${BROADCAST_CONFIRMATION}" kuthibitisha.`)
+      return
+    }
+    const confirmed = window.confirm('Tuma SMS hii kwa watumiaji wote waliosajiliwa? Kila SMS inaweza kuwa na gharama na hatua hii haiwezi kurejeshwa.')
+    if (!confirmed) return
+    setBroadcasting(true)
+    setMessage('Inatuma SMS kwa watumiaji wote… Usifunge ukurasa.')
+    try {
+      const response = await fetch('/api/admin/messages/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text, confirmation: broadcastConfirmation }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error ?? 'SMS hazikutumwa.')
+      setMessage(`SMS zimetumwa kwa watumiaji ${Number(result.sent).toLocaleString('sw-TZ')}.`)
+      setBroadcastDraft('')
+      setBroadcastConfirmation('')
+      setBroadcastOpen(false)
+      router.refresh()
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'SMS hazikutumwa.')
+    } finally {
+      setBroadcasting(false)
+    }
+  }
+
   async function deleteSelected() {
     const reason = deleteReason.trim()
     if (reason.length < 5) {
@@ -182,8 +221,32 @@ export default function AdminUsersPanel({ users, audit }: { users: AdminUser[]; 
       <section className="rounded-xl border border-border bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div><h2 className="text-xl font-black">Watumiaji</h2><p className="mt-1 text-sm leading-relaxed text-muted-foreground">Orodha inaonyesha watumiaji 100 waliofungua akaunti hivi karibuni.</p></div>
-          <label className="flex flex-col gap-2 text-sm font-semibold">Tafuta namba au username<input value={search} onChange={(event) => setSearch(event.target.value)} className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm sm:w-72" /></label>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-2 text-sm font-semibold">Tafuta namba au username<input value={search} onChange={(event) => setSearch(event.target.value)} className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm sm:w-72" /></label>
+            <button type="button" aria-expanded={broadcastOpen} aria-controls="admin-broadcast-sms" disabled={broadcasting} onClick={() => { setBroadcastOpen(!broadcastOpen); setMessage('') }} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{broadcastOpen ? 'Funga SMS kwa wote' : 'Tuma SMS kwa wote'}</button>
+          </div>
         </div>
+
+        {broadcastOpen && (
+          <div id="admin-broadcast-sms" className="mt-5 flex flex-col gap-3 rounded-lg border border-primary/40 bg-background p-4">
+            <div>
+              <h3 className="text-base font-black">Tuma SMS kwa watumiaji wote</h3>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">SMS itatumwa kwa namba walizojisajili nazo watumiaji wote. Akaunti za admin na zilizosimamishwa haziguswi.</p>
+            </div>
+            <label htmlFor="admin-broadcast-message" className="flex flex-col gap-2 text-sm font-semibold">
+              <span className="flex items-center justify-between gap-2">Ujumbe<span className="font-normal text-muted-foreground">{broadcastDraft.length}/500</span></span>
+              <textarea id="admin-broadcast-message" value={broadcastDraft} onChange={(event) => setBroadcastDraft(event.target.value)} maxLength={500} rows={4} disabled={broadcasting} className="min-h-28 resize-y rounded-lg border border-border bg-card px-3 py-2 text-sm font-normal" placeholder="Andika ujumbe kwa watumiaji wote…" />
+            </label>
+            <label htmlFor="admin-broadcast-confirm" className="flex flex-col gap-2 text-sm font-semibold">
+              {`Andika "${BROADCAST_CONFIRMATION}" kuthibitisha`}
+              <input id="admin-broadcast-confirm" value={broadcastConfirmation} onChange={(event) => setBroadcastConfirmation(event.target.value)} disabled={broadcasting} autoComplete="off" className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm font-normal" />
+            </label>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs leading-relaxed text-muted-foreground">Kikomo: mara 3 kwa saa 24. Kila SMS inatozwa na SpringTech.</p>
+              <button type="button" disabled={broadcasting || busyId !== '' || !broadcastDraft.trim() || broadcastConfirmation !== BROADCAST_CONFIRMATION} onClick={sendMessageToAll} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{broadcasting ? 'Inatuma kwa wote…' : 'Tuma kwa wote'}</button>
+            </div>
+          </div>
+        )}
 
         {selectedIds.length > 0 && (
           <div className="mt-5 flex flex-wrap items-end gap-3 rounded-lg border border-border bg-background p-4">
