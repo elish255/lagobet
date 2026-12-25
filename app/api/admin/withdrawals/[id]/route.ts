@@ -132,7 +132,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
 
     const providerStatus = result?.data?.status ?? 'processing'
-    const normalizedStatus = providerStatus === 'paid' ? 'paid' : providerStatus === 'failed' || providerStatus === 'cancelled' ? 'failed' : 'processing'
+    const normalized = String(providerStatus).toLowerCase()
+    const normalizedStatus = ['success', 'successful', 'completed', 'paid'].includes(normalized) ? 'paid' : ['failed', 'cancelled', 'canceled', 'rejected'].includes(normalized) ? 'failed' : 'processing'
     const { error: resolveError } = await admin.rpc('lagobet_resolve_withdrawal', {
       p_id: id,
       p_provider_uuid: useSplashPay ? null : result?.data?.uuid ?? null,

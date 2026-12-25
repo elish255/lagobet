@@ -1,0 +1,32 @@
+LAGOBET - SplashPay withdrawal fee and payout update
+
+WHAT CHANGED
+1. Removed the withdrawal-fee DEMO-only action and replaced it with a real SplashPay collection request, reusing the same /payments/mobile-money endpoint and credentials as the working deposit flow.
+2. Added a separate withdrawal-fee payment record so a confirmed fee does NOT get credited to the user's wallet as a normal deposit.
+3. The withdrawal request is submitted to Admin only after SplashPay status verification confirms the exact fee amount in TZS.
+4. Admin SplashPay payout status normalization now recognizes success, successful, completed, and paid as successful terminal states; failed/cancelled/canceled/rejected are failure states.
+
+REQUIRED DATABASE STEP
+Run this migration in the Supabase SQL Editor before deploying:
+supabase/migrations/202612250002_create_withdrawal_fee_payments.sql
+
+VERCEL ENVIRONMENT
+The existing variables are reused; do not create duplicate credentials:
+- SPLASHPAY_KEY
+- SPLASHPAY_SECRET
+
+ADMIN SETTING
+Set the withdrawal TAX/service-fee amount in Admin Settings. If it is zero or unset, the fee-payment request is intentionally blocked.
+
+TEST FLOW
+1. Make a small deposit test first to confirm the existing SplashPay credentials still work.
+2. Set a small test withdrawal service fee in Admin Settings.
+3. Submit a withdrawal using a phone that can receive the payment push.
+4. Confirm the push on the phone.
+5. Press ANGALIA MALIPO NA ENDELEA. The withdrawal request should only be created after the fee status endpoint confirms paid and amount/currency match.
+6. In Admin, approve using Tuma kwa SplashPay. The user's withdrawal status remains processing until SplashPay status verification confirms success.
+
+IMPORTANT
+- Do not mark a fee or payout paid merely because the request endpoint accepted it.
+- Do not retry a payout while its status is processing; first reconcile its reference in SplashPay.
+- A real live test is still required against your SplashPay merchant account. This workspace could not install dependencies from npm, so a full Next.js production build was not run here.

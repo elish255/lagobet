@@ -43,7 +43,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!response.ok || !providerStatus || (isSplashPay ? result?.status !== 'success' : !result?.success)) return NextResponse.json({ error: 'Hali haikupatikana. Jaribu tena.' }, { status: 502 })
     if (result?.data?.amount !== undefined && Number(result.data.amount) !== Number(withdrawal.amount_tzs)) return NextResponse.json({ error: 'Kiasi cha payout hakilingani.' }, { status: 409 })
 
-    const normalizedStatus = providerStatus === 'paid' ? 'paid' : providerStatus === 'failed' || providerStatus === 'cancelled' ? 'failed' : 'processing'
+    const normalized = String(providerStatus).toLowerCase()
+    const normalizedStatus = ['success', 'successful', 'completed', 'paid'].includes(normalized) ? 'paid' : ['failed', 'cancelled', 'canceled', 'rejected'].includes(normalized) ? 'failed' : 'processing'
     const { error } = await createAdminClient().rpc('lagobet_resolve_withdrawal', {
       p_id: withdrawal.id,
       p_provider_uuid: isSplashPay ? withdrawal.provider_uuid : result?.data?.uuid ?? withdrawal.provider_uuid,

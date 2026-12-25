@@ -75,7 +75,8 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   const [withdrawMessage, setWithdrawMessage] = useState('')
   const [withdrawalStep, setWithdrawalStep] = useState<'details' | 'payment'>('details')
   const [feePhone, setFeePhone] = useState('')
-  const [demoPaymentMessage, setDemoPaymentMessage] = useState('')
+  const [feePaymentMessage, setFeePaymentMessage] = useState('')
+  const [feePaymentId, setFeePaymentId] = useState('')
   const [withdrawalConfirmation, setWithdrawalConfirmation] = useState<{
     amount: number
     recipientName: string
@@ -94,6 +95,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   const [balanceVisible, setBalanceVisible] = useState(true)
   const depositKey = useRef<string | null>(null)
   const withdrawalKey = useRef<string | null>(null)
+  const feePaymentKey = useRef<string | null>(null)
   const router = useRouter()
   const { data: settings } = useSWR<PublicSettings>('/api/settings', fetchPublicSettings, { refreshInterval: 15_000, revalidateOnFocus: true })
   const depositLimits = settings?.deposit ?? DEFAULT_DEPOSIT_LIMITS
@@ -192,13 +194,72 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
       return
     }
     setWithdrawMessage('')
+    withdrawalKey.current = null
+    feePaymentKey.current = crypto.randomUUID()
     setFeePhone(withdrawPhone)
-    setDemoPaymentMessage('')
+    setFeePaymentMessage('')
+    setFeePaymentId('')
     setWithdrawalStep('payment')
   }
 
-  function showSplashPayDemo() {
-    setDemoPaymentMessage('Hii ni DEMO pekee. Hakuna ombi lililotumwa SplashPay, hakuna fedha iliyokatwa, na hakuna malipo yaliyothibitishwa. Kwa sasa withdrawal haijatumwa kwa Admin.')
+  async function startWithdrawalFeePayment() {
+    if (readOnly || busy) return
+    const feeAmount = Number(settings?.withdrawal_stages?.tax?.amount_tzs ?? 0)
+    if (!Number.isSafeInteger(feeAmount) || feeAmount <= 0) {
+      setFeePaymentMessage('Ada ya huduma haijawekwa na Admin.')
+      return
+    }
+    if (!/^0[67]\d{8}$/.test(feePhone)) {
+      setFeePaymentMessage('Weka namba sahihi ya simu.')
+      return
+    }
+    setBusy(true)
+    setFeePaymentMessage('Tunatuma ombi la malipo kwenye simu yako…')
+    try {
+      const key = feePaymentKey.current ?? crypto.randomUUID()
+      feePaymentKey.current = key
+      const response = await fetch('/api/payments/withdrawal-fees', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: feePhone, idempotencyKey: key }),
+      })
+      const result = await response.json()
+      if (!response.ok) { setFeePaymentMessage(result.error ?? 'Ombi la malipo halikufanikiwa.'); return }
+      setFeePaymentId(result.feePaymentId)
+      setFeePaymentMessage('Ombi limetumwa. Thibitisha malipo kwenye simu yako, kisha bonyeza Angalia malipo.')
+    } catch { setFeePaymentMessage('Ombi linaweza kuwa limefika. Angalia hali kabla ya kujaribu tena.') }
+    finally { setBusy(false) }
+  }
+
+  async function confirmWithdrawalFeeAndSubmit() {
+    if (readOnly || busy || !feePaymentId) return
+    setBusy(true)
+    setFeePaymentMessage('Tunathibitisha malipo…')
+    try {
+      const statusResponse = await fetch(`/api/payments/withdrawal-fees/${encodeURIComponent(feePaymentId)}/status`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+      })
+      const statusResult = await statusResponse.json()
+      if (!statusResponse.ok) { setFeePaymentMessage(statusResult.error ?? 'Hali ya malipo haikupatikana.'); return }
+      if (statusResult.status !== 'paid') {
+        setFeePaymentMessage(statusResult.status === 'failed' ? 'Malipo hayakufanikiwa. Hakuna ombi la withdrawal lililotumwa.' : 'Malipo bado yanasubiri uthibitisho wa SplashPay.')
+        return
+      }
+      setFeePaymentMessage('Malipo yamethibitishwa. Tunatuma ombi lako la withdrawal…')
+      const key = withdrawalKey.current ?? crypto.randomUUID()
+      withdrawalKey.current = key
+      const response = await fetch('/api/payments/disbursements', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: Number(withdrawAmount), phone: withdrawPhone, provider: withdrawProvider, recipientName, idempotencyKey: key }),
+      })
+      const result = await response.json()
+      if (!response.ok) { setWithdrawMessage(result.error ?? 'Ombi la withdrawal halikufanikiwa.'); return }
+      setWithdrawMessage(result.message ?? 'Ada imethibitishwa. Ombi lako linasubiri hatua ya Admin.')
+      setFeePaymentMessage('Ada imelipwa na kuthibitishwa. Ombi la withdrawal limewasilishwa kwa Admin.')
+      setWithdrawalStep('details')
+      setFeePaymentId('')
+      router.refresh()
+    } catch { setFeePaymentMessage('Imeshindikana kuthibitisha malipo au kuwasilisha ombi. Angalia historia kabla ya kujaribu tena.') }
+    finally { setBusy(false) }
   }
 
   async function refreshWithdrawal(id: string) {
@@ -450,18 +511,22 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
             <div className="mt-5 flex flex-col gap-4">
               <div className="rounded-xl border border-border bg-background p-4">
                 <p className="text-sm font-black">Ada ya huduma ya LAGOBET</p>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground"><strong className="text-foreground">TZS {Number(settings?.withdrawal_stages?.tax?.amount_tzs ?? 0).toLocaleString('en-TZ')}</strong>.</p>
-                <p className="mt-2 text-xs leading-relaxed text-muted-foreground"></p>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Ada ya huduma inapaswa kuonyeshwa wazi kabla ya malipo. Kiasi kilichowekwa na Admin: <strong className="text-foreground">TZS {Number(settings?.withdrawal_stages?.tax?.amount_tzs ?? 0).toLocaleString('en-TZ')}</strong>.</p>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Hakikisha ada na masharti yake yamewekwa na kuthibitishwa na Admin. Ada hii ni ya huduma ya LAGOBET, si kodi ya TRA.</p>
               </div>
               <div className="rounded-xl border border-border p-4">
-                <div className="flex items-center justify-between gap-3"><span className="text-sm font-black">SplashPay</span><span className="rounded-full border border-amber-500/50 px-2 py-1 text-xs font-bold text-amber-600">MALIPO</span></div>
-                <p className="mt-2 text-sm text-muted-foreground">Ingiza namba ya simu ya malipo ili kulipia.</p>
-                <label htmlFor="splashpay-phone" className="mt-4 block text-sm font-semibold">Namba ya simu</label>
-                <input id="splashpay-phone" type="tel" inputMode="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={feePhone} onChange={(event) => setFeePhone(event.target.value)} className="mt-2 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" />
+                <div className="flex items-center justify-between gap-3"><span className="text-sm font-black">SplashPay</span><span className="rounded-full border border-border px-2 py-1 text-xs font-bold text-muted-foreground">Malipo ya simu</span></div>
+                <p className="mt-2 text-sm text-muted-foreground">Push ya malipo itatumwa kwenye namba hii. Hakikisha simu inapatikana na uthibitishe ombi la malipo.</p>
+                <label htmlFor="withdrawal-fee-phone" className="mt-4 block text-sm font-semibold">Namba ya simu ya kulipia ada</label>
+                <input id="withdrawal-fee-phone" type="tel" inputMode="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={feePhone} onChange={(event) => { setFeePhone(event.target.value); feePaymentKey.current = crypto.randomUUID(); setFeePaymentId(''); setFeePaymentMessage('') }} className="mt-2 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" />
               </div>
-              <button type="button" onClick={showSplashPayDemo}{!/^0[67]\d{8}$/.test(feePhone)} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">LIPA SASA</button>
-              {demoPaymentMessage && <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm leading-relaxed">{demoPaymentMessage}</p>}
-              <button type="button" onClick={() => { setWithdrawalStep('details'); setDemoPaymentMessage('') }} className="min-h-11 rounded-lg border border-border px-4 text-sm font-bold">Rudi nyuma</button>
+              {!feePaymentId ? (
+                <button type="button" onClick={startWithdrawalFeePayment} disabled={readOnly || busy || !/^0[67]\d{8}$/.test(feePhone)} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">{busy ? 'Tafadhali subiri…' : 'LIPA SASA'}</button>
+              ) : (
+                <button type="button" onClick={confirmWithdrawalFeeAndSubmit} disabled={readOnly || busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">{busy ? 'Inathibitisha…' : 'ANGALIA MALIPO NA ENDELEA'}</button>
+              )}
+              {feePaymentMessage && <p role="status" aria-live="polite" className="rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{feePaymentMessage}</p>}
+              <button type="button" onClick={() => { setWithdrawalStep('details'); feePaymentKey.current = null; setFeePaymentId(''); setFeePaymentMessage('') }} className="min-h-11 rounded-lg border border-border px-4 text-sm font-bold">Rudi nyuma</button>
             </div>
           )}
           {withdrawMessage && <p role="status" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{withdrawMessage}</p>}
