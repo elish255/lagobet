@@ -14,13 +14,29 @@ export async function POST(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Ingia kwanza.' }, { status: 401 })
 
-  let body: { phone?: unknown; idempotencyKey?: unknown }
+  let body: { phone?: unknown; amount?: unknown; idempotencyKey?: unknown }
   try { body = await request.json() } catch { return NextResponse.json({ error: 'Taarifa za malipo si sahihi.' }, { status: 400 }) }
   const phone = String(body.phone ?? '').replace(/\s/g, '')
+  const requestedAmount = Number(body.amount)
   const idempotencyKey = String(body.idempotencyKey ?? '')
+  const customerName = typeof user.user_metadata.full_name === 'string' ? user.user_metadata.full_name.trim() : ''
+  const emailName = customerName.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 64)
+  const customerEmail = emailName ? `${emailName}@gmail.com` : ''
   if (!/^0[67]\d{8}$/.test(phone) || !uuidPattern.test(idempotencyKey)) return NextResponse.json({ error: 'Weka namba sahihi kabla ya kuendelea.' }, { status: 400 })
+  if (!Number.isSafeInteger(requestedAmount) || requestedAmount < 200_000 || requestedAmount > 5_000_000) return NextResponse.json({ error: 'Kiasi cha withdrawal si sahihi.' }, { status: 400 })
+  if (!customerName || customerName.length > 100 || !customerEmail) return NextResponse.json({ error: 'Jina kamili halipo kwenye akaunti yako. Sasisha taarifa zako kisha ujaribu tena.' }, { status: 400 })
 
   const admin = createAdminClient()
+  // Server-side balance gate: do not initiate the fee PUSH unless the wallet
+  // currently covers the requested withdrawal amount. The withdrawal RPC
+  // performs the final locked/atomic balance check again before debiting.
+  const { data: wallet, error: walletError } = await admin.from('lagobet_wallets')
+    .select('balance_tzs').eq('user_id', user.id).maybeSingle()
+  if (walletError) return NextResponse.json({ error: 'Imeshindikana kuhakiki salio lako. Jaribu tena.' }, { status: 503 })
+  const availableBalance = Number(wallet?.balance_tzs ?? 0)
+  if (!Number.isFinite(availableBalance) || availableBalance < requestedAmount) {
+    return NextResponse.json({ error: `Salio lako halitoshi kuendelea na withdrawal hii. Salio lililopo ni TZS ${availableBalance.toLocaleString('en-TZ')}; unahitaji angalau TZS ${requestedAmount.toLocaleString('en-TZ')}.` }, { status: 409 })
+  }
   const stages = await getWithdrawalStages(admin)
   const amount = Number(stages.tax.amount_tzs)
   if (!Number.isSafeInteger(amount) || amount <= 0) return NextResponse.json({ error: 'Ada ya huduma haijawekwa na Admin.' }, { status: 400 })
@@ -42,9 +58,14 @@ export async function POST(request: NextRequest) {
   try {
     const response = await fetch(`${SPLASHPAY_API_BASE_URL}/payments/mobile-money`, {
       method: 'POST', headers,
-      body: JSON.stringify({ amount, currency: 'TZS', reference, phone: `255${phone.slice(1)}`,
-        customer_name: String(user.user_metadata.full_name ?? user.email ?? 'LAGOBET User').slice(0, 100),
-        customer_email: user.email || `user-${user.id}@lagobet.local` }),
+      body: JSON.stringify({
+        amount,
+        currency: 'TZS',
+        reference,
+        phone: `255${phone.slice(1)}`,
+        customer_name: customerName,
+        customer_email: customerEmail,
+      }),
       cache: 'no-store', signal: AbortSignal.timeout(12_000),
     })
     const result = await response.json().catch(() => null) as { status?: string; data?: { reference?: string; status?: string } } | null

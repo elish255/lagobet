@@ -25,7 +25,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     })
     const result = await response.json().catch(() => null) as { status?: string; data?: { reference?: string; status?: string; amount?: number | string; currency?: string } } | null
     const data = result?.data
-    if (!response.ok || result?.status !== 'success' || !data?.status) return NextResponse.json({ error: 'Hali ya malipo haikupatikana. Jaribu tena.' }, { status: 502 })
+    if (!response.ok || !data?.status) return NextResponse.json({ error: 'Hali ya malipo haikupatikana. Jaribu tena.' }, { status: 502 })
     if (data.reference && data.reference !== payment.provider_reference) return NextResponse.json({ error: 'Rejea ya malipo haikulingana.' }, { status: 409 })
     const status = data.status.toLowerCase()
     if (['success', 'successful', 'completed', 'paid'].includes(status)) {

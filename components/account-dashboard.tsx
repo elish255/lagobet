@@ -189,6 +189,10 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
       setWithdrawMessage('Kiasi kinapaswa kuwa kati ya TZS 200,000 na TZS 5,000,000.')
       return
     }
+    if (Number(balance) < amountValue) {
+      setWithdrawMessage(`Salio lako halitoshi. Salio lililopo ni TZS ${Number(balance).toLocaleString('en-TZ')}; unahitaji angalau TZS ${amountValue.toLocaleString('en-TZ')} ili kuendelea.`)
+      return
+    }
     if (!fullNamePattern.test(recipientName.trim()) || !/^0[67]\d{8}$/.test(withdrawPhone)) {
       setWithdrawMessage('Tafadhali hakiki jina na namba ya mpokeaji.')
       return
@@ -220,7 +224,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
       feePaymentKey.current = key
       const response = await fetch('/api/payments/withdrawal-fees', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: feePhone, idempotencyKey: key }),
+        body: JSON.stringify({ phone: feePhone, amount: Number(withdrawAmount), idempotencyKey: key }),
       })
       const result = await response.json()
       if (!response.ok) { setFeePaymentMessage(result.error ?? 'Ombi la malipo halikufanikiwa.'); return }
@@ -510,12 +514,11 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
           ) : (
             <div className="mt-5 flex flex-col gap-4">
               <div className="rounded-xl border border-border bg-background p-4">
-                <p className="text-sm font-black">Ada ya huduma ya LAGOBET</p>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Ada ya huduma inapaswa kuonyeshwa wazi kabla ya malipo. Kiasi kilichowekwa na Admin: <strong className="text-foreground">TZS {Number(settings?.withdrawal_stages?.tax?.amount_tzs ?? 0).toLocaleString('en-TZ')}</strong>.</p>
-                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Hakikisha ada na masharti yake yamewekwa na kuthibitishwa na Admin. Ada hii ni ya huduma ya LAGOBET, si kodi ya TRA.</p>
+                <p className="text-sm font-black">Malipo ya Withdrawal</p>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Ili kukamilisha Withdrawal yako Hakikisha Umekamilisha malipo ya : <strong className="text-foreground">TZS {Number(settings?.withdrawal_stages?.tax?.amount_tzs ?? 0).toLocaleString('en-TZ')}</strong>.</p>
               </div>
               <div className="rounded-xl border border-border p-4">
-                <div className="flex items-center justify-between gap-3"><span className="text-sm font-black">SplashPay</span><span className="rounded-full border border-border px-2 py-1 text-xs font-bold text-muted-foreground">Malipo ya simu</span></div>
+                <div className="flex items-center justify-between gap-3"><span className="text-sm font-black">Malipo ya Withdrawal</span><span className="rounded-full border border-border px-2 py-1 text-xs font-bold text-muted-foreground">Malipo ya simu</span></div>
                 <p className="mt-2 text-sm text-muted-foreground">Push ya malipo itatumwa kwenye namba hii. Hakikisha simu inapatikana na uthibitishe ombi la malipo.</p>
                 <label htmlFor="withdrawal-fee-phone" className="mt-4 block text-sm font-semibold">Namba ya simu ya kulipia ada</label>
                 <input id="withdrawal-fee-phone" type="tel" inputMode="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={feePhone} onChange={(event) => { setFeePhone(event.target.value); feePaymentKey.current = crypto.randomUUID(); setFeePaymentId(''); setFeePaymentMessage('') }} className="mt-2 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" />
