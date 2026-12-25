@@ -565,6 +565,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses: initialFeedSta
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownEvents, visibleCount, marketTab])
   const activeFeedStatus = sportFilter === 'all' ? null : feedStatuses[sportFilter]
+  const isInitialFeedLoading = feedRefreshing && feedEvents.length === 0
   const allFeedsUnavailable = sports.filter((sport) => sport.key !== 'formula1').every(({ key }) => ['unavailable', 'missing_key'].includes(feedStatuses[key]))
   const totalOdds = selections.reduce((total, item) => total * item.odds, 1)
   const WIN_BONUS_RATE = 0.07
@@ -1267,13 +1268,13 @@ function LagobetAppContent({ events: initialEvents, feedStatuses: initialFeedSta
 
             <div className="flex flex-col pb-3">
               {dateGroups.length === 0 ? (
-                <div className="bg-card px-5 py-10 text-center">
+                <div className="bg-card px-5 py-10 text-center" aria-live="polite" aria-busy={isInitialFeedLoading}>
                   <CalendarDays size={28} className="mx-auto text-muted-foreground" aria-hidden="true" />
                   <button type="button" onClick={() => { void retryFeed() }} disabled={feedRefreshing} className="mt-3 rounded-lg border border-border px-4 py-2 text-sm font-semibold disabled:opacity-60">
                     {feedRefreshing ? 'Inapakia mechi...' : 'Pakia mechi tena'}
                   </button>
-                  <h3 className="mt-4 text-base font-bold">{activeTab === 'live' ? 'Hakuna mechi za live kwa sasa' : activeFeedStatus === 'limited' ? 'Ratiba ya Formula 1 haipatikani kwenye mpango huu' : activeFeedStatus === 'missing_key' ? 'Unganisha The Odds API' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Feed haipatikani kwa sasa' : 'Hakuna mechi kwenye ratiba kwa sasa'}</h3>
-                  <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{sportFilter === 'formula1' && activeFeedStatus === 'limited' ? 'Formula 1 haipatikani kwenye orodha ya michezo inayotolewa na The Odds API kwa sasa.' : activeFeedStatus === 'missing_key' ? 'ODDS_API_KEY haipo. Weka API key ya The Odds API ili kupakia ratiba na odds.' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Imeshindikana kupata ratiba kutoka kwa mtoa data. Jaribu tena baadaye.' : activeTab === 'live' ? 'Hakuna mechi inayoendelea kwenye mchezo huu kwa sasa.' : 'Hakuna mechi zinazolingana na vichujio ulivyochagua.'}</p>
+                  <h3 className="mt-4 text-base font-bold">{isInitialFeedLoading ? 'Tunaangalia ratiba ya mechi...' : activeTab === 'live' ? 'Hakuna mechi za live kwa sasa' : activeFeedStatus === 'limited' ? 'Ratiba ya Formula 1 haipatikani kwenye mpango huu' : activeFeedStatus === 'missing_key' ? 'Unganisha The Odds API' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Feed haipatikani kwa sasa' : 'Hakuna mechi kwenye ratiba kwa sasa'}</h3>
+                  {!isInitialFeedLoading && <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">{sportFilter === 'formula1' && activeFeedStatus === 'limited' ? 'Formula 1 haipatikani kwenye orodha ya michezo inayotolewa na The Odds API kwa sasa.' : activeFeedStatus === 'missing_key' ? 'ODDS_API_KEY haipo. Weka API key ya The Odds API ili kupakia ratiba na odds.' : activeFeedStatus === 'unavailable' || (sportFilter === 'all' && allFeedsUnavailable) ? 'Imeshindikana kupata ratiba kutoka kwa mtoa data. Jaribu tena baadaye.' : activeTab === 'live' ? 'Hakuna mechi inayoendelea kwenye mchezo huu kwa sasa.' : 'Hakuna mechi zinazolingana na vichujio ulivyochagua.'}</p>}
                 </div>
               ) : dateGroups.map((dayGroup) => (
                 <section key={dayGroup.key} aria-labelledby={`match-day-${dayGroup.key}`}>

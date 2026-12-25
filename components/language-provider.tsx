@@ -72,7 +72,7 @@ const translations: Record<string, string> = {
   '18+ · Beti kwa kiasi': '18+ · Bet responsibly', 'Haki zote zimehifadhiwa.': 'All rights reserved.', 'Odds na ratiba hutegemea upatikanaji wa provider.': 'Odds and fixtures depend on provider availability.',
   'Home': 'Home', 'Upcoming': 'Upcoming', 'Betslip': 'Betslip', 'My Bets': 'My Bets', 'Me': 'Me', 'Ingia admin': 'Admin sign in',
   'Ratiba ya Formula 1 haipatikani kwenye mpango huu': 'Formula 1 schedules are not available on this plan', 'Unganisha Sportmonks': 'Connect Sportmonks',
-  'Feed haipatikani kwa sasa': 'Feed is currently unavailable', 'Weka SPORTMONKS_API_TOKEN ili kupakia ratiba na odds za soka kutoka Sportmonks.': 'Configure SPORTMONKS_API_TOKEN to load football schedules and odds from Sportmonks.',
+  'Feed haipatikani kwa sasa': 'Feed is currently unavailable', 'Tunaangalia ratiba ya mechi...': 'Checking the match schedule...', 'Weka SPORTMONKS_API_TOKEN ili kupakia ratiba na odds za soka kutoka Sportmonks.': 'Configure SPORTMONKS_API_TOKEN to load football schedules and odds from Sportmonks.',
   'Imeshindikana kupata ratiba kwa sasa. Hakiki API key na kiwango cha akaunti ya API-Sports, kisha ujaribu tena baadaye.': 'Could not load schedules. Check the sports data feed configuration and account plan, then try again later.',
   'Hakuna mechi inayoendelea kwenye mchezo huu kwa sasa.': 'There are no live matches in this sport right now.',
   'Mechi zijazo zilizorudishwa na API katika kipindi hiki.': 'Upcoming matches returned for this period.',

@@ -25,10 +25,6 @@ export async function POST(request: NextRequest) {
   const stake = Number(body.stake)
   const selections = body.selections
   const idempotencyKey = body.idempotencyKey
-  const limits = await getBetLimits(createAdminClient()).catch(() => DEFAULT_BET_LIMITS)
-  if (!Number.isSafeInteger(stake) || stake < limits.min_tzs || stake > limits.max_tzs) {
-    return NextResponse.json({ error: `Dau lazima liwe kati ya TZS ${limits.min_tzs.toLocaleString('en-US')} na TZS ${limits.max_tzs.toLocaleString('en-US')}.` }, { status: 400 })
-  }
   if (!Array.isArray(selections) || selections.length < 1 || selections.length > 20 || !uuidPattern.test(String(idempotencyKey))) {
     return NextResponse.json({ error: 'Chaguo za dau si sahihi.' }, { status: 400 })
   }
@@ -46,7 +42,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Chaguo za mechi si sahihi.' }, { status: 400 })
   }
 
-  const { error: setupError } = await supabase.rpc('lagobet_ensure_account')
+  const limitsPromise = getBetLimits(createAdminClient()).catch(() => DEFAULT_BET_LIMITS)
+  const [limits, { error: setupError }] = await Promise.all([
+    limitsPromise,
+    supabase.rpc('lagobet_ensure_account'),
+  ])
+  if (!Number.isSafeInteger(stake) || stake < limits.min_tzs || stake > limits.max_tzs) {
+    return NextResponse.json({ error: `Dau lazima liwe kati ya TZS ${limits.min_tzs.toLocaleString('en-US')} na TZS ${limits.max_tzs.toLocaleString('en-US')}.` }, { status: 400 })
+  }
   if (setupError) return NextResponse.json({ error: 'Imeshindikana kuandaa akaunti.' }, { status: 500 })
 
   const { data: betId, error } = await supabase.rpc('lagobet_place_bet', {

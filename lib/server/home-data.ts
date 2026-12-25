@@ -1,3 +1,4 @@
+import { Redis } from '@upstash/redis'
 import { after } from 'next/server'
 import type { HomeFeed } from '@/components/lagobet-app'
 import { getFootballEvents as getApiFootballEvents } from '@/lib/server/apifootball-com'
@@ -318,6 +319,47 @@ export const EMPTY_HOME_FEED: HomeFeed = {
 const FEED_FRESH_MS = 60_000
 const FEED_REFRESH_LOCK_MS = 3 * 60_000
 const MEMORY_FRESH_MS = 20_000
+const REDIS_FEED_KEY = 'lagobet:cache:public-match-feed:v1'
+const REDIS_FEED_TTL_SECONDS = 6 * 60 * 60
+const REDIS_REQUEST_TIMEOUT_MS = 600
+
+type PublicMatchFeed = Pick<HomeFeed, 'events' | 'feedStatuses'>
+type CachedPublicMatchFeed = { updatedAt: number; feed: PublicMatchFeed }
+
+function createFeedRedis(signal?: AbortSignal) {
+  const url = process.env.KV_REST_API_URL
+  const token = process.env.KV_REST_API_TOKEN
+  if (!url || !token) return null
+  const timeout = AbortSignal.timeout(REDIS_REQUEST_TIMEOUT_MS)
+  return new Redis({ url, token, signal: signal ? AbortSignal.any([signal, timeout]) : timeout })
+}
+
+function isCachedPublicMatchFeed(value: unknown): value is CachedPublicMatchFeed {
+  if (!value || typeof value !== 'object') return false
+  const cached = value as Partial<CachedPublicMatchFeed>
+  return Number.isFinite(cached.updatedAt)
+    && !!cached.feed
+    && Array.isArray(cached.feed.events)
+    && typeof cached.feed.feedStatuses === 'object'
+    && cached.feed.feedStatuses !== null
+}
+
+async function readCachedPublicMatchFeed(signal?: AbortSignal) {
+  const redis = createFeedRedis(signal)
+  if (!redis) return null
+  try {
+    const cached = await redis.get<unknown>(REDIS_FEED_KEY)
+    return isCachedPublicMatchFeed(cached) ? cached : null
+  } catch {
+    return null
+  }
+}
+
+async function writeCachedPublicMatchFeed(feed: PublicMatchFeed) {
+  const redis = createFeedRedis()
+  if (!redis) return
+  await redis.set(REDIS_FEED_KEY, { updatedAt: Date.now(), feed }, { ex: REDIS_FEED_TTL_SECONDS })
+}
 
 // The full feed is several MB of JSON; the list only needs the markets shown in its columns.
 function toListEvent(event: FullEvent): ListEvent {
@@ -503,11 +545,24 @@ export async function loadFeedLiveEvents() {
     }))
 }
 
-export async function loadMatchFeed(userId: string | null | Promise<string | null>, signal?: AbortSignal): Promise<HomeFeed> {
+export async function loadMatchFeed(
+  userId: string | null | Promise<string | null>,
+  signal?: AbortSignal,
+  options: { includePublishedSlip?: boolean } = {},
+): Promise<HomeFeed> {
   const [sharedFeed, resolvedUserId] = await Promise.all([loadSharedFeed(signal), userId])
   const { events: feedEvents, feedStatuses } = sharedFeed
   const storedEventIds = feedEvents.map((event) => event.id).filter((id) => UUID_PATTERN.test(id))
   const admin = createAdminClient({ requestDeadlineMs: DEFAULT_SUPABASE_REQUEST_DEADLINE_MS, signal })
+  const publishedSlipQuery = options.includePublishedSlip === false
+    ? Promise.resolve({ data: null })
+    : admin
+        .from('lagobet_admin_slips')
+        .select('selections, result, booking_code')
+        .eq('is_active', true)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
 
   const [
     { data: marketSettings, error: marketSettingsError },
@@ -518,13 +573,7 @@ export async function loadMatchFeed(userId: string | null | Promise<string | nul
     resolvedUserId
       ? admin.from('lagobet_admins').select('user_id').eq('user_id', resolvedUserId).maybeSingle()
       : Promise.resolve({ data: null }),
-    admin
-      .from('lagobet_admin_slips')
-      .select('selections, result, booking_code')
-      .eq('is_active', true)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+    publishedSlipQuery,
   ])
   const settingsByEvent = new Map((marketSettings ?? []).map((row) => [row.id, row]))
   const autoTags = computeAutoTags(feedEvents)
@@ -553,6 +602,40 @@ export async function loadMatchFeed(userId: string | null | Promise<string | nul
     publishedSlipResult: (publishedSlipRow?.result ?? 'pending') as 'pending' | 'won' | 'lost',
     publishedSlipCode: (publishedSlipRow?.booking_code ?? null) as string | null,
   }
+}
+
+async function refreshPublicMatchFeedCache() {
+  const refreshed = await refreshFeedCache()
+  if (!refreshed.feed?.events.length) return
+  const feed = await loadMatchFeed(null, undefined, { includePublishedSlip: false })
+  if (feed.events.length > 0) {
+    await writeCachedPublicMatchFeed({ events: feed.events, feedStatuses: feed.feedStatuses })
+  }
+}
+
+export async function loadPublicMatchFeed(signal?: AbortSignal): Promise<PublicMatchFeed> {
+  const cached = await readCachedPublicMatchFeed(signal)
+  if (cached?.feed.events.length) {
+    if (Date.now() - cached.updatedAt > FEED_FRESH_MS) {
+      after(async () => {
+        await refreshPublicMatchFeedCache().catch(() => undefined)
+      })
+    }
+    const now = Date.now()
+    return {
+      ...cached.feed,
+      events: cached.feed.events.filter((event) => event.status === 'live' || new Date(event.starts_at).getTime() > now),
+    }
+  }
+
+  const feed = await loadMatchFeed(null, signal, { includePublishedSlip: false })
+  const publicFeed = { events: feed.events, feedStatuses: feed.feedStatuses }
+  if (publicFeed.events.length > 0) {
+    after(async () => {
+      await writeCachedPublicMatchFeed(publicFeed).catch(() => undefined)
+    })
+  }
+  return publicFeed
 }
 
 export async function loadWalletBalance(userId: string | null, signal?: AbortSignal): Promise<number | null> {
