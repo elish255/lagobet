@@ -449,16 +449,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
         <article id="withdraw" className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <h2 className="text-xl font-black">Toa fedha</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni TZS 200,000.</p>
-          {settings?.withdrawal_stages && <div className="mt-4 rounded-lg border border-border bg-background p-4">
-            <h3 className="font-bold"></h3>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground"></p>
-            <div className="mt-3 grid gap-2 sm:grid-cols-3">
-              {(['premium', 'vip', 'tax'] as const).map((key) => <div key={key} className="rounded-md border border-border p-3">
-                <p className="text-xs font-bold text-muted-foreground">{settings.withdrawal_stages[key].label}</p>
-                <p className="mt-1 font-black">{formatMoney(settings.withdrawal_stages[key].amount_tzs)}</p>
-              </div>)}
-            </div>
-          </div>}
+      
           <form className="mt-5 flex flex-col gap-4" onSubmit={startWithdrawal}><fieldset disabled={readOnly} className="contents">
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-name" className="text-sm font-semibold">Jina la mpokeaji</label><input id="withdraw-name" autoComplete="name" minLength={2} maxLength={100} required readOnly={Boolean(accountFullName)} value={recipientName} onChange={(event) => { withdrawalKey.current = null; setRecipientName(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm read-only:opacity-75" /></div>
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="withdraw-amount" type="number" inputMode="numeric" min="200000" max="5000000" step="1" required value={withdrawAmount} onChange={(event) => { withdrawalKey.current = null; setWithdrawAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
