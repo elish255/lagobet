@@ -101,6 +101,27 @@ export default function AdminSettingsPanel() {
       </section>
 
       <section className="rounded-xl border border-border bg-card p-5 sm:p-6">
+        <h2 className="text-xl font-black">Mipangilio ya Withdrawal</h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Weka majina na kiasi cha viwango vinavyoonyeshwa kwa mtumiaji kwenye ukurasa wa kutoa fedha. Kiasi hiki ni taarifa ya gharama tu; hakikatwi moja kwa moja wala hakizuii mtumiaji kutoa fedha.</p>
+        <form className="mt-5 flex flex-col gap-4" onSubmit={saveStages}>
+          {(['premium', 'vip', 'tax'] as const).map((key) => (
+            <div key={key} className="grid gap-3 rounded-lg border border-border bg-background p-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-2 text-sm font-semibold">
+                Jina la kiwango
+                <input type="text" required maxLength={32} value={stages[key].label} onChange={(event) => setStages((current) => ({ ...current, [key]: { ...current[key], label: event.target.value } }))} disabled={isLoading || stagesBusy} className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm" />
+              </label>
+              <label className="flex flex-col gap-2 text-sm font-semibold">
+                Kiasi (TZS)
+                <input type="number" required min={0} max={50000000} step="1" inputMode="numeric" value={stages[key].amount_tzs} onChange={(event) => setStages((current) => ({ ...current, [key]: { ...current[key], amount_tzs: event.target.value } }))} disabled={isLoading || stagesBusy} className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm" />
+              </label>
+            </div>
+          ))}
+          <button type="submit" disabled={stagesBusy || isLoading} className="min-h-12 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{stagesBusy ? 'Inahifadhi…' : 'Hifadhi mipangilio ya Withdrawal'}</button>
+        </form>
+        {stagesMessage && <p role="status" aria-live="polite" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{stagesMessage}</p>}
+      </section>
+
+      <section className="rounded-xl border border-border bg-card p-5 sm:p-6">
         <h2 className="text-xl font-black">Milio ya Aviator</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Pakia faili la sauti (MP3, WAV, OGG, M4A; hadi MB 3). Bila faili, mchezo hutumia milio ya ndani iliyotengenezwa. Wachezaji wanaweza kuwasha au kuzima sauti kwenye mchezo.</p>
         <div className="mt-5 flex flex-col gap-5">
