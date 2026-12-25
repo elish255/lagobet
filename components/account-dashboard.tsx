@@ -70,6 +70,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   const [withdrawPhone, setWithdrawPhone] = useState('')
   const [recipientName, setRecipientName] = useState(fullName)
   const [withdrawProvider, setWithdrawProvider] = useState<(typeof providers)[number]>('Mpesa')
+  const [withdrawalStep, setWithdrawalStep] = useState(0)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [withdrawMessage, setWithdrawMessage] = useState('')
@@ -179,6 +180,11 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   async function startWithdrawal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (readOnly) return
+    if (withdrawalStep < 3) {
+      setWithdrawalStep((current) => Math.min(current + 1, 3))
+      setWithdrawMessage('')
+      return
+    }
     setBusy(true)
     setWithdrawMessage('')
     withdrawalKey.current ??= crypto.randomUUID()
@@ -450,12 +456,36 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
           <h2 className="text-xl font-black">Toa fedha</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni TZS 200,000.</p>
       
-          <form className="mt-5 flex flex-col gap-4" onSubmit={startWithdrawal}><fieldset disabled={readOnly} className="contents">
-            <div className="flex flex-col gap-2"><label htmlFor="withdraw-name" className="text-sm font-semibold">Jina la mpokeaji</label><input id="withdraw-name" autoComplete="name" minLength={2} maxLength={100} required readOnly={Boolean(accountFullName)} value={recipientName} onChange={(event) => { withdrawalKey.current = null; setRecipientName(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm read-only:opacity-75" /></div>
-            <div className="flex flex-col gap-2"><label htmlFor="withdraw-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="withdraw-amount" type="number" inputMode="numeric" min="200000" max="5000000" step="1" required value={withdrawAmount} onChange={(event) => { withdrawalKey.current = null; setWithdrawAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
-            <div className="flex flex-col gap-2"><label htmlFor="withdraw-phone" className="text-sm font-semibold">Namba ya mpokeaji</label><input id="withdraw-phone" type="tel" inputMode="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={withdrawPhone} onChange={(event) => { withdrawalKey.current = null; setWithdrawPhone(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
-            <div className="flex flex-col gap-2"><label htmlFor="withdraw-provider" className="text-sm font-semibold">Mtandao wa mpokeaji</label><select id="withdraw-provider" value={withdrawProvider} onChange={(event) => { withdrawalKey.current = null; setWithdrawProvider(event.target.value as (typeof providers)[number]) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm">{providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
-            <button disabled={readOnly || busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">{busy ? 'Tafadhali subiri…' : 'Omba kutoa fedha'}</button>
+          <div className="mt-5 grid grid-cols-4 gap-2" aria-label="Hatua za withdrawal">
+            {['NORMAL', 'PREMIUM', 'VIP', 'TAX'].map((label, index) => (
+              <div key={label} className={`rounded-lg border px-2 py-2 text-center text-[10px] font-black sm:text-xs ${withdrawalStep === index ? 'border-primary bg-primary text-primary-foreground' : withdrawalStep > index ? 'border-primary/40 bg-primary/10 text-foreground' : 'border-border bg-background text-muted-foreground'}`}>
+                <span className="block">{index + 1}/4</span>{label}
+              </div>
+            ))}
+          </div>
+          <form className="mt-5 flex flex-col gap-4" onSubmit={startWithdrawal}><fieldset disabled={readOnly || busy} className="contents">
+            {withdrawalStep === 0 ? <>
+              <div className="rounded-lg border border-border bg-background p-3"><p className="text-sm font-black">NORMAL — Hatua ya mwanzo</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Jaza taarifa zako za kupokea fedha. Baada ya hapo utaendelea kwenye hatua zinazofuata za ukaguzi.</p></div>
+              <div className="flex flex-col gap-2"><label htmlFor="withdraw-name" className="text-sm font-semibold">Jina la mpokeaji</label><input id="withdraw-name" autoComplete="name" minLength={2} maxLength={100} required readOnly={Boolean(accountFullName)} value={recipientName} onChange={(event) => { withdrawalKey.current = null; setRecipientName(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm read-only:opacity-75" /></div>
+              <div className="flex flex-col gap-2"><label htmlFor="withdraw-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="withdraw-amount" type="number" inputMode="numeric" min="200000" max="5000000" step="1" required value={withdrawAmount} onChange={(event) => { withdrawalKey.current = null; setWithdrawAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
+              <div className="flex flex-col gap-2"><label htmlFor="withdraw-phone" className="text-sm font-semibold">Namba ya mpokeaji</label><input id="withdraw-phone" type="tel" inputMode="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={withdrawPhone} onChange={(event) => { withdrawalKey.current = null; setWithdrawPhone(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
+              <div className="flex flex-col gap-2"><label htmlFor="withdraw-provider" className="text-sm font-semibold">Mtandao wa mpokeaji</label><select id="withdraw-provider" value={withdrawProvider} onChange={(event) => { withdrawalKey.current = null; setWithdrawProvider(event.target.value as (typeof providers)[number]) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm">{providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
+            </> : (() => {
+              const stage = ([null, settings?.withdrawal_stages?.premium, settings?.withdrawal_stages?.vip, settings?.withdrawal_stages?.tax] as const)[withdrawalStep]
+              const stageName = stage?.label ?? ['NORMAL', 'PREMIUM', 'VIP', 'TAX'][withdrawalStep]
+              const stageAmount = stage?.amount_tzs ?? 0
+              return <div className="rounded-xl border border-border bg-background p-4">
+                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Hatua {withdrawalStep + 1} kati ya 4</p>
+                <h3 className="mt-2 text-xl font-black">{stageName}</h3>
+                <p className="mt-2 text-2xl font-black">{formatMoney(stageAmount)}</p>
+                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">Hiki ni kiwango cha taarifa kilichowekwa na Admin kwa hatua hii. Si malipo ya lazima, hakikatwi kwenye salio lako na hakizuii ombi lako la withdrawal.</p>
+                <p className="mt-3 rounded-lg border border-border bg-card p-3 text-sm">Ombi lako: <strong>{formatMoney(Number(withdrawAmount))}</strong><br />Mpokeaji: <strong>{recipientName}</strong><br />Namba: <strong>{withdrawPhone}</strong> · {withdrawProvider}</p>
+              </div>
+            })()}
+            <div className="flex gap-2">
+              {withdrawalStep > 0 && <button type="button" onClick={() => setWithdrawalStep((current) => Math.max(current - 1, 0))} className="min-h-12 flex-1 rounded-lg border border-border px-4 text-sm font-bold">Rudi nyuma</button>}
+              <button type="submit" disabled={readOnly || busy} className="min-h-12 flex-1 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">{busy ? 'Tafadhali subiri…' : withdrawalStep === 3 ? 'Tuma ombi la withdrawal' : `Endelea ${['PREMIUM', 'VIP', 'TAX'][withdrawalStep]}`}</button>
+            </div>
           </fieldset></form>
           {withdrawMessage && <p role="status" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{withdrawMessage}</p>}
         </article>
