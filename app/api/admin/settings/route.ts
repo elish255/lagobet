@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAdminContext } from '@/lib/server/admin'
 import { isSameOriginJsonRequest, isSameOriginRequest } from '@/lib/server/request'
 import { SOUNDS_BUCKET, getAviatorSounds, saveSetting } from '@/lib/server/settings'
-import { BET_MAX_STAKE, BET_MIN_CEILING, BET_MIN_FLOOR, DEPOSIT_LIMIT_CEILING, DEPOSIT_LIMIT_FLOOR, WITHDRAWAL_LIMIT_CEILING, SOUND_KINDS, type SoundKind } from '@/lib/settings'
+import { BET_MAX_STAKE, BET_MIN_CEILING, BET_MIN_FLOOR, DEPOSIT_LIMIT_CEILING, DEPOSIT_LIMIT_FLOOR, SOUND_KINDS, type SoundKind } from '@/lib/settings'
 
 const AUDIO_TYPES: Record<string, string> = {
   'audio/mpeg': 'mp3',
@@ -33,11 +33,29 @@ export async function PATCH(request: NextRequest) {
   if ('response' in access) return access.response
   const { user, admin } = access.context
 
-  let body: { depositMin?: unknown; depositMax?: unknown; withdrawalMin?: unknown; withdrawalMax?: unknown; withdrawalTiers?: unknown; resetSound?: unknown; betMin?: unknown }
+  let body: { depositMin?: unknown; depositMax?: unknown; resetSound?: unknown; betMin?: unknown; withdrawalStages?: unknown }
   try {
     body = await request.json()
   } catch {
     return NextResponse.json({ error: 'Taarifa si sahihi.' }, { status: 400 })
+  }
+
+  if (body.withdrawalStages !== undefined) {
+    const input = body.withdrawalStages as Record<string, unknown> | null
+    const stages: Record<string, { label: string; amount_tzs: number }> = {}
+    for (const key of ['premium', 'vip', 'tax']) {
+      const item = input && typeof input[key] === 'object' && input[key] !== null ? input[key] as Record<string, unknown> : null
+      const label = typeof item?.label === 'string' ? item.label.trim() : ''
+      const amount = Number(item?.amount_tzs)
+      if (!label || label.length > 32 || !Number.isSafeInteger(amount) || amount < 0 || amount > 50_000_000) {
+        return NextResponse.json({ error: 'Weka jina na kiasi sahihi kwa PREMIUM, VIP na TAX. Kiasi kinaweza kuwa 0 hadi TZS 50,000,000.' }, { status: 400 })
+      }
+      stages[key] = { label, amount_tzs: amount }
+    }
+    const { error } = await saveSetting(admin, 'withdrawal_stages', stages, user.id)
+    if (error) return NextResponse.json({ error: 'Viwango vya Withdrawal havikuhifadhiwa.' }, { status: 500 })
+    await admin.from('lagobet_admin_audit_log').insert({ admin_id: user.id, action: 'withdrawal_stage_display_updated', details: stages })
+    return NextResponse.json({ updated: true, withdrawal_stages: stages })
   }
 
   if (body.betMin !== undefined) {
@@ -49,30 +67,6 @@ export async function PATCH(request: NextRequest) {
     if (error) return NextResponse.json({ error: 'Dau la chini halikuhifadhiwa.' }, { status: 500 })
     await admin.from('lagobet_admin_audit_log').insert({ admin_id: user.id, action: 'bet_min_stake_updated', details: { min_tzs: betMin } })
     return NextResponse.json({ updated: true, bets: { min_tzs: betMin, max_tzs: BET_MAX_STAKE } })
-  }
-
-  if (body.withdrawalMin !== undefined || body.withdrawalMax !== undefined || body.withdrawalTiers !== undefined) {
-    const min = Number(body.withdrawalMin)
-    const max = Number(body.withdrawalMax)
-    const rawTiers = body.withdrawalTiers
-    if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max) || min < 1 || max < min || max > WITHDRAWAL_LIMIT_CEILING || !Array.isArray(rawTiers) || rawTiers.length < 1 || rawTiers.length > 20) {
-      return NextResponse.json({ error: 'Weka kiwango cha chini/juu sahihi na angalau kiwango kimoja.' }, { status: 400 })
-    }
-    const tiers: { name: string; amount_tzs: number }[] = []
-    for (const item of rawTiers) {
-      if (!item || typeof item !== 'object') return NextResponse.json({ error: 'Kiwango si sahihi.' }, { status: 400 })
-      const name = String((item as { name?: unknown }).name ?? '').trim()
-      const amount = Number((item as { amount_tzs?: unknown }).amount_tzs)
-      if (!name || name.length > 40 || !Number.isSafeInteger(amount) || amount < min || amount > max || tiers.some((tier) => tier.amount_tzs === amount)) {
-        return NextResponse.json({ error: 'Kila kiwango kiwe na jina, kiasi kisichojirudia na kiwe ndani ya kiwango cha chini/juu.' }, { status: 400 })
-      }
-      tiers.push({ name, amount_tzs: amount })
-    }
-    const value = { min_tzs: min, max_tzs: max, tiers }
-    const { error } = await saveSetting(admin, 'withdrawal_settings', value, user.id)
-    if (error) return NextResponse.json({ error: 'Mipangilio ya Withdrawal haikuhifadhiwa.' }, { status: 500 })
-    await admin.from('lagobet_admin_audit_log').insert({ admin_id: user.id, action: 'withdrawal_settings_updated', details: value })
-    return NextResponse.json({ updated: true, withdrawal: value })
   }
 
   if (body.resetSound !== undefined) {

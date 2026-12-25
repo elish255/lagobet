@@ -1,12 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { FormEvent, useCallback, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import useSWR from 'swr'
 import { formatDate, formatMoney } from '@/lib/wallet'
-import { DEFAULT_DEPOSIT_LIMITS, DEFAULT_WITHDRAWAL_SETTINGS, fetchPublicSettings, type PublicSettings } from '@/lib/settings'
+import { DEFAULT_DEPOSIT_LIMITS, fetchPublicSettings, type PublicSettings } from '@/lib/settings'
 import type { JackpotEntrySummary } from '@/lib/jackpot'
 import WalletTransactions from '@/components/wallet-transactions'
 import MyBetsSheet from '@/components/my-bets-sheet'
@@ -66,7 +66,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   const [depositPhone, setDepositPhone] = useState('')
   const [provider, setProvider] = useState<(typeof providers)[number]>('Mpesa')
   const [paymentId, setPaymentId] = useState('')
-  const [withdrawAmount, setWithdrawAmount] = useState(String(DEFAULT_WITHDRAWAL_SETTINGS.tiers[0].amount_tzs))
+  const [withdrawAmount, setWithdrawAmount] = useState('200000')
   const [withdrawPhone, setWithdrawPhone] = useState('')
   const [recipientName, setRecipientName] = useState(fullName)
   const [withdrawProvider, setWithdrawProvider] = useState<(typeof providers)[number]>('Mpesa')
@@ -94,11 +94,6 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   const router = useRouter()
   const { data: settings } = useSWR<PublicSettings>('/api/settings', fetchPublicSettings, { refreshInterval: 15_000, revalidateOnFocus: true })
   const depositLimits = settings?.deposit ?? DEFAULT_DEPOSIT_LIMITS
-  const withdrawalSettings = settings?.withdrawal ?? DEFAULT_WITHDRAWAL_SETTINGS
-  useEffect(() => {
-    if (!settings?.withdrawal?.tiers?.length) return
-    setWithdrawAmount((current) => settings.withdrawal.tiers.some((tier) => String(tier.amount_tzs) === current) ? current : String(settings.withdrawal.tiers[0].amount_tzs))
-  }, [settings?.withdrawal])
 
   async function removeSelectedHistoryBets() {
     if (readOnly) return
@@ -453,10 +448,20 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
       <section className="mt-5 grid gap-4 px-4 lg:grid-cols-2 md:px-0">
         <article id="withdraw" className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <h2 className="text-xl font-black">Toa fedha</h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Chagua kiwango cha kutoa fedha. Kiwango kinachoruhusiwa ni {formatMoney(withdrawalSettings.min_tzs)} hadi {formatMoney(withdrawalSettings.max_tzs)}.</p>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni TZS 200,000.</p>
+          {settings?.withdrawal_stages && <div className="mt-4 rounded-lg border border-border bg-background p-4">
+            <h3 className="font-bold"></h3>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground"></p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-3">
+              {(['premium', 'vip', 'tax'] as const).map((key) => <div key={key} className="rounded-md border border-border p-3">
+                <p className="text-xs font-bold text-muted-foreground">{settings.withdrawal_stages[key].label}</p>
+                <p className="mt-1 font-black">{formatMoney(settings.withdrawal_stages[key].amount_tzs)}</p>
+              </div>)}
+            </div>
+          </div>}
           <form className="mt-5 flex flex-col gap-4" onSubmit={startWithdrawal}><fieldset disabled={readOnly} className="contents">
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-name" className="text-sm font-semibold">Jina la mpokeaji</label><input id="withdraw-name" autoComplete="name" minLength={2} maxLength={100} required readOnly={Boolean(accountFullName)} value={recipientName} onChange={(event) => { withdrawalKey.current = null; setRecipientName(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm read-only:opacity-75" /></div>
-            <div className="flex flex-col gap-2"><label htmlFor="withdraw-amount" className="text-sm font-semibold">Kiasi cha Withdrawal</label><select id="withdraw-amount" required value={withdrawAmount} onChange={(event) => { withdrawalKey.current = null; setWithdrawAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm">{withdrawalSettings.tiers.map((tier) => <option key={`${tier.name}-${tier.amount_tzs}`} value={tier.amount_tzs}>{tier.name} — {formatMoney(tier.amount_tzs)}</option>)}</select></div>
+            <div className="flex flex-col gap-2"><label htmlFor="withdraw-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="withdraw-amount" type="number" inputMode="numeric" min="200000" max="5000000" step="1" required value={withdrawAmount} onChange={(event) => { withdrawalKey.current = null; setWithdrawAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-phone" className="text-sm font-semibold">Namba ya mpokeaji</label><input id="withdraw-phone" type="tel" inputMode="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={withdrawPhone} onChange={(event) => { withdrawalKey.current = null; setWithdrawPhone(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
             <div className="flex flex-col gap-2"><label htmlFor="withdraw-provider" className="text-sm font-semibold">Mtandao wa mpokeaji</label><select id="withdraw-provider" value={withdrawProvider} onChange={(event) => { withdrawalKey.current = null; setWithdrawProvider(event.target.value as (typeof providers)[number]) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm">{providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
             <button disabled={readOnly || busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">{busy ? 'Tafadhali subiri…' : 'Omba kutoa fedha'}</button>

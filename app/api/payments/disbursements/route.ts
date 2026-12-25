@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { DALI_PAY_PROVIDERS } from '@/lib/server/dalipay'
-import { getWithdrawalSettings } from '@/lib/server/settings'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -21,14 +20,13 @@ export async function POST(request: NextRequest) {
   }
 
   const amount = Number(body.amount)
-  const withdrawalSettings = await getWithdrawalSettings(createAdminClient())
   const phone = String(body.phone ?? '').replace(/\s/g, '')
   const provider = String(body.provider ?? '')
   const registeredFullName = typeof user.user_metadata.full_name === 'string' ? user.user_metadata.full_name.trim().replace(/\s+/g, ' ') : ''
   const recipientName = registeredFullName || String(body.recipientName ?? '').trim()
   const idempotencyKey = String(body.idempotencyKey ?? '')
-  if (!Number.isSafeInteger(amount) || amount < withdrawalSettings.min_tzs || amount > withdrawalSettings.max_tzs || !withdrawalSettings.tiers.some((tier) => tier.amount_tzs === amount) || !/^0[67]\d{8}$/.test(phone) || !DALI_PAY_PROVIDERS.includes(provider as (typeof DALI_PAY_PROVIDERS)[number]) || recipientName.length > 100 || !/^[\p{L}\p{M}][\p{L}\p{M}'’.-]*(?:\s+[\p{L}\p{M}][\p{L}\p{M}'’.-]*)+$/u.test(recipientName) || !uuidPattern.test(idempotencyKey)) {
-    return NextResponse.json({ error: 'Chagua kiwango halali cha Withdrawal kilichowekwa na Admin; hakiki pia jina, namba na mtandao.' }, { status: 400 })
+  if (!Number.isSafeInteger(amount) || amount < 200_000 || amount > 5_000_000 || !/^0[67]\d{8}$/.test(phone) || !DALI_PAY_PROVIDERS.includes(provider as (typeof DALI_PAY_PROVIDERS)[number]) || recipientName.length > 100 || !/^[\p{L}\p{M}][\p{L}\p{M}'’.-]*(?:\s+[\p{L}\p{M}][\p{L}\p{M}'’.-]*)+$/u.test(recipientName) || !uuidPattern.test(idempotencyKey)) {
+    return NextResponse.json({ error: 'Kiasi cha chini cha withdrawal ni TZS 200,000; hakiki pia jina, namba na mtandao.' }, { status: 400 })
   }
 
   const { data: withdrawalId, error: requestError } = await supabase.rpc('lagobet_request_withdrawal', {
