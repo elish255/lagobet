@@ -56,8 +56,12 @@ export async function allowAdminSmsAttempt(adminId: string, signal: AbortSignal)
   return allowRedisAttempt('admin-sms-dispatch', `admin:${adminId}`, 12, 60 * 60, signal)
 }
 
+export async function allowAdminSmsBroadcastAttempt(adminId: string, signal: AbortSignal) {
+  return allowRedisAttempt('admin-sms-broadcast', `admin:${adminId}`, 3, 24 * 60 * 60, signal)
+}
+
 async function allowRedisAttempt(
-  scope: 'login-ip' | 'login-phone' | 'admin-sms-dispatch',
+  scope: 'login-ip' | 'login-phone' | 'admin-sms-dispatch' | 'admin-sms-broadcast',
   subject: string,
   limit: number,
   windowSeconds: number,
@@ -71,12 +75,12 @@ async function allowRedisAttempt(
     redis: new Redis({ url, token, signal }),
     limiter: Ratelimit.slidingWindow(limit, `${windowSeconds} s`),
     // Upstash defaults to allowing on timeout. SMS must fail closed instead.
-    ...(scope === 'admin-sms-dispatch' ? { timeout: 0 } : {}),
+    ...(scope.startsWith('admin-sms') ? { timeout: 0 } : {}),
     analytics: false,
     prefix: `lagobet:${scope}`,
   })
   const { success } = await limiter.limit(hashAuthSubject(subject))
-  if (scope === 'admin-sms-dispatch' && signal.aborted) {
+  if (scope.startsWith('admin-sms') && signal.aborted) {
     throw new Error('SMS rate limit deadline exceeded')
   }
   return success

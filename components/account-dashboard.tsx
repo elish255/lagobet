@@ -27,6 +27,7 @@ type Props = {
   displayName: string
   username: string
   referralCode: string
+  smsOptOut?: boolean
   balance: number
   deposits: Deposit[]
   withdrawals: Withdrawal[]
@@ -49,7 +50,10 @@ function isOpenBet(bet: Bet) {
   return bet.status === 'placed' && !bet.cashed_out_at
 }
 
-export default function AccountDashboard({ phone, fullName, displayName, username, referralCode, balance, deposits, withdrawals, bets, transactions, jackpotEntries, readOnly = false }: Props) {
+export default function AccountDashboard({ phone, fullName, displayName, username, referralCode, smsOptOut = false, balance, deposits, withdrawals, bets, transactions, jackpotEntries, readOnly = false }: Props) {
+  const [smsOptedOut, setSmsOptedOut] = useState(smsOptOut)
+  const [savingSmsPreference, setSavingSmsPreference] = useState(false)
+  const [smsPreferenceMessage, setSmsPreferenceMessage] = useState('')
   const [betTab, setBetTab] = useState<BetTab>('open')
   const [selectedBetId, setSelectedBetId] = useState<string | null>(null)
   const [selectedHistoryBetIds, setSelectedHistoryBetIds] = useState<string[]>([])
@@ -300,6 +304,27 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
     }
   }
 
+  async function updateSmsPreference(receiveSms: boolean) {
+    if (readOnly || savingSmsPreference) return
+    setSavingSmsPreference(true)
+    setSmsPreferenceMessage('')
+    try {
+      const response = await fetch('/api/account/sms-preferences', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ optOut: !receiveSms }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error ?? 'Chaguo la SMS halikuhifadhiwa.')
+      setSmsOptedOut(result.optOut === true)
+      setSmsPreferenceMessage(result.optOut ? 'Hutapokea tena SMS za matangazo.' : 'Utapokea SMS za matangazo.')
+    } catch (error) {
+      setSmsPreferenceMessage(error instanceof Error ? error.message : 'Chaguo la SMS halikuhifadhiwa.')
+    } finally {
+      setSavingSmsPreference(false)
+    }
+  }
+
   async function copyReferralCode() {
     try {
       await navigator.clipboard.writeText(referralCode)
@@ -378,6 +403,25 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
             <div className="mt-2 flex flex-wrap items-center gap-3"><code className="rounded-lg bg-background px-3 py-2 text-sm font-black tracking-wide">{referralCode || '—'}</code><button type="button" onClick={copyReferralCode} disabled={!referralCode} className="rounded-lg border border-foreground/30 px-3 py-2 text-sm font-bold text-foreground hover:bg-background disabled:opacity-50">Nakili code</button></div>
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Rafiki akitumia code hii na kuthibitisha deposit yake ya kwanza ya angalau TZS 50,000, wewe na rafiki mtapata TZS 15,000 kila mmoja. Promo code tofauti huongeza TZS 15,000 kwa mtumiaji mpya.</p>
           </div>
+          <div className="mt-5 flex items-start justify-between gap-4 border-t border-border pt-4">
+            <div className="min-w-0">
+              <p id="sms-preference-label" className="text-sm font-semibold">SMS za matangazo</p>
+              <p id="sms-preference-description" className="mt-1 text-sm leading-relaxed text-muted-foreground">Pokea ujumbe wa ofa na habari kutoka LAGOBET. SMS za OTP na usalama zitaendelea kutumwa.</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!smsOptedOut}
+              aria-labelledby="sms-preference-label"
+              aria-describedby="sms-preference-description"
+              disabled={readOnly || savingSmsPreference}
+              onClick={() => updateSmsPreference(smsOptedOut)}
+              className={`relative mt-1 inline-flex h-7 w-12 shrink-0 items-center rounded-full border border-border transition-colors disabled:opacity-60 ${smsOptedOut ? 'bg-background' : 'bg-primary'}`}
+            >
+              <span aria-hidden="true" className={`inline-block size-5 rounded-full bg-foreground transition-transform ${smsOptedOut ? 'translate-x-1' : 'translate-x-6'}`} />
+            </button>
+          </div>
+          {smsPreferenceMessage && <p role="status" aria-live="polite" className="mt-3 rounded-lg border border-border bg-background p-3 text-sm">{smsPreferenceMessage}</p>}
           {profileMessage && <p role="status" aria-live="polite" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm">{profileMessage}</p>}
         </article>
         <article id="deposit" className="rounded-xl border border-border bg-card p-5 sm:p-6">
