@@ -450,16 +450,16 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
             <div className="mt-5 flex flex-col gap-4">
               <div className="rounded-xl border border-border bg-background p-4">
                 <p className="text-sm font-black">Ada ya huduma ya LAGOBET</p>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Ada ya huduma inapaswa kuonyeshwa wazi kabla ya malipo. Kiasi kilichowekwa na Admin: <strong className="text-foreground">TZS {Number(settings?.withdrawal_stages?.tax?.amount_tzs ?? 0).toLocaleString('en-TZ')}</strong>.</p>
-                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Hakikisha ada na masharti yake yamewekwa na kuthibitishwa na Admin. Ada hii ni ya huduma ya LAGOBET, si kodi ya TRA.</p>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground"><strong className="text-foreground">TZS {Number(settings?.withdrawal_stages?.tax?.amount_tzs ?? 0).toLocaleString('en-TZ')}</strong>.</p>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground"></p>
               </div>
               <div className="rounded-xl border border-border p-4">
-                <div className="flex items-center justify-between gap-3"><span className="text-sm font-black">SplashPay</span><span className="rounded-full border border-amber-500/50 px-2 py-1 text-xs font-bold text-amber-600">DEMO</span></div>
-                <p className="mt-2 text-sm text-muted-foreground">Ingiza namba ya simu ya malipo ili kuona hatua ya SplashPay.</p>
-                <label htmlFor="splashpay-demo-phone" className="mt-4 block text-sm font-semibold">Namba ya simu</label>
-                <input id="splashpay-demo-phone" type="tel" inputMode="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={feePhone} onChange={(event) => setFeePhone(event.target.value)} className="mt-2 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" />
+                <div className="flex items-center justify-between gap-3"><span className="text-sm font-black">SplashPay</span><span className="rounded-full border border-amber-500/50 px-2 py-1 text-xs font-bold text-amber-600">MALIPO</span></div>
+                <p className="mt-2 text-sm text-muted-foreground">Ingiza namba ya simu ya malipo ili kulipia.</p>
+                <label htmlFor="splashpay-phone" className="mt-4 block text-sm font-semibold">Namba ya simu</label>
+                <input id="splashpay-phone" type="tel" inputMode="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={feePhone} onChange={(event) => setFeePhone(event.target.value)} className="mt-2 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" />
               </div>
-              <button type="button" onClick={showSplashPayDemo} disabled={!/^0[67]\d{8}$/.test(feePhone)} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">LIPA SASA — DEMO</button>
+              <button type="button" onClick={showSplashPayDemo}{!/^0[67]\d{8}$/.test(feePhone)} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">LIPA SASA</button>
               {demoPaymentMessage && <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm leading-relaxed">{demoPaymentMessage}</p>}
               <button type="button" onClick={() => { setWithdrawalStep('details'); setDemoPaymentMessage('') }} className="min-h-11 rounded-lg border border-border px-4 text-sm font-bold">Rudi nyuma</button>
             </div>
