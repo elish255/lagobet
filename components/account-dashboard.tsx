@@ -73,7 +73,9 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [withdrawMessage, setWithdrawMessage] = useState('')
-  const [withdrawalStep, setWithdrawalStep] = useState(0)
+  const [withdrawalStep, setWithdrawalStep] = useState<'details' | 'payment'>('details')
+  const [feePhone, setFeePhone] = useState('')
+  const [demoPaymentMessage, setDemoPaymentMessage] = useState('')
   const [withdrawalConfirmation, setWithdrawalConfirmation] = useState<{
     amount: number
     recipientName: string
@@ -95,13 +97,6 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   const router = useRouter()
   const { data: settings } = useSWR<PublicSettings>('/api/settings', fetchPublicSettings, { refreshInterval: 15_000, revalidateOnFocus: true })
   const depositLimits = settings?.deposit ?? DEFAULT_DEPOSIT_LIMITS
-  const withdrawalStages = settings?.withdrawal_stages ?? { premium: { label: 'PREMIUM', amount_tzs: 0 }, vip: { label: 'VIP', amount_tzs: 0 }, tax: { label: 'TAX', amount_tzs: 0 } }
-  const withdrawalStageItems = [
-    { key: 'normal', label: 'NORMAL', amount: 0, description: 'Angalia masharti ya akaunti yako kabla ya kuendelea.' },
-    { key: 'premium', label: withdrawalStages.premium.label, amount: Number(withdrawalStages.premium.amount_tzs) || 0, description: 'Kiwango kilichowekwa na Admin kwa hatua ya Premium.' },
-    { key: 'vip', label: withdrawalStages.vip.label, amount: Number(withdrawalStages.vip.amount_tzs) || 0, description: 'Kiwango kilichowekwa na Admin kwa hatua ya VIP.' },
-    { key: 'tax', label: withdrawalStages.tax.label, amount: Number(withdrawalStages.tax.amount_tzs) || 0, description: 'Kiwango kilichowekwa na Admin kwa taarifa ya kodi/ada.' },
-  ]
 
   async function removeSelectedHistoryBets() {
     if (readOnly) return
@@ -184,41 +179,26 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
     }
   }
 
-  async function startWithdrawal(event: FormEvent<HTMLFormElement>) {
+  function startWithdrawal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (readOnly) return
-    setBusy(true)
-    setWithdrawMessage('')
-    withdrawalKey.current ??= crypto.randomUUID()
-    try {
-      const response = await fetch('/api/payments/disbursements', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: Number(withdrawAmount), phone: withdrawPhone, provider: withdrawProvider, recipientName, idempotencyKey: withdrawalKey.current }),
-      })
-      const result = await response.json()
-      if (!response.ok) {
-        setWithdrawMessage(result.error ?? 'Imeshindikana kuanzisha ombi.')
-        if (response.status < 500) withdrawalKey.current = null
-        return
-      }
-      withdrawalKey.current = null
-      setWithdrawalConfirmation({
-        amount: Number(withdrawAmount),
-        recipientName,
-        phone: withdrawPhone,
-        provider: withdrawProvider,
-        status: typeof result.status === 'string' ? result.status : 'pending_admin',
-        requestId: typeof result.withdrawalId === 'string' ? result.withdrawalId : '',
-        reference: typeof result.reference === 'string' ? result.reference : null,
-        createdAt: new Date().toISOString(),
-      })
-      router.refresh()
-    } catch {
-      setWithdrawMessage('Hali ya ombi haijathibitishwa. Usitume ombi jingine; sasisha historia au wasiliana na msaada.')
-    } finally {
-      setBusy(false)
+    const amountValue = Number(withdrawAmount)
+    if (!Number.isSafeInteger(amountValue) || amountValue < 200000 || amountValue > 5000000) {
+      setWithdrawMessage('Kiasi kinapaswa kuwa kati ya TZS 200,000 na TZS 5,000,000.')
+      return
     }
+    if (!fullNamePattern.test(recipientName.trim()) || !/^0[67]\d{8}$/.test(withdrawPhone)) {
+      setWithdrawMessage('Tafadhali hakiki jina na namba ya mpokeaji.')
+      return
+    }
+    setWithdrawMessage('')
+    setFeePhone(withdrawPhone)
+    setDemoPaymentMessage('')
+    setWithdrawalStep('payment')
+  }
+
+  function showSplashPayDemo() {
+    setDemoPaymentMessage('Hii ni DEMO pekee. Hakuna ombi lililotumwa SplashPay, hakuna fedha iliyokatwa, na hakuna malipo yaliyothibitishwa. Kwa sasa withdrawal haijatumwa kwa Admin.')
   }
 
   async function refreshWithdrawal(id: string) {
@@ -456,28 +436,33 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
       <section className="mt-5 grid gap-4 px-4 lg:grid-cols-2 md:px-0">
         <article id="withdraw" className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <h2 className="text-xl font-black">Toa fedha</h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni TZS 200,000. Fuata hatua hizi za taarifa kabla ya kujaza ombi.</p>
-          {withdrawalStep < withdrawalStageItems.length ? (
-            <div className="mt-5 rounded-xl border border-border bg-background p-4">
-              <div className="mb-3 flex items-center justify-between gap-2"><p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Hatua {withdrawalStep + 1} kati ya {withdrawalStageItems.length}</p><p className="text-xs font-bold text-primary">{Math.round((withdrawalStep / withdrawalStageItems.length) * 100)}%</p></div>
-              <div className="mb-4 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(withdrawalStep / withdrawalStageItems.length) * 100}%` }} /></div>
-              <p className="text-lg font-black">{withdrawalStageItems[withdrawalStep].label}</p>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{withdrawalStageItems[withdrawalStep].description}</p>
-              {withdrawalStageItems[withdrawalStep].key !== 'normal' && <p className="mt-3 text-sm font-bold">Kiasi kilichowekwa: {formatMoney(withdrawalStageItems[withdrawalStep].amount)}</p>}
-              <p className="mt-3 rounded-lg border border-border p-3 text-xs leading-relaxed text-muted-foreground">Taarifa za viwango hivi ni za uwazi tu. Hakuna malipo ya ziada yanayohitajika ili kufungua au kutoa salio lako. Ada halali, ikiwa ipo, lazima ionyeshwe na kukubaliwa wazi kabla ya ombi.</p>
-              <button type="button" onClick={() => setWithdrawalStep((current) => Math.min(current + 1, withdrawalStageItems.length))} className="mt-4 min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground">{withdrawalStep === withdrawalStageItems.length - 1 ? 'Endelea kwenye fomu ya withdrawal' : 'Hatua inayofuata'}</button>
-            </div>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni TZS 200,000.</p>
+      
+          {withdrawalStep === 'details' ? (
+            <form className="mt-5 flex flex-col gap-4" onSubmit={startWithdrawal}><fieldset disabled={readOnly} className="contents">
+              <div className="flex flex-col gap-2"><label htmlFor="withdraw-name" className="text-sm font-semibold">Jina la mpokeaji</label><input id="withdraw-name" autoComplete="name" minLength={2} maxLength={100} required readOnly={Boolean(accountFullName)} value={recipientName} onChange={(event) => { withdrawalKey.current = null; setRecipientName(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm read-only:opacity-75" /></div>
+              <div className="flex flex-col gap-2"><label htmlFor="withdraw-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="withdraw-amount" type="number" inputMode="numeric" min="200000" max="5000000" step="1" required value={withdrawAmount} onChange={(event) => { withdrawalKey.current = null; setWithdrawAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
+              <div className="flex flex-col gap-2"><label htmlFor="withdraw-phone" className="text-sm font-semibold">Namba ya mpokeaji</label><input id="withdraw-phone" type="tel" inputMode="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={withdrawPhone} onChange={(event) => { withdrawalKey.current = null; setWithdrawPhone(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
+              <div className="flex flex-col gap-2"><label htmlFor="withdraw-provider" className="text-sm font-semibold">Mtandao wa mpokeaji</label><select id="withdraw-provider" value={withdrawProvider} onChange={(event) => { withdrawalKey.current = null; setWithdrawProvider(event.target.value as (typeof providers)[number]) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm">{providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
+              <button disabled={readOnly || busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">Endelea</button>
+            </fieldset></form>
           ) : (
-          <>
-          <div className="mt-3 flex items-center justify-between gap-2"><p className="text-sm font-bold text-primary">Hatua zote zimekamilika.</p><button type="button" onClick={() => setWithdrawalStep(0)} className="text-xs font-bold underline">Rudia hatua</button></div>
-          <form className="mt-5 flex flex-col gap-4" onSubmit={startWithdrawal}><fieldset disabled={readOnly} className="contents">
-            <div className="flex flex-col gap-2"><label htmlFor="withdraw-name" className="text-sm font-semibold">Jina la mpokeaji</label><input id="withdraw-name" autoComplete="name" minLength={2} maxLength={100} required readOnly={Boolean(accountFullName)} value={recipientName} onChange={(event) => { withdrawalKey.current = null; setRecipientName(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm read-only:opacity-75" /></div>
-            <div className="flex flex-col gap-2"><label htmlFor="withdraw-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="withdraw-amount" type="number" inputMode="numeric" min="200000" max="5000000" step="1" required value={withdrawAmount} onChange={(event) => { withdrawalKey.current = null; setWithdrawAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
-            <div className="flex flex-col gap-2"><label htmlFor="withdraw-phone" className="text-sm font-semibold">Namba ya mpokeaji</label><input id="withdraw-phone" type="tel" inputMode="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={withdrawPhone} onChange={(event) => { withdrawalKey.current = null; setWithdrawPhone(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
-            <div className="flex flex-col gap-2"><label htmlFor="withdraw-provider" className="text-sm font-semibold">Mtandao wa mpokeaji</label><select id="withdraw-provider" value={withdrawProvider} onChange={(event) => { withdrawalKey.current = null; setWithdrawProvider(event.target.value as (typeof providers)[number]) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm">{providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
-            <button disabled={readOnly || busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">{busy ? 'Tafadhali subiri…' : 'Omba kutoa fedha'}</button>
-          </fieldset></form>
-          </>
+            <div className="mt-5 flex flex-col gap-4">
+              <div className="rounded-xl border border-border bg-background p-4">
+                <p className="text-sm font-black">Ada ya huduma ya LAGOBET</p>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Ada ya huduma inapaswa kuonyeshwa wazi kabla ya malipo. Kiasi kilichowekwa na Admin: <strong className="text-foreground">TZS {Number(settings?.withdrawal_stages?.tax?.amount_tzs ?? 0).toLocaleString('en-TZ')}</strong>.</p>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Hakikisha ada na masharti yake yamewekwa na kuthibitishwa na Admin. Ada hii ni ya huduma ya LAGOBET, si kodi ya TRA.</p>
+              </div>
+              <div className="rounded-xl border border-border p-4">
+                <div className="flex items-center justify-between gap-3"><span className="text-sm font-black">SplashPay</span><span className="rounded-full border border-amber-500/50 px-2 py-1 text-xs font-bold text-amber-600">DEMO</span></div>
+                <p className="mt-2 text-sm text-muted-foreground">Ingiza namba ya simu ya malipo ili kuona hatua ya SplashPay.</p>
+                <label htmlFor="splashpay-demo-phone" className="mt-4 block text-sm font-semibold">Namba ya simu</label>
+                <input id="splashpay-demo-phone" type="tel" inputMode="tel" pattern="0[67][0-9]{8}" placeholder="0712345678" required value={feePhone} onChange={(event) => setFeePhone(event.target.value)} className="mt-2 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" />
+              </div>
+              <button type="button" onClick={showSplashPayDemo} disabled={!/^0[67]\d{8}$/.test(feePhone)} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">LIPA SASA — DEMO</button>
+              {demoPaymentMessage && <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm leading-relaxed">{demoPaymentMessage}</p>}
+              <button type="button" onClick={() => { setWithdrawalStep('details'); setDemoPaymentMessage('') }} className="min-h-11 rounded-lg border border-border px-4 text-sm font-bold">Rudi nyuma</button>
+            </div>
           )}
           {withdrawMessage && <p role="status" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{withdrawMessage}</p>}
         </article>
