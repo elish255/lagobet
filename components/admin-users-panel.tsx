@@ -4,13 +4,14 @@ import Link from 'next/link'
 import { Fragment, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { AdminAuditRow, AdminUser } from '@/components/admin-dashboard'
+import { MAX_ADMIN_WALLET_ADJUSTMENT_TZS } from '@/lib/wallet'
 
 type Direction = 'credit' | 'debit'
 
 const money = (amount: number) => `TZS ${amount.toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
 const date = (value: string) => new Date(value).toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', dateStyle: 'medium' })
 const loginDate = (value: string | null) => value ? new Date(value).toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', dateStyle: 'medium', timeStyle: 'medium' }) + ' (TZ)' : 'Hakuna login iliyorekodiwa'
-const maxAdjustment = 5_000_000
+const maxAdjustment = MAX_ADMIN_WALLET_ADJUSTMENT_TZS
 const BROADCAST_CONFIRMATION = 'TUMA KWA WOTE'
 
 export default function AdminUsersPanel({ users, audit }: { users: AdminUser[]; audit: AdminAuditRow[] }) {

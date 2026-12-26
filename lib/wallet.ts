@@ -1,3 +1,5 @@
+export const MAX_ADMIN_WALLET_ADJUSTMENT_TZS = 10_000_000
+
 export const walletFilters = ['all', 'money', 'bets', 'wins'] as const
 export type WalletFilter = (typeof walletFilters)[number]
 
