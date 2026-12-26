@@ -5,6 +5,8 @@ import { normalizeTanzaniaPhone } from '@/lib/phone'
 import { createClient as createSessionClient } from '@/lib/supabase/server'
 import { withRequestDeadline } from '@/lib/request-deadline'
 
+export const maxDuration = 30
+
 const jsonError = (error: string, status: number, code?: string) =>
   NextResponse.json({ error, ...(code ? { code } : {}) }, { status })
 
@@ -25,7 +27,9 @@ export async function POST(request: NextRequest) {
   }
 
   const configuredAdminPhone = normalizeTanzaniaPhone(process.env.LAGOBET_ADMIN_PHONE ?? '')
-  const phoneAttemptLimit = configuredAdminPhone?.e164 === phone.e164 ? 10 : 5
+  const isConfiguredAdminLogin = configuredAdminPhone?.e164 === phone.e164
+  const ipAttemptLimit = isConfiguredAdminLogin ? 20 : 10
+  const phoneAttemptLimit = isConfiguredAdminLogin ? 20 : 5
   const startedAt = Date.now()
   let stage: 'rate_limit' | 'password' | 'complete' = 'rate_limit'
   let rateLimitMs: number | null = null
@@ -33,7 +37,7 @@ export async function POST(request: NextRequest) {
     const response = await withRequestDeadline(async (signal) => {
       const ip = getRequestIp(request)
       const [ipAllowed, phoneAllowed] = await Promise.all([
-        allowLoginAttempt('login-ip', `ip:${ip}`, 10, 15 * 60, signal),
+        allowLoginAttempt('login-ip', `ip:${ip}`, ipAttemptLimit, 15 * 60, signal),
         allowLoginAttempt('login-phone', `phone:${phone.e164}`, phoneAttemptLimit, 15 * 60, signal),
       ])
       rateLimitMs = Date.now() - startedAt
@@ -55,7 +59,7 @@ export async function POST(request: NextRequest) {
 
       stage = 'complete'
       return NextResponse.json({ signedIn: true })
-    }, 10_000, jsonError('Huduma ya kuingia inachelewa. Jaribu tena.', 503, 'AUTH_UNAVAILABLE'))
+    }, 25_000, jsonError('Huduma ya kuingia inachelewa. Jaribu tena.', 503, 'AUTH_UNAVAILABLE'))
     const durationMs = Date.now() - startedAt
     if (durationMs >= 1_000 || response.status >= 500) {
       // Only fixed stage labels, durations and HTTP status. Never log submitted

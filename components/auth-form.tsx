@@ -18,7 +18,7 @@ async function signInWithPhone(phone: string, password: string): Promise<Passwor
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ phone, password }),
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(28_000),
     })
     const result = (await response.json().catch(() => ({}))) as { error?: unknown; code?: unknown }
     if (response.ok) return { ok: true }
