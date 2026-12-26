@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
+import { withPlannedMatchLock } from '@/lib/server/planned-match-lock'
 import { fetchApi, getApiSportsKey } from '@/lib/server/api-football'
 import { fetchApiFootballCom, getApiFootballComKey } from '@/lib/server/apifootball-com'
 import { fetchOddsApiFinalScores } from '@/lib/server/the-odds-api'
@@ -57,7 +58,7 @@ const DOUBLE_CHANCE_SIDES: Record<string, Array<'home' | 'draw' | 'away'>> = {
 let lastRunAt = 0
 let lastApiSportsRunAt = 0
 let runningSync: Promise<void> | null = null
-let runningPlannedMatchSync: Promise<void> | null = null
+let runningPlannedMatchSync: Promise<'synced' | 'busy'> | null = null
 
 function isGoalCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 999
@@ -299,7 +300,7 @@ async function advancePlannedMatches(admin: AdminClient, now = new Date()) {
   const matches = (data ?? []) as Array<{ id: string; starts_at: string; planned_home_score: number; planned_away_score: number; planned_halftime_home_score: number | null; planned_halftime_away_score: number | null }>
 
   for (let index = 0; index < matches.length; index += PLANNED_MATCH_BATCH_SIZE) {
-    await Promise.all(matches.slice(index, index + PLANNED_MATCH_BATCH_SIZE).map(async (match) => {
+    const results = await Promise.allSettled(matches.slice(index, index + PLANNED_MATCH_BATCH_SIZE).map(async (match) => {
       const elapsed = Math.floor((now.getTime() - new Date(match.starts_at).getTime()) / 60_000)
       const minute = Math.min(PLANNED_MATCH_MINUTES, Math.max(0, elapsed))
       const finalHome = match.planned_home_score
@@ -336,14 +337,22 @@ async function advancePlannedMatches(admin: AdminClient, now = new Date()) {
         .in('status', ['open', 'live'])
       if (eventError) throw new Error(`Could not advance planned match ${match.id}: ${eventError.message}`)
     }))
+    // Do not release the shared lease while other writes in this batch are
+    // still in flight after one match fails. A later run retries unfinished work.
+    const failed = results.find((result) => result.status === 'rejected')
+    if (failed?.status === 'rejected') throw failed.reason
   }
 }
 
 async function runPlannedMatchSync() {
-  const admin = createAdminClient()
-  await advancePlannedMatches(admin)
-  await gradePendingSelections(admin)
-  await settleCompletedBets(admin)
+  return withPlannedMatchLock(async (signal) => {
+    const admin = createAdminClient({ signal })
+    await advancePlannedMatches(admin)
+    signal.throwIfAborted()
+    await gradePendingSelections(admin)
+    signal.throwIfAborted()
+    await settleCompletedBets(admin)
+  })
 }
 
 export function syncPlannedMatchSimulation() {
