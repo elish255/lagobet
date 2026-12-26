@@ -26,6 +26,7 @@ import useSWR from 'swr'
 import { DEFAULT_BET_LIMITS, fetchPublicSettings, type PublicSettings } from '@/lib/settings'
 import { isInsufficientBalanceMessage, showInsufficientBalance } from '@/lib/insufficient-balance'
 import { BetPlacedDialog, BetResultWatcher, Toast, type PlacedTicket } from '@/components/bet-popups'
+import HighBalanceWithdrawalDialog from '@/components/high-balance-withdrawal-dialog'
 
 type SportKey = 'football' | 'afl' | 'baseball' | 'basketball' | 'cricket' | 'formula1' | 'golf' | 'handball' | 'hockey' | 'mma' | 'nba' | 'nfl' | 'rugby' | 'tennis' | 'volleyball'
 type EventRow = {
@@ -415,6 +416,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses: initialFeedSta
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [stakeError, setStakeError] = useState('')
+  const [highBalanceDialogOpen, setHighBalanceDialogOpen] = useState(false)
   const [eventSearch, setEventSearch] = useState('')
   const requestKey = useRef<string | null>(null)
   const [bookingCodeInput, setBookingCodeInput] = useState('')
@@ -677,6 +679,10 @@ function LagobetAppContent({ events: initialEvents, feedStatuses: initialFeedSta
       router.push('/auth?mode=login')
       return
     }
+    if (walletBalance !== null && walletBalance > 5_000_000) {
+      setHighBalanceDialogOpen(true)
+      return
+    }
     const amount = Number(stake)
     if (!Number.isSafeInteger(amount) || amount < betLimits.min_tzs || amount > betLimits.max_tzs || selections.length === 0) {
       setStakeError(`Dau lazima liwe kati ya ${money(betLimits.min_tzs)} na ${money(betLimits.max_tzs)}.`)
@@ -712,6 +718,10 @@ function LagobetAppContent({ events: initialEvents, feedStatuses: initialFeedSta
       })
       const result = await response.json()
       if (!response.ok) {
+        if (result.code === 'withdrawal_required') {
+          setHighBalanceDialogOpen(true)
+          return
+        }
         if (isInsufficientBalanceMessage(result.error)) showInsufficientBalance({ needed: amount, balance: walletBalance })
         else {
           setStakeError(result.error ?? 'Imeshindikana kuweka dau.')
@@ -766,6 +776,11 @@ function LagobetAppContent({ events: initialEvents, feedStatuses: initialFeedSta
           placed += 1
           delete singleRequestKeys.current[legKey]
           continue
+        }
+        if (result.code === 'withdrawal_required') {
+          remaining.push(selection, ...selections.slice(index + 1))
+          setHighBalanceDialogOpen(true)
+          break
         }
         remaining.push(selection)
         Object.assign(rejected, parseRejectedLegs(result.unavailable))
@@ -1526,6 +1541,7 @@ function LagobetAppContent({ events: initialEvents, feedStatuses: initialFeedSta
       )}
 
       <Toast message={notice} />
+      <HighBalanceWithdrawalDialog open={highBalanceDialogOpen} onClose={() => setHighBalanceDialogOpen(false)} />
       {placedTicket && <BetPlacedDialog ticket={placedTicket.ticket} bookingCode={placedTicket.code} shareBusy={bookingBusy} onShare={shareTicket} onClose={() => setPlacedTicket(null)} />}
       <BetResultWatcher enabled={signedIn} />
     </div>

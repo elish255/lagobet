@@ -60,6 +60,9 @@ export async function POST(request: NextRequest) {
 
   if (error) {
     const message = error.message.toLowerCase()
+    if (message.includes('withdrawal required before betting')) {
+      return NextResponse.json({ error: 'FANYA WITHDRAWAL KWANZA NDIPO UWEZE KUWEKA MKEKA', code: 'withdrawal_required' }, { status: 409 })
+    }
     if (message.includes('insufficient balance')) return NextResponse.json({ error: 'Salio halitoshi kwa dau hili.' }, { status: 409 })
     const rejectedLegMessage = message.includes('no longer available')
       ? 'Mechi moja au zaidi imeshaanza au haipatikani tena. Iondoe kwenye mkeka kisha ujaribu tena.'
