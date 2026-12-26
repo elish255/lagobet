@@ -4,6 +4,7 @@ import { isSameOriginRequest } from '@/lib/server/request'
 import { syncPlannedMatchSimulation } from '@/lib/server/fixture-scores'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) return NextResponse.json({ error: 'Ombi batili.' }, { status: 403 })
@@ -14,7 +15,10 @@ export async function POST(request: NextRequest) {
   if (!isAdmin) return NextResponse.json({ error: 'Huna ruhusa ya kufanya hatua hii.' }, { status: 403 })
 
   try {
-    await syncPlannedMatchSimulation()
+    const result = await syncPlannedMatchSimulation()
+    if (result === 'busy') {
+      return NextResponse.json({ error: 'Mechi zinasasishwa tayari. Jaribu tena baada ya muda mfupi.' }, { status: 409 })
+    }
   } catch (syncError) {
     console.error('[admin/planned-matches/sync] Processing failed:', syncError)
     return NextResponse.json({ error: 'Imeshindikana kusasisha mechi zilizopangwa.' }, { status: 500 })
