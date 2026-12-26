@@ -24,6 +24,8 @@ export async function POST(request: NextRequest) {
     return jsonError('Weka namba sahihi ya Tanzania na nenosiri.', 400)
   }
 
+  const configuredAdminPhone = normalizeTanzaniaPhone(process.env.LAGOBET_ADMIN_PHONE ?? '')
+  const phoneAttemptLimit = configuredAdminPhone?.e164 === phone.e164 ? 10 : 5
   const startedAt = Date.now()
   let stage: 'rate_limit' | 'password' | 'complete' = 'rate_limit'
   let rateLimitMs: number | null = null
@@ -32,7 +34,7 @@ export async function POST(request: NextRequest) {
       const ip = getRequestIp(request)
       const [ipAllowed, phoneAllowed] = await Promise.all([
         allowLoginAttempt('login-ip', `ip:${ip}`, 10, 15 * 60, signal),
-        allowLoginAttempt('login-phone', `phone:${phone.e164}`, 5, 15 * 60, signal),
+        allowLoginAttempt('login-phone', `phone:${phone.e164}`, phoneAttemptLimit, 15 * 60, signal),
       ])
       rateLimitMs = Date.now() - startedAt
       if (!ipAllowed || !phoneAllowed) {
