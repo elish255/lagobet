@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
       ])
       rateLimitMs = Date.now() - startedAt
       if (!ipAllowed || !phoneAllowed) {
-        return jsonError('Umejaribu mara nyingi. Subiri kisha ujaribu tena.', 429, 'RATE_LIMITED')
+        return jsonError('Kwa usalama wa akaunti, jaribu kuingia tena baada ya muda mfupi.', 429, 'RATE_LIMITED')
       }
 
       // Never attempt authentication if rate-limit checks used the whole budget.
