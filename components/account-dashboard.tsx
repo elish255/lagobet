@@ -22,6 +22,7 @@ type Bet = { id: string; stake_tzs: number | string; total_odds: number | string
 type Transaction = { id: string; kind: string; delta_tzs: number | string; balance_after_tzs: number | string; created_at: string }
 type Props = {
   readOnly?: boolean
+  activityCacheKey?: string
   phone: string
   fullName: string
   displayName: string
@@ -34,6 +35,14 @@ type Props = {
   bets: Bet[]
   transactions: Transaction[]
   jackpotEntries: JackpotEntrySummary[]
+}
+
+type AccountActivity = Pick<Props, 'deposits' | 'withdrawals' | 'bets' | 'transactions' | 'jackpotEntries'>
+
+async function fetchAccountActivity([url]: readonly [string, string]): Promise<AccountActivity> {
+  const response = await fetch(url, { cache: 'no-store' })
+  if (!response.ok) throw new Error('Historia ya akaunti haipatikani kwa sasa.')
+  return response.json() as Promise<AccountActivity>
 }
 
 const betTabs = [
@@ -50,7 +59,18 @@ function isOpenBet(bet: Bet) {
   return bet.status === 'placed' && !bet.cashed_out_at
 }
 
-export default function AccountDashboard({ phone, fullName, displayName, username, referralCode, smsOptOut = false, balance, deposits, withdrawals, bets, transactions, jackpotEntries, readOnly = false }: Props) {
+export default function AccountDashboard({ activityCacheKey, phone, fullName, displayName, username, referralCode, smsOptOut = false, balance, deposits: initialDeposits, withdrawals: initialWithdrawals, bets: initialBets, transactions: initialTransactions, jackpotEntries: initialJackpotEntries, readOnly = false }: Props) {
+  const { data: accountActivity, error: activityError, mutate: reloadActivity } = useSWR<AccountActivity>(
+    readOnly || !activityCacheKey ? null : ['/api/account/activity', activityCacheKey],
+    fetchAccountActivity,
+    { revalidateOnFocus: false, shouldRetryOnError: false, dedupingInterval: 30_000 },
+  )
+  const activityLoading = !readOnly && Boolean(activityCacheKey) && !accountActivity && !activityError
+  const deposits = accountActivity?.deposits ?? initialDeposits
+  const withdrawals = accountActivity?.withdrawals ?? initialWithdrawals
+  const bets = accountActivity?.bets ?? initialBets
+  const transactions = accountActivity?.transactions ?? initialTransactions
+  const jackpotEntries = accountActivity?.jackpotEntries ?? initialJackpotEntries
   const [smsOptedOut, setSmsOptedOut] = useState(smsOptOut)
   const [savingSmsPreference, setSavingSmsPreference] = useState(false)
   const [smsPreferenceMessage, setSmsPreferenceMessage] = useState('')
@@ -59,7 +79,10 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   const [selectedHistoryBetIds, setSelectedHistoryBetIds] = useState<string[]>([])
   const [removingHistoryBets, setRemovingHistoryBets] = useState(false)
   const [betHistoryMessage, setBetHistoryMessage] = useState('')
-  const closeBetSheet = useCallback(() => setSelectedBetId(null), [])
+  const closeBetSheet = useCallback(() => {
+    setSelectedBetId(null)
+    if (activityCacheKey && !readOnly) void reloadActivity()
+  }, [activityCacheKey, readOnly, reloadActivity])
   const [openJackpotId, setOpenJackpotId] = useState<string | null>(null)
   const visibleBets = betTab === 'jackpot' ? [] : bets.filter((bet) => (betTab === 'open' ? isOpenBet(bet) : !isOpenBet(bet)))
   const [amount, setAmount] = useState('50000')
@@ -118,6 +141,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
       }
       setSelectedHistoryBetIds([])
       setBetHistoryMessage('Dau ulizochagua zimeondolewa kwenye mwonekano wa historia. Rekodi za miamala zimehifadhiwa.')
+      void reloadActivity()
       router.refresh()
     } catch {
       setBetHistoryMessage('Imeshindikana kuondoa dau kwenye historia. Jaribu tena.')
@@ -148,6 +172,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
       depositKey.current = null
       setPaymentId(result.depositId)
       setMessage('Ombi limetumwa. Thibitisha kwenye simu yako, kisha angalia hali hapa chini.')
+      void reloadActivity()
       router.refresh()
     } catch {
       setMessage('Mtandao haupatikani. Ombi linaweza kuwa limefika; angalia historia kabla ya kujaribu tena.')
@@ -173,6 +198,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
         return
       }
       setMessage(result.status === 'paid' ? 'Malipo yamethibitishwa na pochi imesasishwa.' : result.status === 'failed' ? 'Malipo hayakufanikiwa.' : 'Malipo bado yanasubiri uthibitisho wa simu.')
+      void reloadActivity()
       router.refresh()
     } catch {
       setMessage('Hali ya malipo haikupatikana. Jaribu tena.')
@@ -261,6 +287,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
       setFeePaymentMessage('Ada imelipwa na kuthibitishwa. Ombi la withdrawal limewasilishwa kwa Admin.')
       setWithdrawalStep('details')
       setFeePaymentId('')
+      void reloadActivity()
       router.refresh()
     } catch { setFeePaymentMessage('Imeshindikana kuthibitisha malipo au kuwasilisha ombi. Angalia historia kabla ya kujaribu tena.') }
     finally { setBusy(false) }
@@ -282,6 +309,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
         return
       }
       setWithdrawMessage(result.status === 'paid' ? 'Malipo yametumwa.' : result.status === 'failed' || result.status === 'rejected' ? 'Ombi halikufanikiwa; salio limerejeshwa.' : result.message ?? 'Ombi bado linasubiri uthibitisho.')
+      void reloadActivity()
       router.refresh()
     } catch {
       setWithdrawMessage('Malipo hayapatikani kwa sasa. Jaribu tena baadaye.')
@@ -404,6 +432,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
           <button disabled={readOnly} type="button" onClick={signOut} className="flex min-h-10 items-center gap-2 rounded-lg border border-foreground/30 px-3 text-sm font-bold text-foreground hover:bg-background"><LogOut aria-hidden="true" size={16} /> Toka</button>
         </div>
       </header>
+      {activityError && !readOnly && <div role="alert" className="mx-4 mt-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-sm md:mx-0"><span>Historia haikupatikana kwa sasa; akaunti na salio vinaendelea kupatikana.</span><button type="button" onClick={() => void reloadActivity()} className="font-bold text-primary underline underline-offset-4">Jaribu tena</button></div>}
 
       <section className="mx-4 mt-4 rounded-2xl border border-border bg-card p-4 sm:p-5 md:mx-0">
         <div className="flex items-center justify-between gap-4">
@@ -433,9 +462,9 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
       </section>
 
       <nav className="mx-4 mt-4 overflow-hidden rounded-2xl border border-border bg-card md:mx-0" aria-label="Historia ya akaunti">
-        <Link href="#bets-history" className="flex min-h-14 items-center gap-3 border-b border-border px-4 text-sm font-semibold hover:bg-background"><ReceiptText aria-hidden="true" size={18} className="text-primary" /><span className="flex-1">Dau zangu ({bets.length})</span><ChevronRight aria-hidden="true" size={18} className="text-muted-foreground" /></Link>
-        <Link href="#wallet-transactions" className="flex min-h-14 items-center gap-3 border-b border-border px-4 text-sm font-semibold hover:bg-background"><History aria-hidden="true" size={18} className="text-primary" /><span className="flex-1">Miamala ({transactions.length})</span><ChevronRight aria-hidden="true" size={18} className="text-muted-foreground" /></Link>
-        <Link href="#withdrawal-history" className="flex min-h-14 items-center gap-3 px-4 text-sm font-semibold hover:bg-background"><ArrowUpFromLine aria-hidden="true" size={18} className="text-primary" /><span className="flex-1">Utoaji ({withdrawals.length})</span><ChevronRight aria-hidden="true" size={18} className="text-muted-foreground" /></Link>
+        <Link href="#bets-history" className="flex min-h-14 items-center gap-3 border-b border-border px-4 text-sm font-semibold hover:bg-background"><ReceiptText aria-hidden="true" size={18} className="text-primary" /><span className="flex-1">Dau zangu ({activityLoading ? '…' : activityError ? '—' : bets.length})</span><ChevronRight aria-hidden="true" size={18} className="text-muted-foreground" /></Link>
+        <Link href="#wallet-transactions" className="flex min-h-14 items-center gap-3 border-b border-border px-4 text-sm font-semibold hover:bg-background"><History aria-hidden="true" size={18} className="text-primary" /><span className="flex-1">Miamala ({activityLoading ? '…' : activityError ? '—' : transactions.length})</span><ChevronRight aria-hidden="true" size={18} className="text-muted-foreground" /></Link>
+        <Link href="#withdrawal-history" className="flex min-h-14 items-center gap-3 px-4 text-sm font-semibold hover:bg-background"><ArrowUpFromLine aria-hidden="true" size={18} className="text-primary" /><span className="flex-1">Utoaji ({activityLoading ? '…' : activityError ? '—' : withdrawals.length})</span><ChevronRight aria-hidden="true" size={18} className="text-muted-foreground" /></Link>
       </nav>
 
       <section className="mt-5 grid gap-4 px-4 lg:grid-cols-2 md:px-0">
@@ -492,7 +521,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
 
         <article id="deposit-history" className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <h2 className="text-xl font-black">Malipo ya hivi karibuni</h2>
-          {deposits.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna malipo.</p> : <ul className="mt-4 divide-y divide-border">
+          {activityLoading ? <p role="status" className="mt-4 text-sm text-muted-foreground">Inapakia historia ya malipo…</p> : activityError ? <p className="mt-4 text-sm text-muted-foreground">Historia ya malipo haipatikani kwa sasa.</p> : deposits.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna malipo.</p> : <ul className="mt-4 divide-y divide-border">
             {deposits.map((deposit) => <li key={deposit.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="text-sm font-bold">{formatMoney(deposit.amount_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">{formatDate(deposit.created_at)}</p>{deposit.provider_reference && <p className="mt-1 text-sm text-muted-foreground">Kumbukumbu: {deposit.provider_reference}</p>}</div><div className="flex items-center gap-2"><span className="rounded-lg border border-border px-3 py-2 text-sm font-semibold capitalize">{deposit.status}</span>{deposit.status === 'pending' && <button onClick={() => refreshPayment(deposit.id)} disabled={readOnly || busy} className="rounded-lg border border-border px-3 py-2 text-sm font-bold">Angalia</button>}</div></li>)}
           </ul>}
         </article>
@@ -537,7 +566,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
 
         <article id="withdrawal-history" className="rounded-xl border border-border bg-card p-5 sm:p-6">
           <h2 className="text-xl font-black">Maombi ya kutoa fedha</h2>
-          {withdrawals.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna maombi ya kutoa fedha.</p> : <ul className="mt-4 divide-y divide-border">
+          {activityLoading ? <p role="status" className="mt-4 text-sm text-muted-foreground">Inapakia maombi ya kutoa fedha…</p> : activityError ? <p className="mt-4 text-sm text-muted-foreground">Historia ya utoaji haipatikani kwa sasa.</p> : withdrawals.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Bado hakuna maombi ya kutoa fedha.</p> : <ul className="mt-4 divide-y divide-border">
             {withdrawals.map((withdrawal) => <li key={withdrawal.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="text-sm font-bold">{formatMoney(withdrawal.amount_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">{formatDate(withdrawal.created_at)}</p>{withdrawal.provider_reference && <p className="mt-1 text-sm text-muted-foreground">Kumbukumbu: {withdrawal.provider_reference}</p>}</div><div className="flex items-center gap-2"><span className="rounded-lg border border-border px-3 py-2 text-sm font-semibold capitalize">{withdrawal.status.replaceAll('_', ' ')}</span>{!['paid', 'failed', 'rejected'].includes(withdrawal.status) && <button onClick={() => refreshWithdrawal(withdrawal.id)} disabled={readOnly || busy} className="rounded-lg border border-border px-3 py-2 text-sm font-bold">Angalia</button>}</div></li>)}
           </ul>}
         </article>
@@ -570,12 +599,12 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
           )}
           {betHistoryMessage && <p role="status" aria-live="polite" className="mt-3 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{betHistoryMessage}</p>}
           <div id="bets-tabpanel" role="tabpanel" aria-labelledby={`bet-tab-${betTab}`}>
-            {betTab === 'jackpot' ? (
+            {activityLoading ? <p role="status" className="py-10 text-center text-sm text-muted-foreground">Inapakia historia ya dau…</p> : activityError ? <p className="py-10 text-center text-sm text-muted-foreground">Historia ya dau haipatikani kwa sasa.</p> : betTab === 'jackpot' ? (
               jackpotEntries.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">{betTabs.find((tab) => tab.value === betTab)?.emptyMessage}</p> : <ul className="mt-4 divide-y divide-border">{jackpotEntries.map((entry) => <li key={entry.id}><button type="button" aria-expanded={openJackpotId === entry.id} onClick={() => setOpenJackpotId(openJackpotId === entry.id ? null : entry.id)} className="flex w-full items-center justify-between gap-4 py-3 text-left hover:bg-background"><div><p className="text-sm font-bold">{entry.jackpot_title}</p><p className="mt-1 text-sm text-muted-foreground">Dau {formatMoney(entry.stake_tzs)} · Sahihi {entry.correct_count ?? 0}/{entry.picks.length} · {formatDate(entry.created_at)}</p></div><div className="text-right"><span className={`text-sm font-semibold ${entry.status === 'won' ? 'text-primary' : entry.status === 'lost' ? 'text-crash' : ''}`}>{jackpotStatusLabels[entry.status]}</span>{entry.status === 'won' && <p className="mt-1 text-sm font-semibold text-primary">+{formatMoney(entry.payout_tzs)}</p>}</div></button>{openJackpotId === entry.id && <ol className="mb-3 space-y-2 rounded-lg bg-background p-3">{entry.picks.map((pick) => { const match = entry.matches?.find((item) => item.id === pick.event_id); return <li key={pick.event_id} className="flex items-center justify-between gap-4 text-sm"><span>{match ? `${match.home_team} vs ${match.away_team}` : pick.event_id}</span><span className="font-bold">{pick.pick}</span></li> })}</ol>}</li>)}</ul>
             ) : visibleBets.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">{betTabs.find((tab) => tab.value === betTab)?.emptyMessage}</p> : <ul className="mt-4 divide-y divide-border">{visibleBets.map((bet) => <li key={bet.id} className="flex items-center gap-3 py-2">{!readOnly && betTab === 'settled' && <input type="checkbox" checked={selectedHistoryBetIds.includes(bet.id)} onChange={(event) => setSelectedHistoryBetIds((current) => event.target.checked ? [...current, bet.id] : current.filter((id) => id !== bet.id))} aria-label={`Chagua dau la ${formatMoney(bet.stake_tzs)} la tarehe ${formatDate(bet.created_at)}`} className="size-5 shrink-0 accent-primary" />}<button type="button" onClick={() => setSelectedBetId(bet.id)} className="flex min-h-14 min-w-0 flex-1 items-center justify-between gap-4 rounded-lg px-2 text-left hover:bg-background"><div className="min-w-0"><p className="text-sm font-bold">Dau {formatMoney(bet.stake_tzs)}</p><p className="mt-1 text-sm text-muted-foreground">Odds {Number(bet.total_odds).toFixed(2)} · {formatDate(bet.created_at)}</p>{bet.cashed_out_at && <p className="mt-1 text-sm font-semibold text-primary">Umelipwa kwa cash out: {formatMoney(bet.cashout_tzs ?? 0)}</p>}</div><span className={`shrink-0 text-sm font-semibold ${bet.status === 'won' ? 'text-primary' : bet.status === 'lost' ? 'text-crash' : ''}`}>{bet.cashed_out_at ? 'Cash out' : betStatusLabels[bet.status] ?? bet.status}</span></button></li>)}</ul>}
           </div>
         </article>
-        <WalletTransactions transactions={transactions} />
+        <WalletTransactions transactions={transactions} loading={activityLoading} unavailable={Boolean(activityError)} />
       </section>
       <p className="mt-6 text-sm leading-relaxed text-muted-foreground"><Link href={readOnly ? "/elly" : "/"} className="underline underline-offset-4">{readOnly ? "Rudi admin" : "Rudi kwenye mechi"}</Link></p>
       {!readOnly && selectedBetId && <MyBetsSheet open initialBetId={selectedBetId} onClose={closeBetSheet} />}

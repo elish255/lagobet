@@ -7,7 +7,7 @@ type Transaction = { id: string; kind: string; delta_tzs: number | string; balan
 
 const filterLabels: Record<WalletFilter, string> = { all: 'Yote', money: 'Pesa', bets: 'Dau', wins: 'Ushindi' }
 
-export default function WalletTransactions({ transactions }: { transactions: Transaction[] }) {
+export default function WalletTransactions({ transactions, loading = false, unavailable = false }: { transactions: Transaction[]; loading?: boolean; unavailable?: boolean }) {
   const [filter, setFilter] = useState<WalletFilter>('all')
   const visible = useMemo(() => transactions.filter((transaction) => matchesWalletFilter(transaction.kind, filter)), [transactions, filter])
   const totals = useMemo(
@@ -49,7 +49,7 @@ export default function WalletTransactions({ transactions }: { transactions: Tra
       )}
 
       {visible.length === 0 ? (
-        <p className="mt-4 text-sm text-muted-foreground">{transactions.length === 0 ? 'Bado hakuna miamala.' : 'Hakuna miamala ya aina hii.'}</p>
+        <p className="mt-4 text-sm text-muted-foreground">{loading ? 'Inapakia miamala…' : unavailable ? 'Miamala haipatikani kwa sasa.' : transactions.length === 0 ? 'Bado hakuna miamala.' : 'Hakuna miamala ya aina hii.'}</p>
       ) : (
         <ul className="mt-4 divide-y divide-border">
           {visible.map((transaction) => {
