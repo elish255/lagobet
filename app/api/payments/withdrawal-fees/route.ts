@@ -3,8 +3,9 @@ import { randomInt } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { getSplashPayHeaders, SPLASHPAY_API_BASE_URL } from '@/lib/server/splashpay'
+import { getNoripesaHeaders, NORIPESA_API_BASE_URL } from '@/lib/server/noripesa'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
-import { getWithdrawalStages } from '@/lib/server/settings'
+import { getDepositProvider, getWithdrawalStages } from '@/lib/server/settings'
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -40,25 +41,33 @@ export async function POST(request: NextRequest) {
   const stages = await getWithdrawalStages(admin)
   const amount = Number(stages.tax.amount_tzs)
   if (!Number.isSafeInteger(amount) || amount <= 0) return NextResponse.json({ error: 'Ada ya huduma haijawekwa na Admin.' }, { status: 400 })
-  const headers = getSplashPayHeaders(idempotencyKey)
+  const provider = await getDepositProvider(admin)
+  const headers = provider === 'noripesa' ? getNoripesaHeaders(idempotencyKey) : getSplashPayHeaders(idempotencyKey)
   if (!headers) return NextResponse.json({ error: 'Huduma ya malipo haipatikani kwa sasa.' }, { status: 503 })
 
   const { data: existing, error: lookupError } = await admin.from('lagobet_withdrawal_fee_payments')
-    .select('id, status, provider_reference').eq('user_id', user.id).eq('idempotency_key', idempotencyKey).maybeSingle()
+    .select('id, status, provider, provider_reference').eq('user_id', user.id).eq('idempotency_key', idempotencyKey).maybeSingle()
   if (lookupError) return NextResponse.json({ error: 'Imeshindikana kuandaa malipo.' }, { status: 500 })
   if (existing) return NextResponse.json({ feePaymentId: existing.id, status: existing.status, reference: existing.provider_reference }, { status: 200 })
 
   const reference = `LBF${Date.now()}${randomInt(0, 1_000_000).toString().padStart(6, '0')}`
   const { data: payment, error: insertError } = await admin.from('lagobet_withdrawal_fee_payments').insert({
-    user_id: user.id, amount_tzs: amount, phone, provider: 'splashpay', provider_reference: reference,
+    user_id: user.id, amount_tzs: amount, phone, provider, provider_reference: reference,
     idempotency_key: idempotencyKey, status: 'pending',
   }).select('id').single()
   if (insertError || !payment) return NextResponse.json({ error: 'Imeshindikana kuandaa malipo.' }, { status: 500 })
 
   try {
-    const response = await fetch(`${SPLASHPAY_API_BASE_URL}/payments/mobile-money`, {
+    const response = await fetch(provider === 'noripesa' ? `${NORIPESA_API_BASE_URL}/collect` : `${SPLASHPAY_API_BASE_URL}/payments/mobile-money`, {
       method: 'POST', headers,
-      body: JSON.stringify({
+      body: JSON.stringify(provider === 'noripesa' ? {
+        amount,
+        phone: `255${phone.slice(1)}`,
+        customer_name: customerName,
+        customer_email: customerEmail,
+        merchant_reference: reference,
+        description: `Lagobet withdrawal fee ${reference}`,
+      } : {
         amount,
         currency: 'TZS',
         reference,
@@ -76,7 +85,7 @@ export async function POST(request: NextRequest) {
       }
       return NextResponse.json({ feePaymentId: payment.id, status: 'processing', reference }, { status: 202 })
     }
-    const providerReference = result.data?.reference || reference
+    const providerReference = provider === 'noripesa' ? reference : result.data?.reference || reference
     await admin.from('lagobet_withdrawal_fee_payments').update({ provider_reference: providerReference, updated_at: new Date().toISOString() }).eq('id', payment.id)
     return NextResponse.json({ feePaymentId: payment.id, status: result.data?.status || 'processing', reference: providerReference }, { status: 201 })
   } catch {
