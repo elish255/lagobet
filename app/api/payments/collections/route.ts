@@ -3,6 +3,8 @@ import { randomInt } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { getSplashPayHeaders, SPLASHPAY_API_BASE_URL } from '@/lib/server/splashpay'
+import { getNoripesaHeaders, NORIPESA_API_BASE_URL } from '@/lib/server/noripesa'
+import { getDepositProvider } from '@/lib/server/settings'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
 import { getDepositLimits } from '@/lib/server/settings'
 
@@ -39,7 +41,8 @@ export async function POST(request: NextRequest) {
   }
   if (!customerName || customerName.length > 100 || !customerEmail) return NextResponse.json({ error: 'Jina kamili halipo kwenye akaunti yako. Sasisha taarifa zako kisha ujaribu tena.' }, { status: 400 })
 
-  const headers = getSplashPayHeaders(idempotencyKey)
+  const provider = await getDepositProvider(admin)
+  const headers = provider === 'noripesa' ? getNoripesaHeaders(idempotencyKey) : getSplashPayHeaders(idempotencyKey)
   if (!headers) return NextResponse.json({ error: 'Huduma ya malipo haipatikani kwa sasa.' }, { status: 503 })
 
   const { data: existing, error: lookupError } = await admin
@@ -62,7 +65,7 @@ export async function POST(request: NextRequest) {
       user_id: user.id,
       amount_tzs: amount,
       phone,
-      provider: 'splashpay',
+      provider,
       provider_uuid: externalId,
       idempotency_key: idempotencyKey,
       external_id: externalId,
@@ -74,10 +77,17 @@ export async function POST(request: NextRequest) {
   if (insertError || !deposit) return NextResponse.json({ error: 'Imeshindikana kuandaa malipo.' }, { status: 500 })
 
   try {
-    const response = await fetch(`${SPLASHPAY_API_BASE_URL}/payments/mobile-money`, {
+    const response = await fetch(provider === 'noripesa' ? `${NORIPESA_API_BASE_URL}/collect` : `${SPLASHPAY_API_BASE_URL}/payments/mobile-money`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({
+      body: JSON.stringify(provider === 'noripesa' ? {
+        amount,
+        phone: `255${phone.slice(1)}`,
+        customer_name: customerName,
+        customer_email: customerEmail,
+        merchant_reference: externalId,
+        description: `Lagobet deposit ${externalId}`,
+      } : {
         amount,
         currency: 'TZS',
         reference: externalId,

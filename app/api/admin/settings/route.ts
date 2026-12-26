@@ -33,11 +33,21 @@ export async function PATCH(request: NextRequest) {
   if ('response' in access) return access.response
   const { user, admin } = access.context
 
-  let body: { depositMin?: unknown; depositMax?: unknown; resetSound?: unknown; betMin?: unknown; withdrawalStages?: unknown }
+  let body: { depositMin?: unknown; depositMax?: unknown; depositProvider?: unknown; resetSound?: unknown; betMin?: unknown; withdrawalStages?: unknown }
   try {
     body = await request.json()
   } catch {
     return NextResponse.json({ error: 'Taarifa si sahihi.' }, { status: 400 })
+  }
+
+  if (body.depositProvider !== undefined) {
+    if (body.depositProvider !== 'noripesa' && body.depositProvider !== 'splashpay') {
+      return NextResponse.json({ error: 'Chagua Noripesa au SplashPay.' }, { status: 400 })
+    }
+    const { error } = await saveSetting(admin, 'deposit_provider', body.depositProvider, user.id)
+    if (error) return NextResponse.json({ error: 'Provider ya deposit haijahifadhiwa.' }, { status: 500 })
+    await admin.from('lagobet_admin_audit_log').insert({ admin_id: user.id, action: 'deposit_provider_updated', details: { provider: body.depositProvider } })
+    return NextResponse.json({ updated: true, deposit_provider: body.depositProvider })
   }
 
   if (body.withdrawalStages !== undefined) {

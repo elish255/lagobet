@@ -10,6 +10,14 @@ export async function getBetLimits(admin: SupabaseClient): Promise<BetLimits> {
 
 export const SOUNDS_BUCKET = 'lagobet-sounds'
 
+export async function getDepositProvider(admin: SupabaseClient): Promise<'noripesa' | 'splashpay'> {
+  const { data, error } = await admin.from('lagobet_settings').select('value').eq('key', 'deposit_provider').maybeSingle()
+  if (error) throw error
+  if (!data) return 'splashpay'
+  if (data.value === 'noripesa' || data.value === 'splashpay') return data.value
+  throw new Error('Invalid configured deposit provider')
+}
+
 export async function getDepositLimits(admin: SupabaseClient): Promise<DepositLimits> {
   const { data } = await admin.from('lagobet_settings').select('value').eq('key', 'deposit_limits').maybeSingle()
   const min = Number(data?.value?.min_tzs)

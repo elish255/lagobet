@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { DALI_PAY_COLLECTIONS_URL, getDaliPayHeaders } from '@/lib/server/dalipay'
 import { getSplashPayHeaders, SPLASHPAY_API_BASE_URL } from '@/lib/server/splashpay'
+import { getNoripesaHeaders, NORIPESA_API_BASE_URL } from '@/lib/server/noripesa'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -23,6 +24,60 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   if (deposit.status === 'paid') return NextResponse.json({ status: 'paid' })
   if (deposit.status === 'failed' || deposit.status === 'cancelled') return NextResponse.json({ status: deposit.status })
   if (!deposit.provider_uuid) return NextResponse.json({ error: 'Malipo bado yanaandaliwa.' }, { status: 409 })
+
+  if (deposit.provider === 'noripesa') {
+    const headers = getNoripesaHeaders()
+    if (!headers) return NextResponse.json({ error: 'Huduma ya malipo haipatikani kwa sasa.' }, { status: 503 })
+
+    try {
+      const response = await fetch(`${NORIPESA_API_BASE_URL}/status`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ reference: deposit.provider_uuid }),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10_000),
+      })
+      const result = await response.json().catch(() => null) as {
+        status?: string
+        data?: { reference?: string; merchant_reference?: string; status?: string; amount?: number | string; currency?: string }
+      } | null
+      const payment = result?.data
+      if (!response.ok || result?.status !== 'success' || !payment?.status) {
+        return NextResponse.json({ error: 'Hali ya malipo haikupatikana. Jaribu tena.' }, { status: 502 })
+      }
+      if (payment.merchant_reference && payment.merchant_reference !== deposit.provider_uuid) {
+        return NextResponse.json({ error: 'Rejea ya malipo haikulingana.' }, { status: 409 })
+      }
+
+      const providerStatus = payment.status.toLowerCase()
+      const admin = createAdminClient()
+      if (['success', 'successful', 'completed', 'paid'].includes(providerStatus)) {
+        if (Number(payment.amount) !== Number(deposit.amount_tzs) || payment.currency !== 'TZS') {
+          return NextResponse.json({ error: 'Taarifa za malipo hazilingani. Wasiliana na msaada.' }, { status: 409 })
+        }
+        const { data: credited, error: creditError } = await admin.rpc('lagobet_confirm_deposit', {
+          p_provider_uuid: deposit.provider_uuid,
+          p_amount_tzs: Number(payment.amount),
+          p_provider_status: providerStatus,
+          p_provider_reference: payment.reference ?? deposit.provider_reference,
+        })
+        if (creditError) return NextResponse.json({ error: 'Malipo yamethibitishwa lakini pochi haijasasishwa.' }, { status: 503 })
+        if (credited !== true) {
+          const { data: latestDeposit } = await admin.from('lagobet_deposits').select('status').eq('id', deposit.id).maybeSingle()
+          if (latestDeposit?.status !== 'paid') return NextResponse.json({ error: 'Malipo hayakuweza kuthibitishwa. Wasiliana na msaada.' }, { status: 409 })
+        }
+        return NextResponse.json({ status: 'paid' })
+      }
+
+      if (['failed', 'cancelled', 'canceled', 'expired'].includes(providerStatus)) {
+        await admin.from('lagobet_deposits').update({ status: 'failed', updated_at: new Date().toISOString() }).eq('id', deposit.id).eq('status', 'pending')
+        return NextResponse.json({ status: 'failed' })
+      }
+      return NextResponse.json({ status: 'processing' })
+    } catch {
+      return NextResponse.json({ error: 'Hali ya malipo haipatikani kwa sasa. Jaribu tena.' }, { status: 502 })
+    }
+  }
 
   if (deposit.provider === 'splashpay') {
     const headers = getSplashPayHeaders()

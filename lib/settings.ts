@@ -1,9 +1,11 @@
 export type DepositLimits = { min_tzs: number; max_tzs: number }
+export type DepositProvider = 'noripesa' | 'splashpay'
 export type AviatorSounds = { fly_url: string | null; crash_url: string | null; fly_path?: string | null; crash_path?: string | null }
 export type BetLimits = { min_tzs: number; max_tzs: number }
 export type WithdrawalStages = { premium: { label: string; amount_tzs: number }; vip: { label: string; amount_tzs: number }; tax: { label: string; amount_tzs: number } }
 export type PublicSettings = {
   deposit: DepositLimits
+  deposit_provider: DepositProvider
   withdrawal_stages: WithdrawalStages
   bets: BetLimits
   aviator_sounds: { fly_url: string | null; crash_url: string | null }

@@ -20,6 +20,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   if (!withdrawal) return NextResponse.json({ error: 'Ombi halikupatikana.' }, { status: 404 })
   if (['paid', 'failed', 'rejected'].includes(withdrawal.status)) return NextResponse.json({ status: withdrawal.status })
   if (withdrawal.status === 'pending_admin') return NextResponse.json({ status: withdrawal.status, message: 'Ombi linasubiri idhini ya admin kabla ya kutumwa.' }, { status: 202 })
+  if (withdrawal.status === 'approved') return NextResponse.json({ status: withdrawal.status, message: 'Ombi limeidhinishwa. Admin atakutumia fedha kisha atasasisha hali kuwa Paid.' }, { status: 202 })
   if (!withdrawal.provider_reference) return NextResponse.json({ status: withdrawal.status, message: 'Ombi linasubiri uthibitisho wa gateway.' }, { status: 202 })
 
   const isSplashPay = withdrawal.provider_reference.startsWith('INV')

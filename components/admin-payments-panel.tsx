@@ -15,8 +15,9 @@ export default function AdminPaymentsPanel({ deposits, withdrawals, users }: { d
   const router = useRouter()
   const phoneById = new Map(users.map((user) => [user.id, user.phone || user.username || user.id]))
 
-  async function processWithdrawal(id: string, action: 'approve' | 'approve_splashpay' | 'reject') {
-    if ((action === 'approve' || action === 'approve_splashpay') && !window.confirm(action === 'approve_splashpay' ? 'Tuma payout hii kupitia SplashPay?' : 'Weka Approved na tuma payout kupitia Dalipay?')) return
+  async function processWithdrawal(id: string, action: 'approve' | 'paid' | 'reject') {
+    if (action === 'approve' && !window.confirm('Idhinisha ombi hili bila kutuma fedha? Baada ya kumtumia mteja, weka Paid.')) return
+    if (action === 'paid' && !window.confirm('Umemtumia mteja fedha hizi? Thibitisha kuwa hali iwe Paid.')) return
     if (action === 'reject' && reasons[id]?.trim().length < 5) {
       setMessage('Andika sababu ya kukataa ombi kabla ya kuendelea.')
       return
@@ -31,7 +32,7 @@ export default function AdminPaymentsPanel({ deposits, withdrawals, users }: { d
       })
       const result = await response.json()
       if (!response.ok && response.status !== 202) throw new Error(result.error ?? 'Ombi halikushughulikiwa.')
-      setMessage(result.message ?? (action === 'reject' ? 'Ombi limekataliwa na salio limerejeshwa.' : `Ombi limeidhinishwa kupitia ${action === 'approve_splashpay' ? 'SplashPay' : 'Dalipay'} (${result.status}).`))
+      setMessage(result.message ?? (action === 'reject' ? 'Ombi limekataliwa na salio limerejeshwa.' : action === 'paid' ? 'Malipo yamethibitishwa kuwa Paid.' : 'Ombi limeidhinishwa. Tuma fedha kisha uweke Paid.'))
       router.refresh()
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Ombi halikushughulikiwa.')
@@ -43,7 +44,7 @@ export default function AdminPaymentsPanel({ deposits, withdrawals, users }: { d
   return (
     <section className="rounded-xl border border-border bg-card p-5 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><h2 className="text-xl font-black">Malipo</h2><p className="mt-1 text-sm leading-relaxed text-muted-foreground">Malipo hutumwa baada ya idhini. Kukataa ombi hurejesha kiasi kilichotengwa kwenye pochi kwa transaction moja.</p></div>
+        <div><h2 className="text-xl font-black">Malipo</h2><p className="mt-1 text-sm leading-relaxed text-muted-foreground">Idhinisha ombi kwanza, mtumie mteja fedha mwenyewe, kisha uweke Paid. Kukataa ombi hurejesha kiasi kilichotengwa kwenye pochi.</p></div>
         <div className="flex gap-2" role="group" aria-label="Aina ya malipo">
           <button type="button" aria-pressed={view === 'withdrawals'} onClick={() => setView('withdrawals')} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${view === 'withdrawals' ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground'}`}>Withdrawals ({withdrawals.length})</button>
           <button type="button" aria-pressed={view === 'deposits'} onClick={() => setView('deposits')} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${view === 'deposits' ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground'}`}>Deposits ({deposits.length})</button>
@@ -59,9 +60,12 @@ export default function AdminPaymentsPanel({ deposits, withdrawals, users }: { d
           </div>
           {item.status === 'pending_admin' && <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
             <label className="flex flex-1 flex-col gap-2 text-sm font-semibold">Sababu ya kukataa (ikihitajika)<input value={reasons[item.id] ?? ''} onChange={(event) => setReasons((current) => ({ ...current, [item.id]: event.target.value }))} maxLength={250} className="min-h-11 rounded-lg border border-border bg-card px-3 text-sm" /></label>
-            <button type="button" disabled={busyId === item.id} onClick={() => processWithdrawal(item.id, 'approve')} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{busyId === item.id ? 'Inachakata…' : 'Approved · Tuma kwa Dalipay'}</button>
-            <button type="button" disabled={busyId === item.id} onClick={() => processWithdrawal(item.id, 'approve_splashpay')} className="min-h-11 rounded-lg bg-foreground px-4 text-sm font-black text-background disabled:opacity-60">{busyId === item.id ? 'Inachakata…' : 'Tuma kwa SplashPay'}</button>
+            <button type="button" disabled={busyId === item.id} onClick={() => processWithdrawal(item.id, 'approve')} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{busyId === item.id ? 'Inachakata…' : 'Approve'}</button>
             <button type="button" disabled={busyId === item.id} onClick={() => processWithdrawal(item.id, 'reject')} className="min-h-11 rounded-lg border border-border px-4 text-sm font-bold disabled:opacity-60">Kataa na rejesha</button>
+          </div>}
+          {item.status === 'approved' && <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm leading-relaxed text-muted-foreground">Tuma fedha kwa mteja kupitia njia yako ya malipo, kisha bonyeza Paid kuthibitisha.</p>
+            <button type="button" disabled={busyId === item.id} onClick={() => processWithdrawal(item.id, 'paid')} className="min-h-11 rounded-lg bg-primary px-5 text-sm font-black text-primary-foreground disabled:opacity-60">{busyId === item.id ? 'Inachakata…' : 'Paid'}</button>
           </div>}
         </article>)}
       </div> : <div className="mt-5 overflow-x-auto">

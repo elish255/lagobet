@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useState } from 'react'
 import useSWR from 'swr'
 import { Music, RotateCcw, Upload } from 'lucide-react'
 import AdminBetLimitsCard from '@/components/admin-bet-limits-card'
-import { DEPOSIT_LIMIT_CEILING, DEPOSIT_LIMIT_FLOOR, fetchPublicSettings, type PublicSettings, type SoundKind } from '@/lib/settings'
+import { DEPOSIT_LIMIT_CEILING, DEPOSIT_LIMIT_FLOOR, fetchPublicSettings, type DepositProvider, type PublicSettings, type SoundKind } from '@/lib/settings'
 
 const money = (amount: number) => `TZS ${amount.toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
 const SOUND_LABELS: Record<SoundKind, { title: string; hint: string }> = {
@@ -18,6 +18,9 @@ export default function AdminSettingsPanel() {
   const [max, setMax] = useState('')
   const [limitsBusy, setLimitsBusy] = useState(false)
   const [limitsMessage, setLimitsMessage] = useState('')
+  const [depositProvider, setDepositProvider] = useState<DepositProvider>('splashpay')
+  const [providerBusy, setProviderBusy] = useState(false)
+  const [providerMessage, setProviderMessage] = useState('')
   const [stages, setStages] = useState({ premium: { label: 'PREMIUM', amount_tzs: '0' }, vip: { label: 'VIP', amount_tzs: '0' }, tax: { label: 'TAX', amount_tzs: '0' } })
   const [stagesBusy, setStagesBusy] = useState(false)
   const [stagesMessage, setStagesMessage] = useState('')
@@ -26,6 +29,7 @@ export default function AdminSettingsPanel() {
     if (!data) return
     setMin((current) => current || String(data.deposit.min_tzs))
     setMax((current) => current || String(data.deposit.max_tzs))
+    setDepositProvider(data.deposit_provider)
     setStages((current) => ({
       premium: current.premium.amount_tzs !== '0' ? current.premium : { label: data.withdrawal_stages?.premium.label ?? 'PREMIUM', amount_tzs: String(data.withdrawal_stages?.premium.amount_tzs ?? 0) },
       vip: current.vip.amount_tzs !== '0' ? current.vip : { label: data.withdrawal_stages?.vip.label ?? 'VIP', amount_tzs: String(data.withdrawal_stages?.vip.amount_tzs ?? 0) },
@@ -54,6 +58,27 @@ export default function AdminSettingsPanel() {
     }
   }
 
+  async function saveProvider(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setProviderBusy(true)
+    setProviderMessage('')
+    try {
+      const response = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ depositProvider }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error ?? 'Provider haikuhifadhiwa.')
+      setProviderMessage(`Imehifadhiwa. Deposit mpya zitatumwa ${depositProvider === 'noripesa' ? 'Noripesa' : 'SplashPay'}.`)
+      await mutate()
+    } catch (error) {
+      setProviderMessage(error instanceof Error ? error.message : 'Provider haikuhifadhiwa.')
+    } finally {
+      setProviderBusy(false)
+    }
+  }
+
   async function saveStages(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setStagesBusy(true)
@@ -77,6 +102,20 @@ export default function AdminSettingsPanel() {
   return (
     <div className="grid max-w-5xl gap-5 lg:grid-cols-2">
       <AdminBetLimitsCard />
+      <section className="rounded-xl border border-border bg-card p-5 sm:p-6">
+        <h2 className="text-xl font-black">Provider ya deposit</h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Chagua gateway itakayotuma push za deposit mpya. Malipo ambayo tayari yameanzishwa yataendelea kufuatiliwa kupitia provider iliyotumika wakati huo.</p>
+        <form className="mt-5 flex flex-col gap-4" onSubmit={saveProvider}>
+          <label className="flex flex-col gap-2 text-sm font-semibold" htmlFor="deposit-provider">Provider inayotumika
+            <select id="deposit-provider" value={depositProvider} onChange={(event) => setDepositProvider(event.target.value as DepositProvider)} disabled={isLoading || providerBusy} className="min-h-12 rounded-lg border border-border bg-background px-3 text-sm">
+              <option value="noripesa">Noripesa</option>
+              <option value="splashpay">SplashPay</option>
+            </select>
+          </label>
+          <button type="submit" disabled={providerBusy || isLoading} className="min-h-12 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{providerBusy ? 'Inahifadhi…' : 'Hifadhi provider'}</button>
+        </form>
+        {providerMessage && <p role="status" aria-live="polite" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{providerMessage}</p>}
+      </section>
       <section className="rounded-xl border border-border bg-card p-5 sm:p-6">
         <h2 className="text-xl font-black">Viwango vya deposit</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Badilisha kiwango cha chini na cha juu cha kuweka fedha. Mabadiliko yanaonekana upande wa mtumiaji moja kwa moja ndani ya sekunde chache, na seva inavitumia kuthibitisha kila ombi.</p>
