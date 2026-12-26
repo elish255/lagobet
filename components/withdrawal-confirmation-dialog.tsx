@@ -21,6 +21,8 @@ function getStatusLabel(status: string) {
       return 'Inasubiri idhini ya admin'
     case 'pending':
       return 'Inasubiri uthibitisho'
+    case 'processing':
+      return 'Approved'
     case 'paid':
     case 'success':
       return 'Imekamilika'
@@ -39,6 +41,8 @@ function getStatusMessage(status: string) {
       return 'Ombi linasubiri idhini ya admin.'
     case 'pending':
       return 'Ombi linasubiri uthibitisho wa malipo.'
+    case 'processing':
+      return 'Ombi limeidhinishwa; payout inasubiri kukamilika.'
     case 'paid':
     case 'success':
       return 'Malipo yamekamilika.'
