@@ -223,7 +223,7 @@ export default function AdminUsersPanel({ users, audit }: { users: AdminUser[]; 
     <div className="flex flex-col gap-6">
       <section className="rounded-xl border border-border bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div><h2 className="text-xl font-black">Watumiaji</h2><p className="mt-1 text-sm leading-relaxed text-muted-foreground">Orodha inaonyesha watumiaji 100 waliofungua akaunti hivi karibuni.</p></div>
+          <div><h2 className="text-xl font-black">Watumiaji</h2><p className="mt-1 text-sm leading-relaxed text-muted-foreground">Orodha inaonyesha akaunti zote. Tafuta kwa namba ya simu au username.</p></div>
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-2 text-sm font-semibold">Tafuta namba au username<input value={search} onChange={(event) => setSearch(event.target.value)} className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm sm:w-72" /></label>
             <button type="button" aria-expanded={broadcastOpen} aria-controls="admin-broadcast-sms" disabled={broadcasting} onClick={() => { setBroadcastOpen(!broadcastOpen); setMessage('') }} className="min-h-11 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{broadcastOpen ? 'Funga SMS kwa wote' : 'Tuma SMS kwa wote'}</button>

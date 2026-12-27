@@ -3,8 +3,21 @@ import AdminDashboard, { type AdminAuditRow, type AdminAviatorBet, type AdminAvi
 import { AdminAccessDenied, AdminBootstrapForm } from '@/components/admin-access'
 import { getAdminContext } from '@/lib/server/admin'
 import { createAdminClient } from '@/lib/supabase/admin'
+import type { User as SupabaseUser } from '@supabase/supabase-js'
 
 export const dynamic = 'force-dynamic'
+
+async function listAllAuthUsers(admin: ReturnType<typeof createAdminClient>) {
+  const users: SupabaseUser[] = []
+  const perPage = 100
+
+  for (let page = 1; ; page += 1) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage })
+    if (error) return { users: [], error }
+    users.push(...data.users)
+    if (data.users.length < perPage) return { users, error: null }
+  }
+}
 
 export default async function EllyAdminPage() {
   const context = await getAdminContext()
@@ -23,7 +36,7 @@ export default async function EllyAdminPage() {
 
   const now = new Date().toISOString()
   const [authUsersResult, profilesResult, walletsResult, depositsResult, withdrawalsResult, promosResult, auditResult, marketEventsResult, aviatorRoundsResult, aviatorBetsResult, deletedUsersResult] = await Promise.all([
-    admin.auth.admin.listUsers({ page: 1, perPage: 100 }),
+    listAllAuthUsers(admin),
     admin.from('lagobet_profiles').select('user_id, username, display_name, phone'),
     admin.from('lagobet_wallets').select('user_id, balance_tzs'),
     admin.from('lagobet_deposits').select('id, user_id, amount_tzs, status, created_at, provider_reference').order('created_at', { ascending: false }).limit(100),
@@ -43,7 +56,7 @@ export default async function EllyAdminPage() {
   const profiles = new Map((profilesResult.data ?? []).map((profile) => [profile.user_id, profile]))
   const wallets = new Map((walletsResult.data ?? []).map((wallet) => [wallet.user_id, wallet]))
   const hiddenUserIds = new Set((deletedUsersResult.data ?? []).map((row) => row.user_id))
-  const users: AdminUser[] = authUsersResult.data.users.filter((authUser) => !hiddenUserIds.has(authUser.id)).map((authUser) => {
+  const users: AdminUser[] = authUsersResult.users.filter((authUser) => !hiddenUserIds.has(authUser.id)).map((authUser) => {
     const profile = profiles.get(authUser.id)
     return {
       id: authUser.id,
