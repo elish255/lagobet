@@ -1,7 +1,7 @@
 export type OddsMarket = { market_id: number; market_name: string; outcome: string; odds: number }
 
-export const MAX_STANDARD_MARKET_ODDS = 1000
-export const MAX_CORRECT_SCORE_ODDS = 99_999.99
+export const MAX_STANDARD_MARKET_ODDS = 250
+export const MAX_CORRECT_SCORE_ODDS = 250
 
 export function isCorrectScoreMarket(market: Pick<OddsMarket, 'market_id' | 'market_name'>) {
   return /correct score|exact score|final score/i.test(market.market_name)

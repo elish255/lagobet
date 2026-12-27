@@ -14,10 +14,14 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { DEFAULT_SUPABASE_REQUEST_DEADLINE_MS } from '@/lib/supabase/deadline-fetch'
 import { liveScoreOverrideFields } from '@/lib/live-scores'
-import { isFullTimeCorrectScoreMarket, isListMarket } from '@/lib/markets'
+import { isFullTimeCorrectScoreMarket, isListMarket, MAX_STANDARD_MARKET_ODDS } from '@/lib/markets'
 
 const CORRECT_SCORE_NAME = /correct score|exact score|final score/i
 const MATCH_TIME_TOLERANCE_MS = 30 * 60 * 1000
+
+function withinOddsCap<T extends { odds: number }>(markets: T[]) {
+  return markets.filter((market) => Number.isFinite(market.odds) && market.odds > 1 && market.odds <= MAX_STANDARD_MARKET_ODDS)
+}
 
 function normalizeTeamName(name: string) {
   return name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -275,7 +279,9 @@ async function buildSharedFeed() {
   }
 
   return {
-    events: feedEvents.filter((event) => (event.odds_markets ?? []).length > 0),
+    events: feedEvents
+      .map((event) => ({ ...event, odds_markets: withinOddsCap(event.odds_markets ?? []) }))
+      .filter((event) => event.odds_markets.length > 0),
     feedStatuses: { ...oddsFeed.statuses, football: footballFeed.status },
   }
 }
@@ -317,7 +323,7 @@ export const EMPTY_HOME_FEED: HomeFeed = {
 const FEED_FRESH_MS = 60_000
 const FEED_REFRESH_LOCK_MS = 3 * 60_000
 const MEMORY_FRESH_MS = 20_000
-const REDIS_FEED_KEY = 'lagobet:cache:public-match-feed:v1'
+const REDIS_FEED_KEY = 'lagobet:cache:public-match-feed:v2'
 const REDIS_FEED_TTL_SECONDS = 6 * 60 * 60
 const REDIS_REQUEST_TIMEOUT_MS = 600
 
@@ -361,7 +367,7 @@ async function writeCachedPublicMatchFeed(feed: PublicMatchFeed) {
 
 // The full feed is several MB of JSON; the list only needs the markets shown in its columns.
 function toListEvent(event: FullEvent): ListEvent {
-  const allMarkets = event.odds_markets ?? []
+  const allMarkets = withinOddsCap(event.odds_markets ?? [])
   return {
     ...event,
     odds_markets: allMarkets.filter((market) => isListMarket(market, event.home_team, event.away_team)),
@@ -441,7 +447,7 @@ async function appendAdminFixtures(feed: SharedFeed, signal?: AbortSignal): Prom
     const adminEvents: ListEvent[] = data.flatMap((event) => {
       const kickoff = new Date(event.starts_at).getTime()
       if (event.status !== 'live' && kickoff <= Date.now()) return []
-      const markets = Array.isArray(event.odds_markets) ? event.odds_markets : []
+      const markets = withinOddsCap(Array.isArray(event.odds_markets) ? event.odds_markets : [])
       return [{
         ...event,
         odds_markets: markets.filter((market) => isListMarket(market, event.home_team, event.away_team)),
@@ -477,6 +483,8 @@ async function readCachedListFeed(signal?: AbortSignal): Promise<FeedCacheResult
     if (!cached) return { feed: null, unavailable: false }
 
     let events = (Array.isArray(cached.list_events) ? cached.list_events : []) as ListEvent[]
+    events = events.map((event) => ({ ...event, odds_markets: withinOddsCap(event.odds_markets ?? []) }))
+      .filter((event) => event.odds_markets.length > 0)
     if (events.length === 0) {
       const { data: full, error: fullError } = await admin.from('lagobet_feed_cache').select('events').eq('id', 1).maybeSingle()
       if (fullError) return { feed: getMemoryFeed(), unavailable: true }
@@ -622,7 +630,9 @@ export async function loadPublicMatchFeed(signal?: AbortSignal): Promise<PublicM
     const now = Date.now()
     return {
       ...cached.feed,
-      events: cached.feed.events.filter((event) => event.status === 'live' || new Date(event.starts_at).getTime() > now),
+      events: cached.feed.events
+        .map((event) => ({ ...event, odds_markets: withinOddsCap(event.odds_markets ?? []) }))
+        .filter((event) => event.odds_markets.length > 0 && (event.status === 'live' || new Date(event.starts_at).getTime() > now)),
     }
   }
 

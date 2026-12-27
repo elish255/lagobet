@@ -64,23 +64,22 @@ export async function GET(request: Request) {
 
   const marketsByEvent = await Promise.all(((data ?? []) as EventMarketsRow[]).map(async (event) => {
     const stored: unknown[] = Array.isArray(event.odds_markets) ? event.odds_markets : []
-    const validMarkets = stored.filter(isOddsMarket)
+    const validMarkets = stored.filter(isOddsMarket).filter((market) => market.odds <= 250)
     const refreshed = regenerateFullTimeCorrectScore(event, validMarkets)
-    let activeMarkets = validMarkets
+    const marketsToSave = refreshed ?? validMarkets
+    let activeMarkets = marketsToSave
 
-    if (refreshed && JSON.stringify(refreshed) !== JSON.stringify(validMarkets)) {
+    if (JSON.stringify(marketsToSave) !== JSON.stringify(stored)) {
       const { data: updatedRows, error: updateError } = await admin
         .from('lagobet_events')
-        .update({ odds_markets: refreshed })
+        .update({ odds_markets: marketsToSave })
         .eq('id', event.id)
         .eq('is_active', true)
         .eq('is_demo', false)
         .in('status', ['open', 'live'])
         .select('id')
-      if (!updateError && updatedRows?.some((row) => row.id === event.id)) activeMarkets = refreshed
-      else console.error('[events/markets] Correct Score refresh was not persisted:', { eventId: event.id, errorCode: updateError?.code ?? 'no_matching_row' })
-    } else if (refreshed) {
-      activeMarkets = refreshed
+      if (!updateError && updatedRows?.some((row) => row.id === event.id)) activeMarkets = marketsToSave
+      else console.error('[events/markets] Market odds cleanup was not persisted:', { eventId: event.id, errorCode: updateError?.code ?? 'no_matching_row' })
     }
 
     const disabled = new Set(Array.isArray(event.disabled_market_ids) ? event.disabled_market_ids : [])

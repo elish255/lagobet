@@ -128,7 +128,7 @@ function mapEvent(event: ApiEvent, sport: SportBucket, competition: string): Spo
       if (!marketName) continue
       for (const outcome of market.outcomes ?? []) {
         const odds = Number(outcome.price)
-        if (!outcome.name || !Number.isFinite(odds) || odds <= 1 || odds > 1000) continue
+        if (!outcome.name || !Number.isFinite(odds) || odds <= 1 || odds > 250) continue
         const point = Number(outcome.point)
         const hasPoint = outcome.point !== undefined && Number.isFinite(point)
         const pointLabel = hasPoint ? `${point > 0 ? '+' : ''}${point}` : ''
