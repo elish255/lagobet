@@ -1,4 +1,4 @@
-import { MAX_CORRECT_SCORE_ODDS, type OddsMarket } from '@/lib/markets'
+import { isSportybetCorrectScoreOutcome, MAX_CORRECT_SCORE_ODDS, type OddsMarket } from '@/lib/markets'
 
 /**
  * Model odds for fixtures that have no bookmaker prices (ported from KEKABET).
@@ -140,17 +140,18 @@ export function buildEstimatedCorrectScoreMarkets(
 
   const grid = scoreGrid(bestHomeGoals, bestAwayGoals)
   const markets: OddsMarket[] = []
+  let listedProbability = 0
   for (let home = 0; home <= CORRECT_SCORE_MAX_GOALS; home++) {
     for (let away = 0; away <= CORRECT_SCORE_MAX_GOALS; away++) {
+      const outcome = `${currentHomeScore + home}:${currentAwayScore + away}`
+      if (!isSportybetCorrectScoreOutcome(outcome)) continue
+      listedProbability += grid[home][away]
       const odds = price(grid[home][away], MARGIN.correctScore, MAX_CORRECT_SCORE_ODDS, true)
-      if (odds) markets.push({
-        market_id: 10,
-        market_name: 'Correct Score',
-        outcome: `${currentHomeScore + home}:${currentAwayScore + away}`,
-        odds,
-      })
+      if (odds) markets.push({ market_id: 10, market_name: 'Correct Score', outcome, odds })
     }
   }
+  const otherOdds = price(Math.max(0, 1 - listedProbability), MARGIN.correctScore, MAX_CORRECT_SCORE_ODDS, true)
+  if (otherOdds) markets.push({ market_id: 10, market_name: 'Correct Score', outcome: 'Other', odds: otherOdds })
   return markets
 }
 
@@ -182,11 +183,16 @@ export function buildModelMarkets(homeGoals: number, awayGoals: number): OddsMar
     add(5, 'Goals Over/Under', `Over ${line}`, over, MARGIN.goals)
     add(5, 'Goals Over/Under', `Under ${line}`, 1 - over, MARGIN.goals)
   }
+  let listedScoreProbability = 0
   for (let home = 0; home <= CORRECT_SCORE_MAX_GOALS; home++) {
     for (let away = 0; away <= CORRECT_SCORE_MAX_GOALS; away++) {
-      add(10, 'Correct Score', `${home}:${away}`, grid[home][away], MARGIN.correctScore, MAX_CORRECT_SCORE_ODDS, true)
+      const outcome = `${home}:${away}`
+      if (!isSportybetCorrectScoreOutcome(outcome)) continue
+      listedScoreProbability += grid[home][away]
+      add(10, 'Correct Score', outcome, grid[home][away], MARGIN.correctScore, MAX_CORRECT_SCORE_ODDS, true)
     }
   }
+  add(10, 'Correct Score', 'Other', Math.max(0, 1 - listedScoreProbability), MARGIN.correctScore, MAX_CORRECT_SCORE_ODDS, true)
 
   // Every market below is settled from the full-time score only (see gradeModelMarket in fixture-scores.ts).
   if (draw < 1) {

@@ -3,6 +3,17 @@ export type OddsMarket = { market_id: number; market_name: string; outcome: stri
 export const MAX_STANDARD_MARKET_ODDS = 250
 export const MAX_CORRECT_SCORE_ODDS = 250
 
+const SPORTYBET_SCORELINES = new Set([
+  '1:0', '2:0', '3:0', '4:0', '2:1', '3:1', '4:1', '3:2', '4:2', '4:3',
+  '0:0', '1:1', '2:2', '3:3', '4:4',
+  '0:1', '0:2', '0:3', '0:4', '1:2', '1:3', '1:4', '2:3', '2:4', '3:4',
+])
+
+export function isSportybetCorrectScoreOutcome(outcome: string) {
+  const normalized = outcome.trim().replace('-', ':')
+  return normalized === 'other' || SPORTYBET_SCORELINES.has(normalized)
+}
+
 export function isCorrectScoreMarket(market: Pick<OddsMarket, 'market_id' | 'market_name'>) {
   return /correct score|exact score|final score/i.test(market.market_name)
 }

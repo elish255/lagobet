@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronLeft, Lock, Search } from 'lucide-react'
 import TeamCrest from '@/components/home/team-crest'
 import { OddsValue, type OddsMovement } from '@/components/home/market-odds'
-import { groupMarketsByName, marketCategories, matchesMarketCategory, type OddsMarket } from '@/lib/markets'
+import { groupMarketsByName, isCorrectScoreMarket, isSportybetCorrectScoreOutcome, marketCategories, matchesMarketCategory, type OddsMarket } from '@/lib/markets'
 
 type LiveMatch = {
   id: string
@@ -186,15 +186,18 @@ export default function LiveMatchView({ match, isLive, minuteLabel, kickoffLabel
     backButtonRef.current?.focus({ preventScroll: true })
   }, [match.id])
 
+  const visibleMarkets = useMemo(() => markets.filter((market) =>
+    !isCorrectScoreMarket(market) || isSportybetCorrectScoreOutcome(market.outcome),
+  ), [markets])
   const tabs = useMemo(() => TAB_ORDER
-    .filter((key) => key === 'all' || markets.some((market) => matchesMarketCategory(key, market)))
-    .map((key) => ({ key, label: TAB_LABELS[key] ?? marketCategories.find((item) => item.key === key)?.label ?? key, count: key === 'all' ? groupMarketsByName(markets).length : groupMarketsByName(markets.filter((market) => matchesMarketCategory(key, market))).length })), [markets])
+    .filter((key) => key === 'all' || visibleMarkets.some((market) => matchesMarketCategory(key, market)))
+    .map((key) => ({ key, label: TAB_LABELS[key] ?? marketCategories.find((item) => item.key === key)?.label ?? key, count: key === 'all' ? groupMarketsByName(visibleMarkets).length : groupMarketsByName(visibleMarkets.filter((market) => matchesMarketCategory(key, market))).length })), [visibleMarkets])
   const activeCategory = tabs.some((item) => item.key === category) ? category : 'all'
   const normalizedQuery = query.trim().toLocaleLowerCase()
-  const marketGroups = useMemo(() => groupMarketsByName(markets.filter((market) =>
+  const marketGroups = useMemo(() => groupMarketsByName(visibleMarkets.filter((market) =>
     matchesMarketCategory(activeCategory, market) &&
     (!normalizedQuery || `${market.market_name} ${market.outcome}`.toLocaleLowerCase().includes(normalizedQuery)),
-  )).sort(([, left], [, right]) => groupPriority(left[0]) - groupPriority(right[0])), [markets, activeCategory, normalizedQuery])
+  )).sort(([, left], [, right]) => groupPriority(left[0]) - groupPriority(right[0])), [visibleMarkets, activeCategory, normalizedQuery])
   const fixture = `${match.home_team} dhidi ya ${match.away_team}`
   const hasScore = match.home_score != null && match.away_score != null
 

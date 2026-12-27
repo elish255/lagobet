@@ -5,6 +5,7 @@ import { fetchOddsApiFinalScores } from '@/lib/server/the-odds-api'
 import { fetchSportApiFinalScores } from '@/lib/server/sportapi'
 import { fetchFootballDataFinalScores, hasFootballDataKey } from '@/lib/server/football-data'
 import type { ApiFootballComEvent } from '@/lib/server/apifootball-com'
+import { isSportybetCorrectScoreOutcome } from '@/lib/markets'
 
 type FixtureResult = {
   fixture?: { id?: number; status?: { short?: string } }
@@ -180,7 +181,11 @@ function gradeSelection(selection: { market_id: number | null; market_name: stri
   const modelResult = gradeModelMarket(marketName, outcome, fullTime)
   if (modelResult !== undefined) return modelResult
 
-  if (EXACT_SCORE_NAME.test(marketName)) return /half/i.test(marketName) ? null : gradeExactScore(outcome, fullTime)
+  if (EXACT_SCORE_NAME.test(marketName)) {
+    if (/half/i.test(marketName)) return null
+    if (outcome.trim().toLowerCase() === 'other') return isSportybetCorrectScoreOutcome(`${fullTime.home}:${fullTime.away}`) ? 'lost' : 'won'
+    return gradeExactScore(outcome, fullTime)
+  }
   if (!/half/i.test(marketName) && DOUBLE_CHANCE_NAME.test(marketName)) return gradeDoubleChance(outcome, fullTime)
   if (!/half/i.test(marketName) && BOTH_TEAMS_TO_SCORE_NAME.test(marketName)) return gradeBothTeamsToScore(outcome, fullTime)
   if (OVER_UNDER_NAME.test(marketName)) {
