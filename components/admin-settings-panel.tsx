@@ -70,7 +70,8 @@ export default function AdminSettingsPanel() {
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error ?? 'Provider haikuhifadhiwa.')
-      setProviderMessage(`Imehifadhiwa. Deposit mpya na malipo ya ada ya withdrawal zitatumwa ${depositProvider === 'noripesa' ? 'Noripesa' : 'SplashPay'}.`)
+      const providerLabel = depositProvider === 'noripesa' ? 'Noripesa' : depositProvider === 'splashpay' ? 'SplashPay' : 'SettloPay'
+      setProviderMessage(`Imehifadhiwa. Deposit mpya na malipo ya ada ya withdrawal zitatumwa ${providerLabel}.`)
       await mutate()
     } catch (error) {
       setProviderMessage(error instanceof Error ? error.message : 'Provider haikuhifadhiwa.')
@@ -104,12 +105,14 @@ export default function AdminSettingsPanel() {
       <AdminBetLimitsCard />
       <section className="rounded-xl border border-border bg-card p-5 sm:p-6">
         <h2 className="text-xl font-black">Provider ya malipo</h2>
-        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Chagua gateway ya deposit mpya na ada ya withdrawal. Malipo ambayo tayari yameanzishwa yataendelea kufuatiliwa kupitia provider iliyotumika wakati huo.</p>
-        <form className="mt-5 flex flex-col gap-4" onSubmit={saveProvider}>
+  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Chagua gateway ya deposit mpya na ada ya withdrawal. Malipo ambayo tayari yameanzishwa yataendelea kufuatiliwa kupitia provider iliyotumika wakati huo.</p>
+  {depositProvider === 'settlopay' && <p role="alert" className="mt-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm leading-relaxed text-destructive">SettloPay hutumia live API pekee. Miamala mipya inaweza kusogeza fedha halisi; hakuna sandbox.</p>}
+  <form className="mt-5 flex flex-col gap-4" onSubmit={saveProvider}>
           <label className="flex flex-col gap-2 text-sm font-semibold" htmlFor="deposit-provider">Provider ya deposit na ada ya withdrawal
             <select id="deposit-provider" value={depositProvider} onChange={(event) => setDepositProvider(event.target.value as DepositProvider)} disabled={isLoading || providerBusy} className="min-h-12 rounded-lg border border-border bg-background px-3 text-sm">
               <option value="noripesa">Noripesa</option>
               <option value="splashpay">SplashPay</option>
+              <option value="settlopay">SettloPay</option>
             </select>
           </label>
           <button type="submit" disabled={providerBusy || isLoading} className="min-h-12 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-60">{providerBusy ? 'Inahifadhi…' : 'Hifadhi provider'}</button>

@@ -41,8 +41,8 @@ export async function PATCH(request: NextRequest) {
   }
 
   if (body.depositProvider !== undefined) {
-    if (body.depositProvider !== 'noripesa' && body.depositProvider !== 'splashpay') {
-      return NextResponse.json({ error: 'Chagua Noripesa au SplashPay.' }, { status: 400 })
+    if (body.depositProvider !== 'noripesa' && body.depositProvider !== 'splashpay' && body.depositProvider !== 'settlopay') {
+      return NextResponse.json({ error: 'Chagua Noripesa, SplashPay au SettloPay.' }, { status: 400 })
     }
     const { error } = await saveSetting(admin, 'deposit_provider', body.depositProvider, user.id)
     if (error) return NextResponse.json({ error: 'Provider ya deposit haijahifadhiwa.' }, { status: 500 })

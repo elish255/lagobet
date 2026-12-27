@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { getSplashPayHeaders, SPLASHPAY_API_BASE_URL } from '@/lib/server/splashpay'
 import { getNoripesaHeaders, NORIPESA_API_BASE_URL } from '@/lib/server/noripesa'
+import { createSettloPayment, getSettloPayHeaders } from '@/lib/server/settlopay'
 import { isSameOriginJsonRequest } from '@/lib/server/request'
 import { getDepositProvider, getWithdrawalStages } from '@/lib/server/settings'
 
@@ -42,7 +43,11 @@ export async function POST(request: NextRequest) {
   const amount = Number(stages.tax.amount_tzs)
   if (!Number.isSafeInteger(amount) || amount <= 0) return NextResponse.json({ error: 'Ada ya huduma haijawekwa na Admin.' }, { status: 400 })
   const provider = await getDepositProvider(admin)
-  const headers = provider === 'noripesa' ? getNoripesaHeaders(idempotencyKey) : getSplashPayHeaders(idempotencyKey)
+  const headers = provider === 'noripesa'
+    ? getNoripesaHeaders(idempotencyKey)
+    : provider === 'settlopay'
+      ? getSettloPayHeaders(idempotencyKey)
+      : getSplashPayHeaders(idempotencyKey)
   if (!headers) return NextResponse.json({ error: 'Huduma ya malipo haipatikani kwa sasa.' }, { status: 503 })
 
   const { data: existing, error: lookupError } = await admin.from('lagobet_withdrawal_fee_payments')
@@ -50,14 +55,48 @@ export async function POST(request: NextRequest) {
   if (lookupError) return NextResponse.json({ error: 'Imeshindikana kuandaa malipo.' }, { status: 500 })
   if (existing) return NextResponse.json({ feePaymentId: existing.id, status: existing.status, reference: existing.provider_reference }, { status: 200 })
 
-  const reference = `LBF${Date.now()}${randomInt(0, 1_000_000).toString().padStart(6, '0')}`
+  const reference = provider === 'settlopay'
+    ? `ORD-${Date.now()}-${randomInt(0, 1_000_000).toString().padStart(6, '0')}`
+    : `LBF${Date.now()}${randomInt(0, 1_000_000).toString().padStart(6, '0')}`
   const { data: payment, error: insertError } = await admin.from('lagobet_withdrawal_fee_payments').insert({
     user_id: user.id, amount_tzs: amount, phone, provider, provider_reference: reference,
+    ...(provider === 'settlopay' ? { merchant_reference: reference } : {}),
     idempotency_key: idempotencyKey, status: 'pending',
   }).select('id').single()
   if (insertError || !payment) return NextResponse.json({ error: 'Imeshindikana kuandaa malipo.' }, { status: 500 })
 
   try {
+    if (provider === 'settlopay') {
+      const { response, payment: settloPayment } = await createSettloPayment({
+        amount,
+        phone,
+        merchantReference: reference,
+        description: `Lagobet withdrawal fee ${reference}`,
+        idempotencyKey,
+      })
+      if (!response.ok || !settloPayment?.id) {
+        if (response.status >= 400 && response.status < 500) {
+          await admin.from('lagobet_withdrawal_fee_payments').update({ status: 'failed', updated_at: new Date().toISOString() }).eq('id', payment.id).eq('status', 'pending')
+          return NextResponse.json({ error: 'Ombi la kulipa ada halikukubaliwa. Jaribu tena.' }, { status: 502 })
+        }
+        return NextResponse.json({ feePaymentId: payment.id, status: 'processing', reference }, { status: 202 })
+      }
+
+      const state = (settloPayment.state ?? '').toUpperCase()
+      const failed = ['BLOCKED', 'FAILED', 'EXPIRED', 'CANCELLED'].includes(state)
+      await admin.from('lagobet_withdrawal_fee_payments').update({
+        provider_reference: settloPayment.id,
+        merchant_reference: reference,
+        provider_status: state || null,
+        status: failed ? 'failed' : 'pending',
+        updated_at: new Date().toISOString(),
+      }).eq('id', payment.id)
+      if (settloPayment.merchant_reference !== reference || Number(settloPayment.amount?.value) !== amount || settloPayment.amount?.currency !== 'TZS') {
+        return NextResponse.json({ feePaymentId: payment.id, status: 'processing', reference }, { status: 202 })
+      }
+      return NextResponse.json({ feePaymentId: payment.id, status: failed ? 'failed' : 'processing', reference: settloPayment.ref ?? reference }, { status: 201 })
+    }
+
     const response = await fetch(provider === 'noripesa' ? `${NORIPESA_API_BASE_URL}/collect` : `${SPLASHPAY_API_BASE_URL}/payments/mobile-money`, {
       method: 'POST', headers,
       body: JSON.stringify(provider === 'noripesa' ? {
