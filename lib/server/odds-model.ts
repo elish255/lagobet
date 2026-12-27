@@ -1,4 +1,4 @@
-import type { OddsMarket } from '@/lib/markets'
+import { MAX_CORRECT_SCORE_ODDS, type OddsMarket } from '@/lib/markets'
 
 /**
  * Model odds for fixtures that have no bookmaker prices (ported from KEKABET).
@@ -22,7 +22,6 @@ const MAX_RESULT_ODDS = 15
 const MAX_OTHER_ODDS = 25
 const OVER_UNDER_LINES = [0.5, 1.5, 2.5, 3.5, 4.5]
 const CORRECT_SCORE_MAX_GOALS = 10
-const MAX_CORRECT_SCORE_ODDS = 1000
 
 const TEAM_TOTAL_LINES = [0.5, 1.5, 2.5]
 const EXACT_TOTAL_MAX = 6

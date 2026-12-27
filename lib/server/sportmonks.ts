@@ -1,3 +1,4 @@
+import { maxOddsForMarket } from '@/lib/markets'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export type FootballMarket = {
@@ -109,7 +110,8 @@ function normalizedOdds(odds: SportmonksOdds[] | undefined) {
     const marketName = odd.market?.name ?? odd.market?.developer_name ?? odd.name
     const outcome = String(odd.label ?? odd.value ?? '').trim()
     const value = Number(odd.value)
-    if (!marketId || !marketName || !outcome || !Number.isFinite(value) || value <= 1 || value > 1000) continue
+    const maxOdds = maxOddsForMarket({ market_id: Number(marketId), market_name: String(marketName ?? '') })
+    if (!marketId || !marketName || !outcome || !Number.isFinite(value) || value <= 1 || value > maxOdds) continue
     const key = `${marketId}:${outcome}`
     if (!markets.has(key)) markets.set(key, { market_id: marketId, market_name: marketName, outcome, odds: value })
   }

@@ -14,9 +14,8 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { DEFAULT_SUPABASE_REQUEST_DEADLINE_MS } from '@/lib/supabase/deadline-fetch'
 import { liveScoreOverrideFields } from '@/lib/live-scores'
-import { isListMarket } from '@/lib/markets'
+import { isFullTimeCorrectScoreMarket, isListMarket } from '@/lib/markets'
 
-const CORRECT_SCORE_MARKET_IDS = new Set([10, 31])
 const CORRECT_SCORE_NAME = /correct score|exact score|final score/i
 const MATCH_TIME_TOLERANCE_MS = 30 * 60 * 1000
 
@@ -33,7 +32,7 @@ function sameTeamName(left: string, right: string) {
 }
 
 function isCorrectScoreMarket(market: { market_id: number; market_name: string }) {
-  return CORRECT_SCORE_MARKET_IDS.has(market.market_id) || CORRECT_SCORE_NAME.test(market.market_name)
+  return CORRECT_SCORE_NAME.test(market.market_name)
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -123,7 +122,7 @@ async function refreshPreMatchScoreMarkets(events: (MatchWithMarkets & { status:
   const enrichedEvents = attachSupplementalMarkets(events, scoreEvents, modelOddsEventIds).map((event) => ({
     ...event,
     odds_markets: event.odds_markets.map((market) =>
-      market.market_id === 10 && market.market_name.toLocaleLowerCase().includes('correct score')
+      market.market_id === 10 && CORRECT_SCORE_NAME.test(market.market_name) && isFullTimeCorrectScoreMarket(market)
         ? { ...market, market_name: 'Correct Score' }
         : market,
     ),
@@ -221,12 +220,11 @@ async function buildSharedFeed() {
       const supplemented = attachSupplementalMarkets(footballEvents, supplementalFootballEvents, modelOddsEventIds)
       const eventsWithScoreEstimates = supplemented.map((event) => {
         const normalizedMarkets = event.odds_markets.map((market) =>
-          market.market_id === 10 && market.market_name.toLocaleLowerCase().includes('correct score')
+          market.market_id === 10 && CORRECT_SCORE_NAME.test(market.market_name) && isFullTimeCorrectScoreMarket(market)
             ? { ...market, market_name: 'Correct Score' }
             : market,
         )
         const eventWithNormalizedMarkets = { ...event, odds_markets: normalizedMarkets }
-        if (normalizedMarkets.some(isCorrectScoreMarket)) return eventWithNormalizedMarkets
         const resultMarkets = normalizedMarkets.filter((market) => market.market_id === 1)
         const resultOdds = (side: 'home' | 'draw' | 'away', team: string) => {
           const aliases = side === 'home' ? ['home', '1'] : side === 'draw' ? ['draw', 'x', 'tie'] : ['away', '2']
@@ -242,9 +240,9 @@ async function buildSharedFeed() {
           'home_score' in event && typeof event.home_score === 'number' ? event.home_score : 0,
           'away_score' in event && typeof event.away_score === 'number' ? event.away_score : 0,
         )
-        return estimatedMarkets.length > 0
-          ? { ...eventWithNormalizedMarkets, odds_markets: [...normalizedMarkets, ...estimatedMarkets] }
-          : eventWithNormalizedMarkets
+        if (estimatedMarkets.length === 0) return eventWithNormalizedMarkets
+        const retainedMarkets = normalizedMarkets.filter((market) => !isFullTimeCorrectScoreMarket(market))
+        return { ...eventWithNormalizedMarkets, odds_markets: [...retainedMarkets, ...estimatedMarkets] }
       })
       const updates = eventsWithScoreEstimates.flatMap((event) => {
         const currentMarkets = storedById.get(event.id)

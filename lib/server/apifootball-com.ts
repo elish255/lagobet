@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { unstable_cache } from 'next/cache'
+import { MAX_CORRECT_SCORE_ODDS } from '@/lib/markets'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export type FootballMarket = {
@@ -120,6 +121,12 @@ function parseOdds(value: unknown): number | null {
   return Number.isFinite(parsed) && parsed > 1 && parsed <= 1000 ? parsed : null
 }
 
+function parseCorrectScoreOdds(value: unknown): number | null {
+  if (value === null || value === undefined || String(value).trim() === '') return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed > 1 && parsed <= MAX_CORRECT_SCORE_ODDS ? parsed : null
+}
+
 function parseScore(value: unknown): number | null {
   if (value === null || value === undefined || String(value).trim() === '') return null
   const parsed = Number(value)
@@ -187,7 +194,7 @@ function liveOddsMarkets(odds: ApiFootballComLiveOdd[] | undefined): FootballMar
     if (item.suspended?.toLowerCase() === 'yes') continue
     const name = item.odd_name?.trim() ?? ''
     const type = item.type?.trim() ?? ''
-    const price = parseOdds(item.value)
+    const price = /correct score|exact score/i.test(name) ? parseCorrectScoreOdds(item.value) : parseOdds(item.value)
     if (!name || !type || !price) continue
 
     let marketId: number

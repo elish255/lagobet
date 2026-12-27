@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { unstable_cache } from 'next/cache'
+import { MAX_CORRECT_SCORE_ODDS } from '@/lib/markets'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export type StatsApiMatchTarget = {
@@ -200,7 +201,7 @@ function scoreMarkets(match: StatsApiMatch, response: StatsApiOddsResponse | nul
     const normalizedOutcome = outcome.replace(/\s/g, '').replace(/-/g, ':')
     if (!/^\d+:\d+$/.test(normalizedOutcome)) return []
     const odds = Number(price.last_seen ?? price.opening)
-    if (!Number.isFinite(odds) || odds <= 1 || odds > 1000) return []
+    if (!Number.isFinite(odds) || odds <= 1 || odds > MAX_CORRECT_SCORE_ODDS) return []
     return [{ market_id: CORRECT_SCORE_MARKET_ID, market_name: 'Correct Score', outcome: normalizedOutcome, odds }]
   })
   if (odds_markets.length === 0) return null

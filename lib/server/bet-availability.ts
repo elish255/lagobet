@@ -1,3 +1,4 @@
+import { maxOddsForMarket } from '@/lib/markets'
 import { isLockedLiveOutcome } from '@/lib/live-odds-lock'
 import type { createAdminClient } from '@/lib/supabase/admin'
 
@@ -38,7 +39,11 @@ function unavailableReason(event: EventAvailabilityRow | undefined, selection: B
   const markets: StoredMarket[] = Array.isArray(event.odds_markets) ? event.odds_markets : []
   const market = markets.find((item) => Number(item.market_id) === selection.market_id && item.outcome === selection.outcome)
   const odds = Number(market?.odds)
-  if (!market || !(odds > 1) || odds > 1000) return 'market'
+  const marketId = Number(market?.market_id)
+  const maxOdds = Number.isInteger(marketId)
+    ? maxOddsForMarket({ market_id: marketId, market_name: String(market?.market_name ?? '') })
+    : 1000
+  if (!market || !(odds > 1) || odds > maxOdds) return 'market'
 
   const locked = isLockedLiveOutcome(
     { status: event.status, home_score: homeScore, away_score: awayScore },

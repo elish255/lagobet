@@ -92,6 +92,90 @@ function OutcomeButton({ market, label, selected, locked, movement, onToggle }: 
   )
 }
 
+type CorrectScoreGridProps = {
+  id: string
+  match: LiveMatch
+  markets: OddsMarket[]
+  isSelected: (market: OddsMarket) => boolean
+  isLocked: (market: OddsMarket) => boolean
+  movementOf: (market: OddsMarket) => OddsMovement | undefined
+  onToggle: (market: OddsMarket) => void
+}
+
+function CorrectScoreColumns({ id, match, markets, isSelected, isLocked, movementOf, onToggle }: CorrectScoreGridProps) {
+  const homeWins: OddsMarket[] = []
+  const draws: OddsMarket[] = []
+  const awayWins: OddsMarket[] = []
+  const other: OddsMarket[] = []
+
+  for (const market of markets) {
+    const score = /^(\d+)\s*:\s*(\d+)$/.exec(market.outcome.trim())
+    if (!score) {
+      other.push(market)
+      continue
+    }
+    const home = Number(score[1])
+    const away = Number(score[2])
+    if (home > away) homeWins.push(market)
+    else if (home === away) draws.push(market)
+    else awayWins.push(market)
+  }
+
+  const compareScores = (left: OddsMarket, right: OddsMarket, primary: 'home' | 'away') => {
+    const leftScore = /^(\d+)\s*:\s*(\d+)$/.exec(left.outcome.trim())!
+    const rightScore = /^(\d+)\s*:\s*(\d+)$/.exec(right.outcome.trim())!
+    const leftHome = Number(leftScore[1])
+    const leftAway = Number(leftScore[2])
+    const rightHome = Number(rightScore[1])
+    const rightAway = Number(rightScore[2])
+    return primary === 'away'
+      ? leftAway - rightAway || leftHome - rightHome
+      : leftHome - rightHome || leftAway - rightAway
+  }
+
+  homeWins.sort((left, right) => compareScores(left, right, 'away'))
+  draws.sort((left, right) => compareScores(left, right, 'home'))
+  awayWins.sort((left, right) => compareScores(left, right, 'home'))
+
+  const columns = [
+    { label: match.home_team, outcomes: homeWins },
+    { label: 'Sare', outcomes: draws },
+    { label: match.away_team, outcomes: awayWins },
+  ]
+  const renderOutcome = (market: OddsMarket) => {
+    const selected = isSelected(market)
+    const locked = isLocked(market)
+    return (
+      <button
+        key={`${market.market_id}:${market.outcome}`}
+        type="button"
+        disabled={locked}
+        aria-pressed={selected}
+        aria-label={`${market.market_name}: ${outcomeLabel(market.outcome, match)}, odds ${market.odds.toFixed(2)}`}
+        onClick={() => onToggle(market)}
+        className={`flex min-h-12 min-w-0 items-center justify-between gap-1.5 border px-2 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-odds-selected bg-odds-selected text-on-media' : 'border-border bg-odds-cell text-odds-ink hover:brightness-95'}`}
+      >
+        <span className={`truncate text-xs font-semibold leading-none ${selected ? 'text-primary-foreground' : 'text-muted-foreground'}`}>{market.outcome}</span>
+        <span className="shrink-0 font-mono text-xs font-bold leading-none">
+          {locked ? <Lock size={13} aria-hidden="true" /> : <OddsValue odds={market.odds} movement={movementOf(market)} selected={selected} />}
+        </span>
+      </button>
+    )
+  }
+
+  return (
+    <div id={id} className="grid grid-cols-3 gap-2 border-t border-border p-2">
+      {columns.map((column) => (
+        <section key={column.label} className="min-w-0">
+          <h4 className="mb-2 truncate px-1 text-center text-[10px] font-bold uppercase tracking-wide text-muted-foreground" title={column.label}>{column.label}</h4>
+          <div className="flex flex-col gap-1.5">{column.outcomes.map(renderOutcome)}</div>
+        </section>
+      ))}
+      {other.length > 0 && <div className="col-span-3 grid gap-1.5 border-t border-border pt-2">{other.map(renderOutcome)}</div>}
+    </div>
+  )
+}
+
 export default function LiveMatchView({ match, isLive, minuteLabel, kickoffLabel, markets, loading, loadError, onRetry, isSelected, isLocked, movementOf, onToggle, onBack }: Props) {
   const [category, setCategory] = useState('all')
   const [query, setQuery] = useState('')
@@ -194,7 +278,9 @@ export default function LiveMatchView({ match, isLive, minuteLabel, kickoffLabel
                       <ChevronDown size={16} aria-hidden="true" className={`shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />
                     </button>
                   </h3>
-                  {open && (
+                  {open && (matchesMarketCategory('score', groupMarkets[0]) ? (
+                    <CorrectScoreColumns id={panelId} match={match} markets={groupMarkets} isSelected={isSelected} isLocked={isLocked} movementOf={movementOf} onToggle={onToggle} />
+                  ) : (
                     <div id={panelId} className={`grid gap-1.5 border-t border-border p-2 ${columnsFor(groupMarkets)}`}>
                       {groupMarkets.map((market) => (
                         <OutcomeButton
@@ -208,7 +294,7 @@ export default function LiveMatchView({ match, isLive, minuteLabel, kickoffLabel
                         />
                       ))}
                     </div>
-                  )}
+                  ))}
                 </section>
               )
             })}
