@@ -21,8 +21,8 @@ const MIN_ODDS = 1.03
 const MAX_RESULT_ODDS = 15
 const MAX_OTHER_ODDS = 25
 const OVER_UNDER_LINES = [0.5, 1.5, 2.5, 3.5, 4.5]
-const CORRECT_SCORE_MAX_GOALS = 4
-const MAX_CORRECT_SCORE_ODDS = 100
+const CORRECT_SCORE_MAX_GOALS = 10
+const MAX_CORRECT_SCORE_ODDS = 1000
 
 const TEAM_TOTAL_LINES = [0.5, 1.5, 2.5]
 const EXACT_TOTAL_MAX = 6
@@ -56,10 +56,12 @@ function sumGrid(grid: number[][], include: (home: number, away: number) => bool
   return probability
 }
 
-function price(probability: number, margin: number, maxOdds: number) {
+function price(probability: number, margin: number, maxOdds: number, capAtMaximum = false) {
   if (!(probability > 0)) return null
   const odds = Math.floor((1 / (probability * (1 + margin))) * 100) / 100
-  return odds >= MIN_ODDS && odds <= maxOdds ? odds : null
+  if (odds < MIN_ODDS) return null
+  if (odds > maxOdds) return capAtMaximum ? maxOdds : null
+  return odds
 }
 
 export function expectedGoals(table: LeagueTableRow[], homeTeamId: number, awayTeamId: number) {
@@ -141,7 +143,7 @@ export function buildEstimatedCorrectScoreMarkets(
   const markets: OddsMarket[] = []
   for (let home = 0; home <= CORRECT_SCORE_MAX_GOALS; home++) {
     for (let away = 0; away <= CORRECT_SCORE_MAX_GOALS; away++) {
-      const odds = price(grid[home][away], MARGIN.correctScore, MAX_CORRECT_SCORE_ODDS)
+      const odds = price(grid[home][away], MARGIN.correctScore, MAX_CORRECT_SCORE_ODDS, true)
       if (odds) markets.push({
         market_id: 10,
         market_name: 'Correct Score',
@@ -161,8 +163,8 @@ export function buildModelMarkets(homeGoals: number, awayGoals: number): OddsMar
   const bothScore = sumGrid(grid, (home, away) => home > 0 && away > 0)
 
   const markets: OddsMarket[] = []
-  const add = (marketId: number, marketName: string, outcome: string, probability: number, margin: number, maxOdds = MAX_OTHER_ODDS) => {
-    const odds = price(probability, margin, maxOdds)
+  const add = (marketId: number, marketName: string, outcome: string, probability: number, margin: number, maxOdds = MAX_OTHER_ODDS, capAtMaximum = false) => {
+    const odds = price(probability, margin, maxOdds, capAtMaximum)
     if (odds) markets.push({ market_id: marketId, market_name: marketName, outcome, odds })
   }
 
@@ -183,7 +185,7 @@ export function buildModelMarkets(homeGoals: number, awayGoals: number): OddsMar
   }
   for (let home = 0; home <= CORRECT_SCORE_MAX_GOALS; home++) {
     for (let away = 0; away <= CORRECT_SCORE_MAX_GOALS; away++) {
-      add(10, 'Correct Score', `${home}:${away}`, grid[home][away], MARGIN.correctScore, MAX_CORRECT_SCORE_ODDS)
+      add(10, 'Correct Score', `${home}:${away}`, grid[home][away], MARGIN.correctScore, MAX_CORRECT_SCORE_ODDS, true)
     }
   }
 
