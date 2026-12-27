@@ -385,7 +385,7 @@ function BetDetail({
                     <dt className="text-right text-ticket-ink/50">Market:</dt>
                     <dd>{selection.marketName}</dd>
                     <dt className="text-right text-ticket-ink/50">Outcome:</dt>
-                    <dd>{selection.outcome}</dd>
+                    <dd>{selection.score ? formatScore(selection.score) : 'Pending'}</dd>
                   </dl>
                 </div>
                 {isOneUp && result === 'won' && (
