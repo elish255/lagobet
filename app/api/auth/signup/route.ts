@@ -5,6 +5,7 @@ import { normalizeTanzaniaPhone } from '@/lib/phone'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient as createSessionClient } from '@/lib/supabase/server'
 import { withRequestDeadline } from '@/lib/request-deadline'
+import { sendSpringTechSms } from '@/lib/server/springtech'
 
 const jsonError = (error: string, status: number, code?: string) =>
   NextResponse.json({ error, ...(code ? { code } : {}) }, { status })
@@ -32,7 +33,7 @@ async function establishSession(phone: string, password: string, created: boolea
 export async function POST(request: NextRequest) {
   if (!isSameOriginJsonRequest(request)) return jsonError('Ombi batili.', 403)
 
-  let body: { phone?: unknown; fullName?: unknown; password?: unknown; adultConfirmed?: unknown; referralCode?: unknown }
+  let body: { phone?: unknown; fullName?: unknown; password?: unknown; adultConfirmed?: unknown; referralCode?: unknown; smsMarketingConsent?: unknown }
   try {
     body = await request.json()
   } catch {
@@ -99,6 +100,33 @@ export async function POST(request: NextRequest) {
     const { error: rollbackError } = await admin.auth.admin.deleteUser(created.user.id).catch(() => ({ error: true }))
     if (rollbackError) return jsonError('Usajili haujakamilika. Hali ya akaunti haijathibitishwa; usitume usajili mwingine moja kwa moja.', 503, 'SIGNUP_UNCERTAIN')
     return jsonError('Msimbo wa rufaa haupo au umefungwa. Hakuna akaunti iliyoundwa.', 400)
+  }
+
+  const smsConsentAt = body.smsMarketingConsent === true ? new Date().toISOString() : null
+  const { data: smsPreference, error: smsPreferenceError } = await admin
+    .from('lagobet_profiles')
+    .update({
+      sms_opt_out: smsConsentAt === null,
+      sms_opt_out_at: smsConsentAt === null ? new Date().toISOString() : null,
+      sms_marketing_consent_at: smsConsentAt,
+    })
+    .eq('user_id', created.user.id)
+    .select('user_id')
+    .maybeSingle()
+
+  if (smsPreferenceError || !smsPreference) {
+    console.warn('[signup-sms] preference_save_failed')
+  } else if (smsConsentAt) {
+    try {
+      const delivered = await sendSpringTechSms(
+        phone.e164,
+        'HONGERA Usajili Wa Lagobet Umekamilika Deposit kuanzia 50,000 upate Bonus Hadi Laki 5 yani 500,000 Hapo hapo.',
+        request.nextUrl.origin,
+      )
+      if (!delivered) console.warn('[signup-sms] delivery_failed')
+    } catch {
+      console.warn('[signup-sms] delivery_failed')
+    }
   }
 
   return establishSession(phone.e164, password, true)

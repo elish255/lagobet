@@ -52,6 +52,7 @@ export default function AuthForm({
   const [otp, setOtp] = useState('')
   const [referralCode, setReferralCode] = useState('')
   const [adultConfirmed, setAdultConfirmed] = useState(false)
+  const [smsMarketingConsent, setSmsMarketingConsent] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [recoveryHint, setRecoveryHint] = useState(false)
@@ -115,6 +116,7 @@ export default function AuthForm({
             password,
             adultConfirmed,
             referralCode,
+            smsMarketingConsent,
           }),
         })
         const result = await response.json()
@@ -239,10 +241,16 @@ export default function AuthForm({
             <input id="otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-center font-mono text-lg tracking-[0.35em]" />
           </div>}
 
-          {isSignup && <label className="flex items-start gap-3 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">
-            <input type="checkbox" checked={adultConfirmed} onChange={(event) => setAdultConfirmed(event.target.checked)} className="mt-1 size-4 accent-primary" />
-            <span>Nathibitisha kuwa nina umri wa miaka 18 au zaidi.</span>
-          </label>}
+          {isSignup && <>
+            <label className="flex items-start gap-3 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">
+              <input type="checkbox" checked={adultConfirmed} onChange={(event) => setAdultConfirmed(event.target.checked)} className="mt-1 size-4 accent-primary" />
+              <span>Nathibitisha kuwa nina umri wa miaka 18 au zaidi.</span>
+            </label>
+            <label className="flex items-start gap-3 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">
+              <input type="checkbox" checked={smsMarketingConsent} onChange={(event) => setSmsMarketingConsent(event.target.checked)} className="mt-1 size-4 accent-primary" />
+              <span>Nakubali kupokea SMS za ofa za LAGOBET, ikiwemo ujumbe wa bonasi. Ninaweza kujiondoa kupitia mipangilio ya akaunti.</span>
+            </label>
+          </>}
 
           {message && <div role="status" aria-live="polite" className="rounded-lg border border-border bg-background px-3 py-2 text-sm leading-relaxed">
             <p>{message}</p>

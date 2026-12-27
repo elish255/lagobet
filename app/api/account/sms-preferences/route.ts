@@ -18,9 +18,14 @@ export async function PATCH(request: NextRequest) {
   if (typeof body.optOut !== 'boolean') return NextResponse.json({ error: 'Chaguo la SMS si sahihi.' }, { status: 400 })
 
   const optOut = body.optOut
+  const changedAt = new Date().toISOString()
   const { data, error } = await createAdminClient()
     .from('lagobet_profiles')
-    .update({ sms_opt_out: optOut, sms_opt_out_at: optOut ? new Date().toISOString() : null })
+    .update({
+      sms_opt_out: optOut,
+      sms_opt_out_at: optOut ? changedAt : null,
+      sms_marketing_consent_at: optOut ? null : changedAt,
+    })
     .eq('user_id', user.id)
     .select('sms_opt_out')
     .maybeSingle()
