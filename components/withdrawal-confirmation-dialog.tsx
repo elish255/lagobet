@@ -70,6 +70,13 @@ export default function WithdrawalConfirmationDialog({
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 bg-foreground/45 backdrop-blur-sm transition-opacity duration-200 data-starting-style:opacity-0 data-ending-style:opacity-0" />
         <Dialog.Popup className="fixed left-1/2 top-1/2 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col overflow-y-auto rounded-2xl border border-border bg-card text-card-foreground shadow-2xl outline-none transition duration-200 data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0">
+          {confirmation.status === 'paid' ? <div className="flex flex-col items-center px-6 py-8 text-center sm:px-8 sm:py-10">
+            <div className="grid size-20 place-items-center rounded-full bg-primary/10 text-primary"><CheckCircle2 aria-hidden="true" size={40} /></div>
+            <Dialog.Title className="mt-6 text-2xl font-black tracking-tight">Fedha zimetumwa!</Dialog.Title>
+            <p className="mt-2 text-4xl font-black tracking-tight tabular-nums text-primary">{formatMoney(confirmation.amount)}</p>
+            <Dialog.Description className="mt-4 max-w-sm text-base leading-relaxed text-muted-foreground">Fedha zako zimetumwa kwenye akaunti yako kwa mafanikio.</Dialog.Description>
+            <Dialog.Close type="button" className="mt-7 min-h-14 w-full rounded-xl bg-primary px-5 text-base font-black text-primary-foreground transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Done</Dialog.Close>
+          </div> : <>
           <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-5 sm:px-6">
             <div className="flex min-w-0 items-start gap-3">
               <div className="grid size-12 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
@@ -132,6 +139,7 @@ export default function WithdrawalConfirmationDialog({
               {confirmation.status === 'pending_admin' && <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Kiasi kimetengwa kwenye pochi yako.</p>}
             </div>
           </div>
+          </>}
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

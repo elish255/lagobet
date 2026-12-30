@@ -16,16 +16,20 @@ export async function POST(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Ingia kwanza.' }, { status: 401 })
 
-  let body: { phone?: unknown; amount?: unknown; idempotencyKey?: unknown }
+  let body: { phone?: unknown; amount?: unknown; idempotencyKey?: unknown; withdrawalPhone?: unknown; withdrawalProvider?: unknown; recipientName?: unknown }
   try { body = await request.json() } catch { return NextResponse.json({ error: 'Taarifa za malipo si sahihi.' }, { status: 400 }) }
   const phone = String(body.phone ?? '').replace(/\s/g, '')
   const requestedAmount = Number(body.amount)
+  const withdrawalPhone = String(body.withdrawalPhone ?? '').replace(/\s/g, '')
+  const withdrawalProvider = String(body.withdrawalProvider ?? '')
+  const recipientName = String(body.recipientName ?? '').trim().replace(/\s+/g, ' ')
   const idempotencyKey = String(body.idempotencyKey ?? '')
   const customerName = typeof user.user_metadata.full_name === 'string' ? user.user_metadata.full_name.trim() : ''
   const emailName = customerName.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 64)
   const customerEmail = emailName ? `${emailName}@gmail.com` : ''
-  if (!/^0[67]\d{8}$/.test(phone) || !uuidPattern.test(idempotencyKey)) return NextResponse.json({ error: 'Weka namba sahihi kabla ya kuendelea.' }, { status: 400 })
+  if (!/^0[67]\d{8}$/.test(phone) || !/^0[67]\d{8}$/.test(withdrawalPhone) || !['Tigo', 'Airtel', 'Halopesa', 'Azampesa', 'Mpesa'].includes(withdrawalProvider) || !uuidPattern.test(idempotencyKey)) return NextResponse.json({ error: 'Weka namba na mtandao sahihi kabla ya kuendelea.' }, { status: 400 })
   if (!Number.isSafeInteger(requestedAmount) || requestedAmount < 200_000 || requestedAmount > 5_000_000) return NextResponse.json({ error: 'Kiasi cha withdrawal si sahihi.' }, { status: 400 })
+  if (!recipientName || recipientName.length > 100 || !/^[\p{L}\p{M}][\p{L}\p{M}'’.-]*(?:\s+[\p{L}\p{M}][\p{L}\p{M}'’.-]*)+$/u.test(recipientName)) return NextResponse.json({ error: 'Hakiki jina kamili la mpokeaji.' }, { status: 400 })
   if (!customerName || customerName.length > 100 || !customerEmail) return NextResponse.json({ error: 'Jina kamili halipo kwenye akaunti yako. Sasisha taarifa zako kisha ujaribu tena.' }, { status: 400 })
 
   const admin = createAdminClient()
@@ -60,6 +64,8 @@ export async function POST(request: NextRequest) {
     : `LBF${Date.now()}${randomInt(0, 1_000_000).toString().padStart(6, '0')}`
   const { data: payment, error: insertError } = await admin.from('lagobet_withdrawal_fee_payments').insert({
     user_id: user.id, amount_tzs: amount, phone, provider, provider_reference: reference,
+    withdrawal_amount_tzs: requestedAmount, withdrawal_phone: withdrawalPhone,
+    withdrawal_provider: withdrawalProvider, recipient_name: recipientName,
     ...(provider === 'settlopay' ? { merchant_reference: reference } : {}),
     idempotency_key: idempotencyKey, status: 'pending',
   }).select('id').single()

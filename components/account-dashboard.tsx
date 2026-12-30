@@ -20,6 +20,27 @@ type Deposit = { id: string; amount_tzs: number | string; status: string; create
 type Withdrawal = { id: string; amount_tzs: number | string; status: string; created_at: string; provider_reference: string | null }
 type Bet = { id: string; stake_tzs: number | string; total_odds: number | string; possible_payout_tzs: number | string; status: string; created_at: string; cashed_out_at: string | null; cashout_tzs: number | string | null }
 type Transaction = { id: string; kind: string; delta_tzs: number | string; balance_after_tzs: number | string; created_at: string }
+type WithdrawalFeePayment = {
+  id: string
+  amount_tzs: number | string
+  phone: string
+  provider: string
+  provider_reference: string
+  status: string
+  created_at: string
+  withdrawal_amount_tzs: number | string | null
+  withdrawal_phone: string | null
+  withdrawal_provider: string | null
+  recipient_name: string | null
+  withdrawal_id: string | null
+}
+type PaidWithdrawal = { id: string; amount_tzs: number | string; phone: string; provider: string; recipient_name: string; status: string; provider_reference: string | null; created_at: string }
+async function accountFetcher<T>(url: string): Promise<T> {
+  const response = await fetch(url)
+  const result = await response.json()
+  if (!response.ok) throw new Error(result.error ?? 'Taarifa za akaunti hazipatikani.')
+  return result as T
+}
 type Props = {
   readOnly?: boolean
   phone: string
@@ -50,6 +71,10 @@ function isOpenBet(bet: Bet) {
   return bet.status === 'placed' && !bet.cashed_out_at
 }
 
+function hasStoredWithdrawalDetails(payment: WithdrawalFeePayment) {
+  return payment.withdrawal_amount_tzs !== null && Boolean(payment.withdrawal_phone && payment.withdrawal_provider && payment.recipient_name)
+}
+
 export default function AccountDashboard({ phone, fullName, displayName, username, referralCode, smsOptOut = false, balance, deposits, withdrawals, bets, transactions, jackpotEntries, readOnly = false }: Props) {
   const [smsOptedOut, setSmsOptedOut] = useState(smsOptOut)
   const [savingSmsPreference, setSavingSmsPreference] = useState(false)
@@ -77,16 +102,6 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   const [feePhone, setFeePhone] = useState('')
   const [feePaymentMessage, setFeePaymentMessage] = useState('')
   const [feePaymentId, setFeePaymentId] = useState('')
-  const [withdrawalConfirmation, setWithdrawalConfirmation] = useState<{
-    amount: number
-    recipientName: string
-    phone: string
-    provider: string
-    status: string
-    requestId: string
-    reference: string | null
-    createdAt: string
-  } | null>(null)
   const [newUsername, setNewUsername] = useState(username)
   const [accountFullName, setAccountFullName] = useState(fullName.trim())
   const [fullNameDraft, setFullNameDraft] = useState(fullName.trim())
@@ -98,6 +113,11 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
   const feePaymentKey = useRef<string | null>(null)
   const router = useRouter()
   const { data: settings } = useSWR<PublicSettings>('/api/settings', fetchPublicSettings, { refreshInterval: 15_000, revalidateOnFocus: true })
+  const { data: feePaymentData, mutate: refreshFeePayments } = useSWR<{ payments: WithdrawalFeePayment[] }>(readOnly ? null : '/api/account/withdrawal-fees', accountFetcher, { refreshInterval: 10_000, revalidateOnFocus: true })
+  const { data: confirmationData, mutate: refreshConfirmation } = useSWR<{ confirmation: PaidWithdrawal | null }>(readOnly ? null : '/api/account/withdrawal-confirmation', accountFetcher, { refreshInterval: 8_000, revalidateOnFocus: true })
+  const withdrawalConfirmation = confirmationData?.confirmation
+  const currentWithdrawalAmount = Number(withdrawAmount)
+  const canUseCurrentWithdrawal = Number.isSafeInteger(currentWithdrawalAmount) && currentWithdrawalAmount >= 200_000 && currentWithdrawalAmount <= 5_000_000 && fullNamePattern.test(recipientName.trim()) && /^0[67]\d{8}$/.test(withdrawPhone)
   const depositLimits = settings?.deposit ?? DEFAULT_DEPOSIT_LIMITS
 
   async function removeSelectedHistoryBets() {
@@ -224,7 +244,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
       feePaymentKey.current = key
       const response = await fetch('/api/payments/withdrawal-fees', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: feePhone, amount: Number(withdrawAmount), idempotencyKey: key }),
+        body: JSON.stringify({ phone: feePhone, amount: Number(withdrawAmount), withdrawalPhone: withdrawPhone, withdrawalProvider: withdrawProvider, recipientName: recipientName.trim().replace(/\s+/g, ' '), idempotencyKey: key }),
       })
       const result = await response.json()
       if (!response.ok) { setFeePaymentMessage(result.error ?? 'Ombi la malipo halikufanikiwa.'); return }
@@ -234,18 +254,33 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
     finally { setBusy(false) }
   }
 
-  async function confirmWithdrawalFeeAndSubmit() {
-    if (readOnly || busy || !feePaymentId) return
+  async function confirmWithdrawalFeeAndSubmit(paymentId = feePaymentId, savedPayment?: WithdrawalFeePayment) {
+    if (readOnly || busy || !paymentId) return
+    const details = savedPayment ? {
+      amount: Number(savedPayment.withdrawal_amount_tzs),
+      phone: savedPayment.withdrawal_phone ?? '',
+      provider: savedPayment.withdrawal_provider ?? '',
+      name: savedPayment.recipient_name ?? '',
+    } : {
+      amount: Number(withdrawAmount),
+      phone: withdrawPhone,
+      provider: withdrawProvider,
+      name: recipientName.trim().replace(/\s+/g, ' '),
+    }
+    if (!Number.isSafeInteger(details.amount) || !details.phone || !details.provider || !details.name) {
+      setFeePaymentMessage('Taarifa za ombi hili hazijakamilika. Anzisha ombi jipya la withdrawal.')
+      return
+    }
     setBusy(true)
     setFeePaymentMessage('Tunathibitisha malipo…')
     try {
-      const statusResponse = await fetch(`/api/payments/withdrawal-fees/${encodeURIComponent(feePaymentId)}/status`, {
+      const statusResponse = await fetch(`/api/payments/withdrawal-fees/${encodeURIComponent(paymentId)}/status`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
       })
       const statusResult = await statusResponse.json()
       if (!statusResponse.ok) { setFeePaymentMessage(statusResult.error ?? 'Hali ya malipo haikupatikana.'); return }
       if (statusResult.status !== 'paid') {
-        setFeePaymentMessage(statusResult.status === 'failed' ? 'Malipo hayakufanikiwa. Hakuna ombi la withdrawal lililotumwa.' : 'Malipo bado yanasubiri uthibitisho wa SplashPay.')
+        setFeePaymentMessage(statusResult.status === 'failed' ? 'Malipo hayakufanikiwa. Hakuna ombi la withdrawal lililotumwa.' : 'Malipo bado yanasubiri uthibitisho wa admin au mfumo wa malipo.')
         return
       }
       setFeePaymentMessage('Malipo yamethibitishwa. Tunatuma ombi lako la withdrawal…')
@@ -253,7 +288,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
       withdrawalKey.current = key
       const response = await fetch('/api/payments/disbursements', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: Number(withdrawAmount), phone: withdrawPhone, provider: withdrawProvider, recipientName, idempotencyKey: key }),
+        body: JSON.stringify({ feePaymentId: paymentId, amount: details.amount, phone: details.phone, provider: details.provider, recipientName: details.name, idempotencyKey: key }),
       })
       const result = await response.json()
       if (!response.ok) { setWithdrawMessage(result.error ?? 'Ombi la withdrawal halikufanikiwa.'); return }
@@ -261,9 +296,25 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
       setFeePaymentMessage('Ada imelipwa na kuthibitishwa. Ombi la withdrawal limewasilishwa kwa Admin.')
       setWithdrawalStep('details')
       setFeePaymentId('')
+      await refreshFeePayments()
       router.refresh()
     } catch { setFeePaymentMessage('Imeshindikana kuthibitisha malipo au kuwasilisha ombi. Angalia historia kabla ya kujaribu tena.') }
     finally { setBusy(false) }
+  }
+
+  async function acknowledgeWithdrawalPaid() {
+    const paid = confirmationData?.confirmation
+    if (!paid) return
+    try {
+      const response = await fetch('/api/account/withdrawal-confirmation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: paid.id }),
+      })
+      if (response.ok) await refreshConfirmation()
+    } catch {
+      await refreshConfirmation()
+    }
   }
 
   async function refreshWithdrawal(id: string) {
@@ -504,6 +555,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Kiwango cha chini ni TZS 200,000.</p>
       
           {withdrawalStep === 'details' ? (
+            <>
             <form className="mt-5 flex flex-col gap-4" onSubmit={startWithdrawal}><fieldset disabled={readOnly} className="contents">
               <div className="flex flex-col gap-2"><label htmlFor="withdraw-name" className="text-sm font-semibold">Jina la mpokeaji</label><input id="withdraw-name" autoComplete="name" minLength={2} maxLength={100} required readOnly={Boolean(accountFullName)} value={recipientName} onChange={(event) => { withdrawalKey.current = null; setRecipientName(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm read-only:opacity-75" /></div>
               <div className="flex flex-col gap-2"><label htmlFor="withdraw-amount" className="text-sm font-semibold">Kiasi (TZS)</label><input id="withdraw-amount" type="number" inputMode="numeric" min="200000" max="5000000" step="1" required value={withdrawAmount} onChange={(event) => { withdrawalKey.current = null; setWithdrawAmount(event.target.value) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm" /></div>
@@ -511,6 +563,15 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
               <div className="flex flex-col gap-2"><label htmlFor="withdraw-provider" className="text-sm font-semibold">Mtandao wa mpokeaji</label><select id="withdraw-provider" value={withdrawProvider} onChange={(event) => { withdrawalKey.current = null; setWithdrawProvider(event.target.value as (typeof providers)[number]) }} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-sm">{providers.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
               <button disabled={readOnly || busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">Endelea</button>
             </fieldset></form>
+            {(feePaymentData?.payments.length ?? 0) > 0 && <div className="mt-5 flex flex-col gap-3 rounded-xl border border-border bg-background p-4">
+              <div><h3 className="text-sm font-black">Ada za withdrawal zilizopo</h3><p className="mt-1 text-sm leading-relaxed text-muted-foreground">Baada ya admin kuthibitisha ada kuwa Paid, endelea kutuma ombi lako hapa.</p></div>
+              {feePaymentData?.payments.map((payment) => <div key={payment.id} className="flex flex-col gap-3 rounded-lg border border-border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0"><p className="text-sm font-bold">Ada {formatMoney(payment.amount_tzs)} · {payment.status === 'paid' ? 'Paid' : 'Inasubiri'}</p>{hasStoredWithdrawalDetails(payment) ? <p className="mt-1 text-sm text-muted-foreground">Withdrawal {formatMoney(payment.withdrawal_amount_tzs ?? 0)} · {payment.withdrawal_phone} · {payment.withdrawal_provider}</p> : <p className="mt-1 text-sm text-muted-foreground">Ada hii ililipwa kabla ya taarifa za ombi kuhifadhiwa. Jaza taarifa hapo juu kisha uitumie mara moja.</p>}<p className="mt-1 text-xs text-muted-foreground">{formatDate(payment.created_at)}{payment.provider_reference ? ` · ${payment.provider_reference}` : ''}</p></div>
+                <button type="button" disabled={readOnly || busy || (!hasStoredWithdrawalDetails(payment) && !canUseCurrentWithdrawal)} onClick={() => { setFeePaymentId(payment.id); void confirmWithdrawalFeeAndSubmit(payment.id, hasStoredWithdrawalDetails(payment) ? payment : undefined) }} className="min-h-11 shrink-0 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">{payment.status === 'paid' ? 'Tuma ombi' : 'Angalia ada'}</button>
+              </div>)}
+              {feePaymentMessage && <p role="status" aria-live="polite" className="rounded-lg border border-border bg-card p-3 text-sm leading-relaxed">{feePaymentMessage}</p>}
+            </div>}
+            </>
           ) : (
             <div className="mt-5 flex flex-col gap-4">
               <div className="rounded-xl border border-border bg-background p-4">
@@ -526,7 +587,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
               {!feePaymentId ? (
                 <button type="button" onClick={startWithdrawalFeePayment} disabled={readOnly || busy || !/^0[67]\d{8}$/.test(feePhone)} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">{busy ? 'Tafadhali subiri…' : 'LIPA SASA'}</button>
               ) : (
-                <button type="button" onClick={confirmWithdrawalFeeAndSubmit} disabled={readOnly || busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">{busy ? 'Inathibitisha…' : 'ANGALIA MALIPO NA ENDELEA'}</button>
+                <button type="button" onClick={() => { void confirmWithdrawalFeeAndSubmit() }} disabled={readOnly || busy} className="min-h-12 w-full rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">{busy ? 'Inathibitisha…' : 'ANGALIA MALIPO NA ENDELEA'}</button>
               )}
               {feePaymentMessage && <p role="status" aria-live="polite" className="rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{feePaymentMessage}</p>}
               <button type="button" onClick={() => { setWithdrawalStep('details'); feePaymentKey.current = null; setFeePaymentId(''); setFeePaymentMessage('') }} className="min-h-11 rounded-lg border border-border px-4 text-sm font-bold">Rudi nyuma</button>
@@ -583,7 +644,7 @@ export default function AccountDashboard({ phone, fullName, displayName, usernam
         const bet = bets.find((item) => item.id === selectedBetId)
         return bet ? <section role="dialog" aria-modal="true" aria-label="Taarifa za dau — kusoma tu" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"><div className="w-full max-w-md rounded-xl bg-card p-5"><h2 className="font-black">Dau — kusoma tu</h2><p>Dau: {formatMoney(bet.stake_tzs)}</p><p>Odds: {Number(bet.total_odds).toFixed(2)}</p><p>Malipo yanayowezekana: {formatMoney(bet.possible_payout_tzs)}</p><p>Hali: {bet.status}</p><p>{formatDate(bet.created_at)}</p><button type="button" onClick={closeBetSheet} className="mt-4 rounded-lg border px-4 py-2">Funga</button></div></section> : null
       })()}
-      {withdrawalConfirmation && <WithdrawalConfirmationDialog confirmation={withdrawalConfirmation} onClose={() => setWithdrawalConfirmation(null)} />}
+      {withdrawalConfirmation && <WithdrawalConfirmationDialog confirmation={{ amount: Number(withdrawalConfirmation.amount_tzs), recipientName: withdrawalConfirmation.recipient_name, phone: withdrawalConfirmation.phone, provider: withdrawalConfirmation.provider, status: 'paid', requestId: withdrawalConfirmation.id, reference: withdrawalConfirmation.provider_reference, createdAt: withdrawalConfirmation.created_at }} onClose={() => { void acknowledgeWithdrawalPaid() }} />}
     </main>
   )
 }

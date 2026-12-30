@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Ingia kwanza.' }, { status: 401 })
 
-  let body: { amount?: unknown; phone?: unknown; provider?: unknown; recipientName?: unknown; idempotencyKey?: unknown }
+  let body: { amount?: unknown; phone?: unknown; provider?: unknown; recipientName?: unknown; idempotencyKey?: unknown; feePaymentId?: unknown }
   try {
     body = await request.json()
   } catch {
@@ -22,14 +22,16 @@ export async function POST(request: NextRequest) {
   const amount = Number(body.amount)
   const phone = String(body.phone ?? '').replace(/\s/g, '')
   const provider = String(body.provider ?? '')
-  const registeredFullName = typeof user.user_metadata.full_name === 'string' ? user.user_metadata.full_name.trim().replace(/\s+/g, ' ') : ''
-  const recipientName = registeredFullName || String(body.recipientName ?? '').trim()
+  const recipientName = String(body.recipientName ?? '').trim().replace(/\s+/g, ' ')
   const idempotencyKey = String(body.idempotencyKey ?? '')
+  const feePaymentId = String(body.feePaymentId ?? '')
+  if (!uuidPattern.test(feePaymentId)) return NextResponse.json({ error: 'Thibitisha ada ya withdrawal kwanza.' }, { status: 400 })
   if (!Number.isSafeInteger(amount) || amount < 200_000 || amount > 5_000_000 || !/^0[67]\d{8}$/.test(phone) || !DALI_PAY_PROVIDERS.includes(provider as (typeof DALI_PAY_PROVIDERS)[number]) || recipientName.length > 100 || !/^[\p{L}\p{M}][\p{L}\p{M}'’.-]*(?:\s+[\p{L}\p{M}][\p{L}\p{M}'’.-]*)+$/u.test(recipientName) || !uuidPattern.test(idempotencyKey)) {
     return NextResponse.json({ error: 'Kiasi cha chini cha withdrawal ni TZS 200,000; hakiki pia jina, namba na mtandao.' }, { status: 400 })
   }
 
-  const { data: withdrawalId, error: requestError } = await supabase.rpc('lagobet_request_withdrawal', {
+  const { data: withdrawalId, error: requestError } = await supabase.rpc('lagobet_request_with_paid_fee', {
+    p_fee_payment_id: feePaymentId,
     p_amount_tzs: amount,
     p_phone: phone,
     p_provider: provider,
