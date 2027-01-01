@@ -103,9 +103,14 @@ function JackpotCard({ jackpot, onChanged }: { jackpot: AdminJackpot; onChanged:
   const [results, setResults] = useState<Record<string, JackpotPick>>({})
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const complete = jackpot.matches.every((match) => results[match.id])
+  const selectedResults = jackpot.matches.filter((match) => Boolean(results[match.id])).length
+  const complete = selectedResults === jackpot.matches.length
 
   async function act(action: 'settle' | 'cancel') {
+    if (action === 'settle' && !complete) {
+      setMessage(`Chagua matokeo kwa mechi zote kwanza (${selectedResults}/${jackpot.matches.length}).`)
+      return
+    }
     if (action === 'cancel' && !window.confirm('Futa jackpot hii na urudishe dau kwa wachezaji wote?')) return
     if (action === 'settle' && !window.confirm('Thibitisha matokeo haya? Washindi watalipwa mara moja na hili haliwezi kurudishwa.')) return
     setBusy(true)
@@ -148,7 +153,7 @@ function JackpotCard({ jackpot, onChanged }: { jackpot: AdminJackpot; onChanged:
       </ol>
       {jackpot.status === 'open' && (
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" onClick={() => act('settle')} disabled={busy || !complete} className="min-h-11 flex-1 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">Settle na lipa washindi</button>
+          <button type="button" onClick={() => act('settle')} disabled={busy} className="min-h-11 flex-1 rounded-lg bg-primary px-4 text-sm font-black text-primary-foreground disabled:opacity-50">Settle na lipa washindi</button>
           <button type="button" onClick={() => act('cancel')} disabled={busy} className="min-h-11 rounded-lg border border-border px-4 text-sm font-bold disabled:opacity-50">Futa & rudisha dau</button>
         </div>
       )}
