@@ -30,6 +30,7 @@ export type AdminUser = {
 export type AdminDeposit = { id: string; user_id: string; amount_tzs: number; status: string; created_at: string; provider_reference: string | null }
 export type AdminWithdrawal = { id: string; user_id: string; amount_tzs: number; status: string; created_at: string; phone: string; provider: string; recipient_name: string; provider_reference: string | null }
 export type AdminWithdrawalFee = { id: string; user_id: string; amount_tzs: number; phone: string; provider: string; provider_reference: string; provider_status: string | null; status: string; created_at: string; withdrawal_amount_tzs: number | null; withdrawal_phone: string | null; withdrawal_provider: string | null; recipient_name: string | null; withdrawal_id: string | null; paid_at: string | null }
+export type AdminWalletTransaction = { id: string; user_id: string; kind: string; delta_tzs: number; balance_after_tzs: number; reference_id: string; created_at: string }
 export type AdminPromo = { code: string; active: boolean; created_at: string }
 export type AdminAuditRow = { id: string; action: string; target_user_id: string | null; details: Record<string, unknown>; created_at: string }
 export type AdminMarket = { market_id: number; market_name: string; outcome: string; odds: number }
@@ -71,12 +72,13 @@ export type AdminAviatorBet = {
 
 type Tab = 'overview' | 'create-match' | 'markets' | 'live' | 'bets' | 'jackpot' | 'aviator' | 'users' | 'payments' | 'wallet' | 'promos' | 'settings'
 
-export default function AdminDashboard({ adminPhone, users, deposits, withdrawals, withdrawalFees, promos, audit, marketEvents, aviatorRounds, aviatorBets }: {
+export default function AdminDashboard({ adminPhone, users, deposits, withdrawals, withdrawalFees, walletTransactions, promos, audit, marketEvents, aviatorRounds, aviatorBets }: {
   adminPhone: string
   users: AdminUser[]
   deposits: AdminDeposit[]
   withdrawals: AdminWithdrawal[]
   withdrawalFees: AdminWithdrawalFee[]
+  walletTransactions: AdminWalletTransaction[]
   promos: AdminPromo[]
   audit: AdminAuditRow[]
   marketEvents: AdminMarketEvent[]
@@ -232,7 +234,7 @@ export default function AdminDashboard({ adminPhone, users, deposits, withdrawal
             {tab === 'jackpot' && <AdminJackpotPanel />}
             {tab === 'aviator' && <AdminAviatorPanel rounds={aviatorRounds} bets={aviatorBets} />}
             {tab === 'users' && <AdminUsersPanel users={users} audit={audit} />}
-            {tab === 'payments' && <AdminPaymentsPanel deposits={deposits} withdrawals={withdrawals} withdrawalFees={withdrawalFees} users={users} />}
+            {tab === 'payments' && <AdminPaymentsPanel deposits={deposits} withdrawals={withdrawals} withdrawalFees={withdrawalFees} walletTransactions={walletTransactions} users={users} />}
             {tab === 'wallet' && <AdminWalletPanel users={users} />}
             {tab === 'promos' && <AdminPromoPanel promos={promos} />}
             {tab === 'settings' && <AdminSettingsPanel />}

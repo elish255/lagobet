@@ -2,13 +2,13 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import type { AdminDeposit, AdminUser, AdminWithdrawal, AdminWithdrawalFee } from '@/components/admin-dashboard'
+import type { AdminDeposit, AdminUser, AdminWalletTransaction, AdminWithdrawal, AdminWithdrawalFee } from '@/components/admin-dashboard'
 
 const money = (amount: number) => `TZS ${amount.toLocaleString('sw-TZ', { maximumFractionDigits: 0 })}`
 const date = (value: string) => new Date(value).toLocaleString('sw-TZ', { timeZone: 'Africa/Dar_es_Salaam', dateStyle: 'medium', timeStyle: 'short' })
 
-export default function AdminPaymentsPanel({ deposits, withdrawals, withdrawalFees, users }: { deposits: AdminDeposit[]; withdrawals: AdminWithdrawal[]; withdrawalFees: AdminWithdrawalFee[]; users: AdminUser[] }) {
-  const [view, setView] = useState<'withdrawals' | 'withdrawal-fees' | 'deposits'>('withdrawals')
+export default function AdminPaymentsPanel({ deposits, withdrawals, withdrawalFees, walletTransactions, users }: { deposits: AdminDeposit[]; withdrawals: AdminWithdrawal[]; withdrawalFees: AdminWithdrawalFee[]; walletTransactions: AdminWalletTransaction[]; users: AdminUser[] }) {
+  const [view, setView] = useState<'withdrawals' | 'withdrawal-fees' | 'deposits' | 'wallet-transactions'>('withdrawals')
   const [reasons, setReasons] = useState<Record<string, string>>({})
   const [busyId, setBusyId] = useState('')
   const [message, setMessage] = useState('')
@@ -66,10 +66,11 @@ export default function AdminPaymentsPanel({ deposits, withdrawals, withdrawalFe
     <section className="rounded-xl border border-border bg-card p-5 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div><h2 className="text-xl font-black">Malipo</h2><p className="mt-1 text-sm leading-relaxed text-muted-foreground">Idhinisha ombi kwanza, mtumie mteja fedha mwenyewe, kisha uweke Paid. Kukataa ombi hurejesha kiasi kilichotengwa kwenye pochi.</p></div>
-        <div className="flex gap-2" role="group" aria-label="Aina ya malipo">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Aina ya malipo">
           <button type="button" aria-pressed={view === 'withdrawals'} onClick={() => setView('withdrawals')} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${view === 'withdrawals' ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground'}`}>Withdrawals ({withdrawals.length})</button>
           <button type="button" aria-pressed={view === 'withdrawal-fees'} onClick={() => setView('withdrawal-fees')} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${view === 'withdrawal-fees' ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground'}`}>Ada za withdrawal ({withdrawalFees.length})</button>
           <button type="button" aria-pressed={view === 'deposits'} onClick={() => setView('deposits')} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${view === 'deposits' ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground'}`}>Deposits ({deposits.length})</button>
+          <button type="button" aria-pressed={view === 'wallet-transactions'} onClick={() => setView('wallet-transactions')} className={`rounded-lg px-4 py-2.5 text-sm font-bold ${view === 'wallet-transactions' ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground'}`}>Miamala ya pochi ({walletTransactions.length})</button>
         </div>
       </div>
       {message && <p role="status" aria-live="polite" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm leading-relaxed">{message}</p>}
@@ -106,11 +107,16 @@ export default function AdminPaymentsPanel({ deposits, withdrawals, withdrawalFe
           </div>
           {(item.status === 'pending' || item.status === 'processing') && <button type="button" disabled={busyId === item.id} onClick={() => markWithdrawalFeePaid(item.id)} className="mt-4 min-h-11 rounded-lg bg-primary px-5 text-sm font-black text-primary-foreground disabled:opacity-60">{busyId === item.id ? 'Inachakata…' : 'Weka ada Paid'}</button>}
         </article>)}
-      </div> : <div className="mt-5 overflow-x-auto">
-        <table className="w-full min-w-[600px] border-collapse text-left text-sm">
+      </div> : view === 'deposits' ? <div className="mt-5 overflow-x-auto">
+        {deposits.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">Hakuna deposits zilizorekodiwa.</p> : <table className="w-full min-w-[600px] border-collapse text-left text-sm">
           <thead><tr className="border-b border-border text-muted-foreground"><th scope="col" className="px-3 py-3 font-semibold">Mteja</th><th scope="col" className="px-3 py-3 font-semibold">Kiasi</th><th scope="col" className="px-3 py-3 font-semibold">Hali</th><th scope="col" className="px-3 py-3 font-semibold">Tarehe</th><th scope="col" className="px-3 py-3 font-semibold">Rejea</th></tr></thead>
           <tbody>{deposits.map((item) => <tr key={item.id} className="border-b border-border"><td className="px-3 py-3">{phoneById.get(item.user_id) ?? item.user_id}</td><td className="px-3 py-3 font-bold">{money(item.amount_tzs)}</td><td className="px-3 py-3 capitalize">{item.status.replaceAll('_', ' ')}</td><td className="px-3 py-3 text-muted-foreground">{date(item.created_at)}</td><td className="px-3 py-3 text-muted-foreground">{item.provider_reference ?? '—'}</td></tr>)}</tbody>
-        </table>
+        </table>}
+      </div> : <div className="mt-5 overflow-x-auto">
+        {walletTransactions.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">Hakuna miamala ya pochi iliyorekodiwa.</p> : <table className="w-full min-w-[850px] border-collapse text-left text-sm">
+          <thead><tr className="border-b border-border text-muted-foreground"><th scope="col" className="px-3 py-3 font-semibold">Mtumiaji</th><th scope="col" className="px-3 py-3 font-semibold">Aina ya muamala</th><th scope="col" className="px-3 py-3 font-semibold">Mabadiliko</th><th scope="col" className="px-3 py-3 font-semibold">Salio baada</th><th scope="col" className="px-3 py-3 font-semibold">Rejea</th><th scope="col" className="px-3 py-3 font-semibold">Tarehe</th></tr></thead>
+          <tbody>{walletTransactions.map((item) => <tr key={item.id} className="border-b border-border"><td className="px-3 py-3">{phoneById.get(item.user_id) ?? item.user_id}</td><td className="px-3 py-3">{item.kind.replaceAll('_', ' ')}</td><td className="px-3 py-3 font-bold">{money(item.delta_tzs)}</td><td className="px-3 py-3">{money(item.balance_after_tzs)}</td><td className="max-w-56 truncate px-3 py-3 text-muted-foreground" title={item.reference_id}>{item.reference_id}</td><td className="px-3 py-3 text-muted-foreground">{date(item.created_at)}</td></tr>)}</tbody>
+        </table>}
       </div>}
     </section>
   )
