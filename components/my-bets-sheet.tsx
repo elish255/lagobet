@@ -452,11 +452,14 @@ export default function MyBetsSheet({ open, onClose, initialBetId = null }: { op
   const [openFilter, setOpenFilter] = useState<OpenBetFilter>('all')
   const [selectedBetId, setSelectedBetId] = useState<string | null>(initialBetId)
   const [hideLost, setHideLost] = useState(false)
+  const [selectedHistoryBetIds, setSelectedHistoryBetIds] = useState<string[]>([])
+  const [isHidingHistory, setIsHidingHistory] = useState(false)
+  const [hideHistoryError, setHideHistoryError] = useState('')
   const [showCashoutHelp, setShowCashoutHelp] = useState(false)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const pathname = usePathname()
   const router = useRouter()
-  const { data, error, isLoading } = useSWR(open ? '/api/bets/history' : null, fetchBetHistory, {
+  const { data, error, isLoading, mutate: refreshHistory } = useSWR(open ? '/api/bets/history' : null, fetchBetHistory, {
     refreshInterval: 60_000,
     revalidateOnFocus: true,
   })
@@ -477,9 +480,39 @@ export default function MyBetsSheet({ open, onClose, initialBetId = null }: { op
     if (pathname !== '/') router.push('/')
   }
 
+  function toggleHistoryBet(betId: string) {
+    setHideHistoryError('')
+    setSelectedHistoryBetIds((current) => current.includes(betId)
+      ? current.filter((id) => id !== betId)
+      : [...current, betId])
+  }
+
+  async function hideSelectedHistoryBets() {
+    if (selectedHistoryBetIds.length === 0 || isHidingHistory) return
+    setIsHidingHistory(true)
+    setHideHistoryError('')
+    try {
+      const response = await fetch('/api/bets/history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ betIds: selectedHistoryBetIds }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error ?? 'Imeshindikana kuficha dau kwenye historia.')
+      setSelectedHistoryBetIds([])
+      await refreshHistory()
+    } catch (error) {
+      setHideHistoryError(error instanceof Error ? error.message : 'Imeshindikana kuficha dau kwenye historia.')
+    } finally {
+      setIsHidingHistory(false)
+    }
+  }
+
   useEffect(() => {
     if (!open) {
       setSelectedBetId(null)
+      setSelectedHistoryBetIds([])
+      setHideHistoryError('')
       return
     }
     closeButtonRef.current?.focus()
@@ -567,7 +600,11 @@ export default function MyBetsSheet({ open, onClose, initialBetId = null }: { op
                 type="button"
                 role="tab"
                 aria-selected={tab === item.value}
-                onClick={() => setTab(item.value)}
+                onClick={() => {
+                  setTab(item.value)
+                  setSelectedHistoryBetIds([])
+                  setHideHistoryError('')
+                }}
                 className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-t-xl px-3 text-sm font-bold transition ${tab === item.value ? 'bg-ticket-paper text-ticket-ink' : 'bg-slip-inactive text-on-media/75 hover:bg-on-media/15 hover:text-on-media'}`}
               >
                 {item.label}
@@ -618,6 +655,23 @@ export default function MyBetsSheet({ open, onClose, initialBetId = null }: { op
             />
           )}
           {!isLoading && !error && !selectedBet && tab === 'settled' && <HideLostToggle checked={hideLost} onChange={setHideLost} />}
+          {!isLoading && !error && !selectedBet && tab === 'settled' && displayedBets.length > 0 && (
+            <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
+              <p className="text-sm text-muted-foreground">Weka alama kwenye dau unalotaka kuliondoa kwenye Bet History.</p>
+              {selectedHistoryBetIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={hideSelectedHistoryBets}
+                  disabled={isHidingHistory}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <EyeOff aria-hidden="true" size={18} />
+                  {isHidingHistory ? 'Inaficha…' : `Ficha zilizowekwa alama (${selectedHistoryBetIds.length})`}
+                </button>
+              )}
+              {hideHistoryError && <p role="alert" className="text-sm text-crash">{hideHistoryError}</p>}
+            </div>
+          )}
           {!isLoading && !error && !selectedBet && openFilter === 'cashout' && cashoutQuotesLoading && (
             <p className="py-10 text-center text-sm text-muted-foreground" aria-live="polite">Tunakagua quote halisi za cashout…</p>
           )}
@@ -634,12 +688,25 @@ export default function MyBetsSheet({ open, onClose, initialBetId = null }: { op
           {!isLoading && !error && !selectedBet && displayedBets.length > 0 && (
             <ul className="flex flex-col gap-3">
               {displayedBets.map((bet) => (
-                <li key={bet.id}>
-                  <BetCard
-                    bet={bet}
-                    quoteAmount={openFilter === 'cashout' ? cashoutQuotes?.quotes[bet.id]?.amountTzs ?? undefined : undefined}
-                    onOpen={() => setSelectedBetId(bet.id)}
-                  />
+                <li key={bet.id} className="flex items-center gap-3">
+                  {tab === 'settled' && (
+                    <label className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg border border-border bg-card transition hover:bg-muted focus-within:ring-2 focus-within:ring-primary">
+                      <input
+                        type="checkbox"
+                        checked={selectedHistoryBetIds.includes(bet.id)}
+                        onChange={() => toggleHistoryBet(bet.id)}
+                        aria-label={`Chagua dau ${shortBetId(bet.id)} kuondoa kwenye historia`}
+                        className="size-5 accent-primary"
+                      />
+                    </label>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <BetCard
+                      bet={bet}
+                      quoteAmount={openFilter === 'cashout' ? cashoutQuotes?.quotes[bet.id]?.amountTzs ?? undefined : undefined}
+                      onOpen={() => setSelectedBetId(bet.id)}
+                    />
+                  </div>
                 </li>
               ))}
             </ul>
